@@ -136,7 +136,7 @@ export class SelectTool implements Tool {
       editFrameName(ed, hit)
       return
     }
-    if (ed.canEditText(hit.id)) ed.startEditing(hit.id, { selectAll: false })
+    if (ed.canEditText(hit.id)) ed.startEditing(hit.id)
   }
 
   onKeyDown(e: KeyboardEvent) {

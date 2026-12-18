@@ -1,0 +1,201 @@
+/**
+ * The built-in vanilla UI: toolbar, style panel, menus, zoom, minimap,
+ * presence and dialogs. Every part can be turned off, and hosts can add
+ * toolbar items, menu entries, top-right actions and side panels.
+ */
+import type { Editor } from '../editor/Editor'
+import { ContextMenu, type ContextMenuExtender } from './context-menu'
+import { h, iconButton } from './dom'
+import { openDialog, openHelp } from './help'
+import { ICONS } from './icons'
+import { MainMenu, type MenuEntry } from './menu'
+import { Minimap, ZoomControls } from './navigation'
+import { PresenceBar } from './presence'
+import { StylePanel } from './style-panel'
+import { Toasts } from './toast'
+import { DEFAULT_TOOLBAR, Toolbar, type ToolbarItem } from './toolbar'
+import { injectUIStyles } from './styles.css'
+
+export interface UIOptions {
+  toolbar?: boolean | ToolbarItem[]
+  stylePanel?: boolean
+  menu?: boolean
+  zoom?: boolean
+  /** Show the minimap initially. Default false (toggle from the zoom bar). */
+  minimap?: boolean
+  presence?: boolean
+  contextMenu?: boolean
+  /** Extra entries for the main menu. */
+  menuItems?: () => MenuEntry[]
+}
+
+export interface SidePanel {
+  id: string
+  title: string
+  el: HTMLElement
+  onClose?: () => void
+}
+
+export class NapkinUI {
+  readonly el: HTMLElement
+  readonly toolbar: Toolbar | null = null
+  readonly toasts = new Toasts()
+  private parts: { destroy(): void }[] = []
+  private actionsEl: HTMLElement
+  private sideEl: HTMLElement
+  private contextMenu: ContextMenu | null = null
+  private minimap: Minimap | null = null
+  private panel: SidePanel | null = null
+  private offs: (() => void)[] = []
+
+  constructor(readonly editor: Editor, options: UIOptions = {}) {
+    const o: UIOptions = { toolbar: true, stylePanel: true, menu: true, zoom: true, presence: true, contextMenu: true, minimap: false, ...options }
+    if (editor.options.injectStyles !== false) injectUIStyles(editor.root)
+    const root = editor.root
+    this.el = h('div', { class: 'napkin-ui' })
+    const topLeft = h('div', { class: 'napkin-region napkin-top-left' })
+    const topRight = h('div', { class: 'napkin-region napkin-top-right' })
+    this.actionsEl = h('div', { class: 'napkin-actions-bar' })
+    const bottom = h('div', { class: 'napkin-region napkin-bottom' })
+    const bottomLeft = h('div', { class: 'napkin-region napkin-bottom-left' })
+    const bottomRight = h('div', { class: 'napkin-region napkin-bottom-right' })
+    this.sideEl = h('aside', { class: 'napkin-side napkin-panel', hidden: true })
+    const rightCol = h('div', { class: 'napkin-region napkin-right' })
+    this.el.append(topLeft, topRight, rightCol, bottom, bottomLeft, bottomRight, this.sideEl, this.toasts.el)
+    // UI chrome never starts canvas gestures.
+    this.el.addEventListener('pointerdown', (e) => {
+      if (e.target !== this.el) e.stopPropagation()
+    })
+    this.el.addEventListener('wheel', (e) => {
+      if ((e.target as HTMLElement).closest('.napkin-side, .napkin-popover, .napkin-dialog')) e.stopPropagation()
+    }, { passive: true })
+    root.append(this.el)
+
+    if (o.menu) {
+      const menu = new MainMenu(editor, root, {
+        onHelp: () => this.openHelp(),
+        onTheme: (t) => editor.setTheme(t),
+        getTheme: () => editor.themeName.peek(),
+        extraItems: o.menuItems,
+      })
+      topLeft.append(menu.el)
+      this.parts.push(menu)
+    }
+    if (o.presence) {
+      const presence = new PresenceBar(editor)
+      topRight.append(presence.el)
+      this.parts.push(presence)
+    }
+    topRight.append(this.actionsEl)
+    if (o.stylePanel) {
+      const panel = new StylePanel(editor)
+      rightCol.append(panel.el)
+      this.parts.push(panel)
+    }
+    if (o.toolbar) {
+      const tb = new Toolbar(editor, root, Array.isArray(o.toolbar) ? o.toolbar : DEFAULT_TOOLBAR)
+      ;(this as { toolbar: Toolbar | null }).toolbar = tb
+      bottom.append(tb.el)
+      this.parts.push(tb)
+    }
+    if (o.zoom) {
+      const zoom = new ZoomControls(editor, () => this.minimap?.show(this.minimap.el.hidden === true))
+      bottomRight.append(zoom.el)
+      this.parts.push(zoom)
+      this.minimap = new Minimap(editor)
+      this.minimap.show(!!o.minimap)
+      bottomLeft.append(this.minimap.el)
+      this.parts.push(this.minimap)
+    }
+    if (o.contextMenu) {
+      this.contextMenu = new ContextMenu(editor, root)
+      this.parts.push(this.contextMenu)
+    }
+    editor.shortcuts.push({
+      id: 'ui.help', label: 'Keyboard shortcuts', group: 'View', keys: ['?'],
+      match: (e) => e.key === '?' && !e.metaKey && !e.ctrlKey,
+      run: () => {
+        this.openHelp()
+      },
+    })
+    this.offs.push(() => {
+      const i = editor.shortcuts.findIndex((s) => s.id === 'ui.help')
+      if (i >= 0) editor.shortcuts.splice(i, 1)
+    })
+  }
+
+  openHelp() {
+    return openHelp(this.editor, this.editor.root)
+  }
+
+  openDialog(title: string, body: HTMLElement, opts?: { className?: string; onClose?: () => void }) {
+    return openDialog(this.editor.root, title, body, opts)
+  }
+
+  toast(message: string, opts?: Parameters<Toasts['show']>[1]) {
+    return this.toasts.show(message, opts)
+  }
+
+  /** Add a button to the top-right action bar. Returns a remover. */
+  addAction(opts: { id: string; label: string; icon: string; onClick: (btn: HTMLButtonElement) => void; order?: number }) {
+    const btn = iconButton(opts.icon, opts.label, () => opts.onClick(btn), { 'data-action': opts.id, style: `order:${opts.order ?? 0}` })
+    this.actionsEl.append(btn)
+    return () => btn.remove()
+  }
+
+  /** Toggle the `is-active` state of an action button. */
+  setActionActive(id: string, active: boolean) {
+    this.actionsEl.querySelector(`[data-action="${CSS.escape(id)}"]`)?.classList.toggle('is-active', active)
+  }
+
+  /** Show a panel in the right-hand side sheet (replacing any open one). */
+  openPanel(panel: SidePanel) {
+    if (this.panel?.id === panel.id) return
+    this.closePanel()
+    this.panel = panel
+    const close = h('button', { class: 'napkin-btn', type: 'button', 'aria-label': `Close ${panel.title}`, html: ICONS.close, on: { click: () => this.closePanel() } })
+    this.sideEl.replaceChildren(h('header', { class: 'napkin-side-head' }, h('h2', null, panel.title), close), panel.el)
+    this.sideEl.hidden = false
+    this.sideEl.dataset.panel = panel.id
+    this.editor.root.classList.add('has-side-panel')
+    this.setActionActive(panel.id, true)
+  }
+
+  closePanel() {
+    const p = this.panel
+    if (!p) return
+    this.panel = null
+    this.sideEl.hidden = true
+    this.sideEl.replaceChildren()
+    this.editor.root.classList.remove('has-side-panel')
+    this.setActionActive(p.id, false)
+    p.onClose?.()
+  }
+
+  togglePanel(panel: SidePanel) {
+    if (this.panel?.id === panel.id) this.closePanel()
+    else this.openPanel(panel)
+  }
+
+  get activePanel() {
+    return this.panel?.id ?? null
+  }
+
+  /** Add entries to the right-click menu. */
+  extendContextMenu(fn: ContextMenuExtender) {
+    this.contextMenu?.extenders.push(fn)
+  }
+
+  destroy() {
+    this.closePanel()
+    for (const off of this.offs) off()
+    for (const p of this.parts) p.destroy()
+    this.el.remove()
+  }
+}
+
+export function mountUI(editor: Editor, options?: UIOptions) {
+  return new NapkinUI(editor, options)
+}
+
+export { DEFAULT_TOOLBAR, type ToolbarItem, type MenuEntry, ICONS }

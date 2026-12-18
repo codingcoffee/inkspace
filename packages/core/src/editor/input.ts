@@ -294,7 +294,7 @@ export class Input {
       e.preventDefault()
       return
     }
-    const action = matchShortcut(e)
+    const action = matchShortcut(e, ed.shortcuts)
     if (action && action.run(ed, e) !== false) e.preventDefault()
   }
 

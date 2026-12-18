@@ -27,6 +27,7 @@ import { exportPng, exportSvg, type ExportOptions } from './export'
 import { Input } from './input'
 import { Overlay } from './overlay'
 import { Renderer } from './renderer'
+import type { Shortcut } from './shortcuts'
 import { NAPKIN_CSS } from './styles.css'
 import { createTools, type Tool, type ToolId } from '../tools'
 
@@ -137,6 +138,8 @@ export class Editor extends Emitter<EditorEvents> {
   /** Bumped on every document change, for computeds over document content. */
   readonly docVersion = atom(0)
   readonly focusedGroupId = atom<string | null>(null)
+  /** Shortcuts that only apply to this editor (checked before the built-ins). */
+  readonly shortcuts: Shortcut[] = []
 
   readonly selectedShapes: ReadSignal<AnyShape[]>
   readonly selectionBounds: ReadSignal<Box | null>
@@ -175,6 +178,7 @@ export class Editor extends Emitter<EditorEvents> {
     this.readOnly = atom(!!options.readOnly)
     this.showGrid = atom(options.showGrid ?? true)
     this.theme = atom(resolveTheme(options.theme))
+    this.setTheme(options.theme ?? 'system')
     this.user = atom<NapkinUser>({
       id: options.user?.id ?? `user-${Math.random().toString(36).slice(2, 10)}`,
       name: options.user?.name ?? 'Anonymous',
@@ -290,6 +294,7 @@ export class Editor extends Emitter<EditorEvents> {
   destroy() {
     if (this.disposed) return
     this.disposed = true
+    this.mediaOff?.()
     this.stopEditing()
     cancelAnimationFrame(this.frame)
     for (const d of this.disposers) d()
@@ -319,8 +324,22 @@ export class Editor extends Emitter<EditorEvents> {
     this.root.classList.toggle('is-dark', theme.dark)
   }
 
+  /** The theme as chosen: a built-in name, 'system', or a custom theme's name. */
+  readonly themeName = atom('system')
+  private mediaOff: (() => void) | null = null
+
+  /** Set the theme by name ('system' follows the OS colour scheme) or with a Theme object. */
   setTheme(theme: string | Theme) {
+    this.mediaOff?.()
+    this.mediaOff = null
+    this.themeName.set(typeof theme === 'string' ? theme : theme.name)
     this.theme.set(resolveTheme(theme))
+    if (theme === 'system' && typeof matchMedia !== 'undefined') {
+      const mq = matchMedia('(prefers-color-scheme: dark)')
+      const onChange = () => this.theme.set(resolveTheme('system'))
+      mq.addEventListener('change', onChange)
+      this.mediaOff = () => mq.removeEventListener('change', onChange)
+    }
   }
 
   // ---------------------------------------------------------------------------

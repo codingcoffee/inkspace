@@ -1,0 +1,219 @@
+/** Stylesheet for the built-in UI. Scoped under `.napkin`, themed with `--napkin-*` variables. */
+export const NAPKIN_UI_CSS = /* css */ `
+.napkin-ui { position: absolute; inset: 0; pointer-events: none; z-index: 10; font-size: 13px; line-height: 1.35; color: var(--napkin-text); --side-w: 0px; }
+.napkin.has-side-panel .napkin-ui { --side-w: 368px; }
+.napkin-ui > * { pointer-events: auto; }
+.napkin-ui [hidden] { display: none !important; }
+.napkin-region { position: absolute; display: flex; gap: 8px; pointer-events: none; }
+.napkin-region > * { pointer-events: auto; }
+.napkin-top-left { top: 12px; left: 12px; }
+.napkin-top-right { top: 12px; right: calc(12px + var(--side-w)); align-items: center; transition: right .2s ease; }
+.napkin-right { top: 64px; right: calc(12px + var(--side-w)); flex-direction: column; max-height: calc(100% - 140px); transition: right .2s ease; }
+.napkin-bottom { bottom: 12px; left: 50%; transform: translateX(calc(-50% - var(--side-w) / 2)); }
+.napkin-bottom-left { bottom: 12px; left: 12px; }
+.napkin-bottom-right { bottom: 12px; right: calc(12px + var(--side-w)); transition: right .2s ease; }
+
+.napkin-panel {
+  background: var(--napkin-panel);
+  border: 1px solid var(--napkin-panel-border);
+  box-shadow: var(--napkin-panel-shadow);
+  border-radius: 12px;
+}
+
+/* Buttons --------------------------------------------------------------- */
+.napkin-btn {
+  all: unset;
+  box-sizing: border-box;
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 34px; height: 34px; padding: 0 7px;
+  border-radius: 8px;
+  color: var(--napkin-text);
+  cursor: pointer;
+  transition: background-color .12s ease, color .12s ease, transform .08s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.napkin-btn svg { flex: none; display: block; }
+.napkin-btn:hover:not(:disabled) { background: var(--napkin-hover); }
+.napkin-btn:active:not(:disabled) { transform: scale(.94); }
+.napkin-btn:focus-visible { outline: 2px solid var(--napkin-accent); outline-offset: -2px; }
+.napkin-btn:disabled { opacity: .35; cursor: default; }
+.napkin-btn.is-active { background: var(--napkin-accent); color: var(--napkin-accent-text); }
+.napkin-btn-sm { min-width: 26px; height: 26px; padding: 0 4px; border-radius: 6px; }
+.napkin-btn-sm svg { width: 16px; height: 16px; }
+.napkin-btn-text { font-weight: 600; color: var(--napkin-accent); }
+.napkin-sep { width: 1px; align-self: stretch; margin: 6px 2px; background: var(--napkin-panel-border); flex: none; }
+.napkin-txt { font-size: 12px; font-weight: 600; letter-spacing: .01em; }
+
+/* Tooltips -------------------------------------------------------------- */
+.napkin-ui [data-tip]:hover::after, .napkin-ui [data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%);
+  padding: 4px 8px; border-radius: 6px; white-space: nowrap;
+  font-size: 12px; font-weight: 500; line-height: 1.3;
+  color: var(--napkin-panel); background: var(--napkin-text);
+  pointer-events: none; z-index: 5;
+  animation: napkin-tip .15s ease .45s both;
+}
+.napkin-top-left [data-tip]:hover::after, .napkin-top-right [data-tip]:hover::after, .napkin-right [data-tip]:hover::after,
+.napkin-top-left [data-tip]:focus-visible::after, .napkin-top-right [data-tip]:focus-visible::after, .napkin-right [data-tip]:focus-visible::after { bottom: auto; top: calc(100% + 8px); }
+.napkin-right [data-tip]:hover::after { top: auto; bottom: calc(100% + 6px); }
+.napkin-popover [data-tip]:hover::after, .napkin-menu [data-tip]:hover::after { display: none; }
+@keyframes napkin-tip { from { opacity: 0; transform: translate(-50%, 3px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (hover: none) { .napkin-ui [data-tip]::after { display: none !important; } }
+
+/* Toolbar --------------------------------------------------------------- */
+.napkin-toolbar { padding: 5px; display: flex; align-items: center; }
+.napkin-toolbar-tools { display: flex; align-items: center; gap: 2px; }
+.napkin-tool { width: 40px; height: 40px; border-radius: 9px; }
+.napkin-tool-shapes { width: auto; padding: 0 4px 0 9px; gap: 0; }
+.napkin-tool-caret { display: inline-flex; opacity: .55; margin-left: -1px; }
+.napkin-tool-caret svg { width: 14px; height: 14px; }
+.napkin-tool-lock { width: 34px; height: 34px; opacity: .6; }
+.napkin-tool-lock:hover, .napkin-tool-lock.is-active { opacity: 1; }
+.napkin-shape-grid { display: grid; grid-template-columns: repeat(5, 40px); gap: 2px; padding: 4px; }
+
+/* Menu bar, menus, popovers ------------------------------------------------ */
+.napkin-menu-bar { display: flex; align-items: center; padding: 4px; gap: 2px; }
+.napkin-page-btn { gap: 2px; padding: 0 6px 0 10px; font-weight: 600; max-width: 220px; }
+.napkin-page-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.napkin-page-btn svg { width: 16px; height: 16px; opacity: .6; }
+.napkin-popover, .napkin-backdrop { font-size: 13px; line-height: 1.35; color: var(--napkin-text); }
+.napkin-popover { position: absolute; top: 0; left: 0; z-index: 30; padding: 4px; animation: napkin-pop .14s cubic-bezier(.2,.8,.3,1); pointer-events: auto; }
+@keyframes napkin-pop { from { opacity: 0; scale: .97; } to { opacity: 1; scale: 1; } }
+.napkin-menu { display: flex; flex-direction: column; min-width: 220px; }
+.napkin-menu-item {
+  all: unset; box-sizing: border-box; position: relative;
+  display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px 0 6px;
+  border-radius: 7px; cursor: pointer; white-space: nowrap; color: var(--napkin-text);
+}
+.napkin-menu-item:hover:not(:disabled), .napkin-menu-item:focus-visible { background: var(--napkin-hover); }
+.napkin-menu-item:disabled { opacity: .4; cursor: default; }
+.napkin-menu-item.is-danger { color: var(--napkin-red); }
+.napkin-menu-icon { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; opacity: .8; flex: none; }
+.napkin-menu-icon svg { width: 18px; height: 18px; }
+.napkin-menu-label { flex: 1; }
+.napkin-menu-item kbd { font: inherit; font-size: 12px; color: var(--napkin-muted); margin-left: 16px; }
+.napkin-menu-chevron { display: inline-flex; opacity: .5; }
+.napkin-menu-chevron svg { width: 14px; height: 14px; }
+.napkin-menu-sep { height: 1px; margin: 4px 6px; background: var(--napkin-panel-border); }
+.napkin-submenu { position: absolute; left: calc(100% + 2px); top: -5px; padding: 4px; min-width: 190px; z-index: 2; animation: napkin-pop .12s ease; }
+.napkin-ctx-anchor { position: absolute; width: 0; height: 0; pointer-events: none; }
+.napkin-pages { display: flex; flex-direction: column; min-width: 240px; }
+.napkin-page-row { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 4px 0 6px; border-radius: 7px; cursor: pointer; }
+.napkin-page-row:hover, .napkin-page-row:focus-visible { background: var(--napkin-hover); outline: none; }
+.napkin-page-row .napkin-btn { opacity: 0; }
+.napkin-page-row:hover .napkin-btn, .napkin-page-row:focus-within .napkin-btn { opacity: .7; }
+.napkin-page-row.is-active { font-weight: 600; }
+.napkin-page-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Style panel ------------------------------------------------------------- */
+.napkin-style-panel { width: 232px; padding: 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; animation: napkin-pop .14s ease; }
+.napkin-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.napkin-swatch {
+  all: unset; box-sizing: border-box; position: relative; aspect-ratio: 1; border-radius: 8px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.napkin-swatch::before { content: ''; width: 20px; height: 20px; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); transition: transform .12s ease; }
+.napkin-swatch:hover { background: var(--napkin-hover); }
+.napkin-swatch:hover::before { transform: scale(1.1); }
+.napkin-swatch.is-active { background: var(--napkin-hover); box-shadow: inset 0 0 0 2px var(--napkin-accent); }
+.napkin-swatch:focus-visible { outline: 2px solid var(--napkin-accent); }
+.napkin-style-row { display: flex; align-items: center; gap: 8px; }
+.napkin-style-label { width: 44px; flex: none; font-size: 12px; color: var(--napkin-muted); }
+.napkin-seg { display: flex; flex: 1; gap: 2px; padding: 2px; border-radius: 9px; background: var(--napkin-hover); }
+.napkin-seg .napkin-btn { flex: 1; min-width: 0; height: 30px; padding: 0; border-radius: 7px; }
+.napkin-seg .napkin-btn.is-active { background: var(--napkin-panel); color: var(--napkin-text); box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 0 0 1px var(--napkin-panel-border); }
+.napkin-select {
+  flex: 1; min-width: 0; height: 30px; padding: 0 6px; border-radius: 8px; font: inherit; font-size: 12px;
+  color: var(--napkin-text); background: var(--napkin-hover); border: 1px solid transparent; cursor: pointer;
+}
+.napkin-select:focus-visible { outline: 2px solid var(--napkin-accent); }
+.napkin-icon-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+.napkin-icon-grid .napkin-btn { min-width: 0; height: 36px; padding: 0; }
+.napkin-style-actions { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--napkin-panel-border); margin: 2px -10px 0; padding: 8px 6px 0; }
+.napkin-actions { display: flex; flex-wrap: wrap; gap: 1px; }
+.napkin-actions .napkin-btn { min-width: 0; width: 36px; height: 32px; padding: 0; }
+
+/* Zoom, minimap ------------------------------------------------------------ */
+.napkin-zoom { display: flex; align-items: center; padding: 3px; gap: 1px; }
+.napkin-zoom .napkin-btn { height: 32px; min-width: 32px; padding: 0 5px; }
+.napkin-zoom-pct { min-width: 54px !important; font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 600; }
+.napkin-minimap { padding: 4px; overflow: hidden; }
+.napkin-minimap canvas { display: block; border-radius: 8px; cursor: pointer; touch-action: none; }
+
+/* Presence ---------------------------------------------------------------- */
+.napkin-presence { display: flex; align-items: center; padding-left: 8px; }
+.napkin-avatar {
+  all: unset; box-sizing: border-box; position: relative;
+  width: 30px; height: 30px; margin-left: -8px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; letter-spacing: .02em; color: #fff;
+  background: var(--avatar, var(--napkin-muted)); border: 2px solid var(--napkin-background);
+  cursor: pointer; transition: transform .12s ease;
+}
+.napkin-avatar:hover { transform: translateY(-2px); z-index: 1; }
+.napkin-avatar.is-agent { border-radius: 9px; font-size: 14px; }
+.napkin-avatar.is-away { opacity: .5; }
+.napkin-avatar.is-more { background: var(--napkin-hover); color: var(--napkin-text); cursor: default; }
+.napkin-avatar.is-me { cursor: default; }
+.napkin-actions-bar { display: flex; align-items: center; gap: 4px; }
+.napkin-actions-bar:empty { display: none; }
+.napkin-actions-bar .napkin-btn { background: var(--napkin-panel); border: 1px solid var(--napkin-panel-border); box-shadow: var(--napkin-panel-shadow); height: 38px; min-width: 38px; border-radius: 10px; }
+.napkin-actions-bar .napkin-btn:hover { background: var(--napkin-hover); }
+.napkin-actions-bar .napkin-btn.is-active { background: var(--napkin-accent); color: var(--napkin-accent-text); border-color: transparent; }
+
+/* Side sheet ----------------------------------------------------------- */
+.napkin-side {
+  position: absolute; top: 12px; right: 12px; bottom: 12px; width: 352px;
+  display: flex; flex-direction: column; overflow: hidden;
+  animation: napkin-side .2s cubic-bezier(.2,.8,.3,1);
+  user-select: text; -webkit-user-select: text;
+}
+@keyframes napkin-side { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+.napkin-side-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--napkin-panel-border); }
+.napkin-side-head h2, .napkin-dialog-head h2 { margin: 0; font-size: 14px; font-weight: 650; }
+@media (max-width: 720px) {
+  .napkin.has-side-panel .napkin-ui { --side-w: 0px; }
+  .napkin-side { left: 8px; right: 8px; top: auto; height: 62%; bottom: 8px; width: auto; }
+  .napkin-style-panel { width: 200px; }
+}
+
+/* Dialogs, toasts ---------------------------------------------------------- */
+.napkin-backdrop { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(10, 12, 20, .32); animation: napkin-fade .15s ease; pointer-events: auto; }
+@keyframes napkin-fade { from { opacity: 0; } }
+.napkin-dialog { width: min(760px, calc(100% - 32px)); max-height: calc(100% - 64px); display: flex; flex-direction: column; overflow: hidden; outline: none; animation: napkin-pop .18s cubic-bezier(.2,.8,.3,1); user-select: text; -webkit-user-select: text; }
+.napkin-dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 10px 20px; border-bottom: 1px solid var(--napkin-panel-border); }
+.napkin-help { overflow-y: auto; padding: 8px 20px 20px; columns: 2 280px; column-gap: 32px; }
+.napkin-help section { break-inside: avoid; padding-top: 12px; }
+.napkin-help h3 { margin: 0 0 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--napkin-muted); }
+.napkin-help dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 5px 16px; }
+.napkin-help dt { margin: 0; }
+.napkin-help dd { margin: 0; text-align: right; }
+.napkin-ui kbd, .napkin-help kbd { font-family: inherit; font-size: 12px; padding: 1px 6px; border-radius: 5px; background: var(--napkin-hover); border: 1px solid var(--napkin-panel-border); white-space: nowrap; }
+.napkin-menu-item kbd { background: none; border: 0; padding: 0; }
+.napkin-toasts { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; z-index: 50; }
+.napkin-toast { display: flex; align-items: center; gap: 12px; padding: 9px 10px 9px 14px; pointer-events: auto; animation: napkin-pop .2s cubic-bezier(.2,.8,.3,1); }
+.napkin-toast.is-error { border-color: var(--napkin-red); }
+.napkin-toast.is-leaving { opacity: 0; transform: translateY(-4px); transition: all .2s ease; }
+
+/* Read-only & reduced motion --------------------------------------------- */
+.napkin.is-readonly .napkin-toolbar { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .napkin-ui *, .napkin-ui *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+`
+
+const injected = new WeakSet<Node>()
+
+export function injectUIStyles(el: HTMLElement) {
+  const root = el.getRootNode() as Document | ShadowRoot
+  const target = root instanceof ShadowRoot ? root : document
+  if (injected.has(target)) return
+  injected.add(target)
+  const style = document.createElement('style')
+  style.dataset.napkinUi = ''
+  style.textContent = NAPKIN_UI_CSS
+  if (target instanceof ShadowRoot) target.append(style)
+  else document.head.append(style)
+}

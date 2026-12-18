@@ -25,7 +25,7 @@ const tool = (id: ToolId, label: string, k: string, extra: string[] = []): Short
   id: `tool.${id}`,
   label,
   group: 'Tools',
-  keys: [k.toUpperCase(), ...extra],
+  keys: [[k, ...extra].map((x) => x.toUpperCase()).join(' / ')],
   match: (e) => plain(e) && !e.shiftKey && (key(e, k) || extra.some((x) => key(e, x.toLowerCase()))),
   run: (ed) => ed.setTool(id),
 })
@@ -46,6 +46,11 @@ export const SHORTCUTS: Shortcut[] = [
   tool('arrow', 'Arrow', 'a'),
   tool('line', 'Line', 'l'),
   tool('draw', 'Draw', 'p', ['X']),
+  {
+    id: 'tool.highlighter', label: 'Highlighter', group: 'Tools', keys: ['Shift', 'P'],
+    match: (e) => plain(e) && e.shiftKey && key(e, 'p'),
+    run: (ed) => ed.setTool('highlighter'),
+  },
   tool('text', 'Text', 't'),
   tool('sticky', 'Sticky note', 'n'),
   tool('doc', 'Doc card', 'm'),
@@ -191,9 +196,9 @@ export const SHORTCUTS: Shortcut[] = [
 ]
 
 /** Find the shortcut for a key event. Extra shortcuts (e.g. from the UI) take precedence. */
-export function matchShortcut(e: KeyboardEvent, extra: Shortcut[] = extraShortcuts): Shortcut | null {
-  for (const s of extra) if (s.match(e)) return s
-  for (const s of SHORTCUTS) if (s.match(e)) return s
+/** Find the shortcut for a key event: per-editor shortcuts first, then registered ones, then built-ins. */
+export function matchShortcut(e: KeyboardEvent, local: readonly Shortcut[] = []): Shortcut | null {
+  for (const list of [local, extraShortcuts, SHORTCUTS]) for (const s of list) if (s.match(e)) return s
   return null
 }
 
@@ -206,6 +211,15 @@ export function registerShortcut(s: Shortcut): () => void {
     const i = extraShortcuts.indexOf(s)
     if (i >= 0) extraShortcuts.splice(i, 1)
   }
+}
+
+/** Turn mac-style hints ("⇧⌘G") into the platform's convention ("Ctrl+Shift+G" elsewhere). */
+export function platformKeys(hint: string): string {
+  if (isMac()) return hint
+  return hint.replace(/([⇧⌘⌥]+)(\S+)/g, (_m, mods: string, rest: string) => {
+    const names = [mods.includes('⌘') && 'Ctrl', mods.includes('⇧') && 'Shift', mods.includes('⌥') && 'Alt'].filter(Boolean)
+    return [...names, rest].join('+')
+  })
 }
 
 export function formatKeys(keys: string[]): string {

@@ -1,0 +1,139 @@
+/** Bottom-center tool palette. Tools are data so hosts can add their own. */
+import type { Editor } from '../editor/Editor'
+import { formatKeys, platformKeys } from '../editor/shortcuts'
+import { GEO_TYPES } from '../model/schema'
+import { h, popover, Scope } from './dom'
+import { ICONS, type IconName } from './icons'
+
+export interface ToolbarItem {
+  id: string
+  label: string
+  icon: string
+  /** Shortcut shown in the tooltip. */
+  kbd?: string
+  /** Tool to activate, or an action to run. */
+  tool?: string
+  onSelect?: (editor: Editor, button: HTMLElement) => void
+  /** Group under the "shapes" menu instead of the main bar. */
+  inShapeMenu?: boolean
+}
+
+const icon = (n: IconName) => ICONS[n]
+
+export const DEFAULT_TOOLBAR: ToolbarItem[] = [
+  { id: 'select', label: 'Select', icon: icon('select'), kbd: 'V', tool: 'select' },
+  { id: 'hand', label: 'Hand', icon: icon('hand'), kbd: 'H', tool: 'hand' },
+  { id: 'draw', label: 'Draw', icon: icon('draw'), kbd: 'P', tool: 'draw' },
+  { id: 'eraser', label: 'Eraser', icon: icon('eraser'), kbd: 'E', tool: 'eraser' },
+  { id: 'arrow', label: 'Arrow', icon: icon('arrow'), kbd: 'A', tool: 'arrow' },
+  { id: 'text', label: 'Text', icon: icon('text'), kbd: 'T', tool: 'text' },
+  { id: 'sticky', label: 'Sticky note', icon: icon('sticky'), kbd: 'N', tool: 'sticky' },
+  { id: 'doc', label: 'Doc card', icon: icon('doc'), kbd: 'M', tool: 'doc' },
+  ...GEO_TYPES.map((t, i): ToolbarItem => ({
+    id: t,
+    label: t[0]!.toUpperCase() + t.slice(1),
+    icon: icon(t),
+    kbd: ['R', 'O', 'D', '', '', ''][i] || undefined,
+    tool: t,
+    inShapeMenu: true,
+  })),
+  { id: 'node', label: 'Infra node', icon: icon('node'), kbd: 'I', tool: 'node' },
+  { id: 'frame', label: 'Frame', icon: icon('frame'), kbd: 'F', tool: 'frame' },
+  { id: 'line', label: 'Line', icon: icon('line'), kbd: 'L', tool: 'line', inShapeMenu: true },
+  { id: 'highlighter', label: 'Highlighter', icon: icon('highlighter'), kbd: '⇧P', tool: 'highlighter', inShapeMenu: true },
+  { id: 'laser', label: 'Laser pointer', icon: icon('laser'), kbd: 'K', tool: 'laser', inShapeMenu: true },
+  { id: 'comment', label: 'Comment', icon: icon('comment'), kbd: 'C', tool: 'comment' },
+]
+
+export class Toolbar {
+  readonly el: HTMLElement
+  private scope = new Scope()
+  private bar: HTMLElement
+  private shapeBtn: HTMLButtonElement
+  private lastShape = 'rect'
+
+  constructor(private editor: Editor, private root: HTMLElement, private items: ToolbarItem[] = DEFAULT_TOOLBAR) {
+    this.bar = h('div', { class: 'napkin-toolbar-tools', role: 'toolbar', 'aria-label': 'Tools' })
+    this.shapeBtn = h('button', { class: 'napkin-btn napkin-tool napkin-tool-shapes', type: 'button', 'aria-haspopup': 'menu' })
+    this.el = h('div', { class: 'napkin-toolbar napkin-panel' }, this.bar)
+    this.render()
+    this.scope.effect(() => {
+      const tool = editor.tool.get()
+      const locked = editor.toolLocked.get()
+      for (const b of this.bar.querySelectorAll<HTMLElement>('[data-tool]')) b.classList.toggle('is-active', b.dataset.tool === tool)
+      const inMenu = this.items.find((i) => i.inShapeMenu && i.tool === tool)
+      if (inMenu) this.setShapeButton(inMenu)
+      this.shapeBtn.classList.toggle('is-active', !!inMenu)
+      this.el.classList.toggle('is-locked', locked)
+    })
+    this.scope.effect(() => {
+      this.el.hidden = editor.readOnly.get()
+    })
+  }
+
+  private render() {
+    this.bar.replaceChildren()
+    const main = this.items.filter((i) => !i.inShapeMenu)
+    const menu = this.items.filter((i) => i.inShapeMenu)
+    const shapesAt = main.findIndex((i) => i.id === 'node')
+    main.forEach((item, i) => {
+      if (i === shapesAt && menu.length) this.bar.append(this.shapeBtn)
+      this.bar.append(this.button(item))
+    })
+    if (shapesAt < 0 && menu.length) this.bar.append(this.shapeBtn)
+    const first = menu.find((m) => m.id === this.lastShape) ?? menu[0]
+    if (first) this.setShapeButton(first)
+    this.shapeBtn.onclick = () => this.openShapeMenu()
+    const lock = h('button', { class: 'napkin-btn napkin-tool napkin-tool-lock', type: 'button', 'aria-label': 'Keep tool active', 'data-tip': `Keep tool active · ${formatKeys(["Q"])}`, html: ICONS.lockTool })
+    lock.onclick = () => this.editor.toolLocked.update((v) => !v)
+    this.scope.effect(() => {
+      lock.classList.toggle('is-active', this.editor.toolLocked.get())
+    })
+    this.bar.append(h('span', { class: 'napkin-sep' }), lock)
+  }
+
+  private setShapeButton(item: ToolbarItem) {
+    this.lastShape = item.id
+    this.shapeBtn.innerHTML = item.icon + `<span class="napkin-tool-caret">${ICONS.chevronDown}</span>`
+    this.shapeBtn.dataset.tip = platformKeys(item.kbd ? `${item.label} · ${item.kbd}` : item.label)
+    this.shapeBtn.setAttribute('aria-label', `${item.label} (more shapes)`)
+    this.shapeBtn.dataset.lastTool = item.tool ?? ''
+  }
+
+  private openShapeMenu() {
+    const tool = this.shapeBtn.dataset.lastTool
+    // First click activates the last used shape; clicking again while active opens the menu.
+    if (tool && this.editor.tool.peek() !== tool) {
+      this.editor.setTool(tool)
+      return
+    }
+    const grid = h('div', { class: 'napkin-shape-grid', role: 'menu' }, this.items.filter((i) => i.inShapeMenu).map((i) => this.button(i, true)))
+    popover(this.root, this.shapeBtn, grid, 'top')
+  }
+
+  private button(item: ToolbarItem, inMenu = false) {
+    const tip = item.kbd ? `${item.label} · ${item.kbd}` : item.label
+    const b = h('button', { class: 'napkin-btn napkin-tool', type: 'button', 'aria-label': item.label, 'data-tip': tip, html: item.icon, role: inMenu ? 'menuitem' : undefined })
+    if (item.tool) b.dataset.tool = item.tool
+    b.onclick = () => {
+      if (item.onSelect) item.onSelect(this.editor, b)
+      else if (item.tool) this.editor.setTool(item.tool)
+      if (inMenu) {
+        this.root.querySelector('.napkin-popover')?.remove()
+        this.editor.root.focus()
+      }
+    }
+    if (this.editor.tool.peek() === item.tool) b.classList.add('is-active')
+    return b
+  }
+
+  setItems(items: ToolbarItem[]) {
+    this.items = items
+    this.render()
+  }
+
+  destroy() {
+    this.scope.dispose()
+    this.el.remove()
+  }
+}

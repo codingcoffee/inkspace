@@ -110,7 +110,7 @@ export class Clipboard {
     void this.pasteData(e.clipboardData, this.pastePoint())
   }
 
-  private pastePoint(): Vec {
+  pastePoint(): Vec {
     const ed = this.editor
     const state = ed.awareness.getLocalState() as { cursor?: Vec | null } | null
     const vp = ed.getViewportPageBounds()
