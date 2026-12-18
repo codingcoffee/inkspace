@@ -1140,14 +1140,17 @@ export class Editor extends Emitter<EditorEvents> {
   // Comments
   // ---------------------------------------------------------------------------
 
+  /** Origin for comment edits: deliberately not tracked by undo (like other comment tools). */
+  readonly commentOrigin = { source: 'napkin-comments' }
+
   addComment(anchor: CommentAnchor, body: string) {
     const u = this.user.peek()
-    return this.store.createThread(anchor, { authorId: u.id, authorName: u.name, body }, this.origin)
+    return this.store.createThread(anchor, { authorId: u.id, authorName: u.name, body }, this.commentOrigin)
   }
 
   replyToComment(threadId: string, body: string) {
     const u = this.user.peek()
-    return this.store.addReply(threadId, { authorId: u.id, authorName: u.name, body }, this.origin)
+    return this.store.addReply(threadId, { authorId: u.id, authorName: u.name, body }, this.commentOrigin)
   }
 
   /** Page-space position of a comment anchor (follows its shape). */

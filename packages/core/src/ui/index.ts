@@ -4,7 +4,9 @@
  * toolbar items, menu entries, top-right actions and side panels.
  */
 import type { Editor } from '../editor/Editor'
+import { atom, effect } from '../signals'
 import type { NapkinProvider } from '../sync/provider'
+import { CommentsUI, type CommentsOptions } from './comments'
 import { ContextMenu, type ContextMenuExtender } from './context-menu'
 import { h, iconButton } from './dom'
 import { openDialog, openHelp } from './help'
@@ -28,6 +30,8 @@ export interface UIOptions {
   contextMenu?: boolean
   /** Extra entries for the main menu. */
   menuItems?: () => MenuEntry[]
+  /** Comment pins, threads and sidebar. Default true. */
+  comments?: boolean | CommentsOptions
 }
 
 export interface SidePanel {
@@ -41,6 +45,7 @@ export class NapkinUI {
   readonly el: HTMLElement
   readonly toolbar: Toolbar | null = null
   readonly toasts = new Toasts()
+  readonly comments: CommentsUI | null = null
   private parts: { destroy(): void }[] = []
   private actionsEl: HTMLElement
   private sideEl: HTMLElement
@@ -49,6 +54,7 @@ export class NapkinUI {
   private panel: SidePanel | null = null
   private offs: (() => void)[] = []
   private statusEl: HTMLElement
+  private sideOpen = atom(false)
 
   constructor(readonly editor: Editor, options: UIOptions = {}) {
     const o: UIOptions = { toolbar: true, stylePanel: true, menu: true, zoom: true, presence: true, contextMenu: true, minimap: false, ...options }
@@ -114,6 +120,19 @@ export class NapkinUI {
     if (o.contextMenu) {
       this.contextMenu = new ContextMenu(editor, root)
       this.parts.push(this.contextMenu)
+    }
+    // Compact layout when the free canvas width can't fit toolbar and zoom side by side.
+    this.offs.push(effect(() => {
+      const { w } = editor.viewportSize.get()
+      this.sideOpen.get()
+      const avail = w - (this.panel && w > 720 ? 368 : 0)
+      editor.root.classList.toggle('napkin-compact', avail < 900)
+      editor.root.classList.toggle('napkin-narrow', avail < 560)
+    }))
+    if (o.comments !== false) {
+      const comments = new CommentsUI(editor, this, o.comments === true || o.comments === undefined ? {} : o.comments)
+      ;(this as { comments: CommentsUI | null }).comments = comments
+      this.parts.push(comments)
     }
     editor.shortcuts.push({
       id: 'ui.help', label: 'Keyboard shortcuts', group: 'View', keys: ['?'],
@@ -183,6 +202,7 @@ export class NapkinUI {
     this.sideEl.hidden = false
     this.sideEl.dataset.panel = panel.id
     this.editor.root.classList.add('has-side-panel')
+    this.sideOpen.set(true)
     this.setActionActive(panel.id, true)
   }
 
@@ -193,6 +213,7 @@ export class NapkinUI {
     this.sideEl.hidden = true
     this.sideEl.replaceChildren()
     this.editor.root.classList.remove('has-side-panel')
+    this.sideOpen.set(false)
     this.setActionActive(p.id, false)
     p.onClose?.()
   }

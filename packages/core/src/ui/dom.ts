@@ -71,7 +71,10 @@ export function popover(root: HTMLElement, anchor: HTMLElement, content: HTMLEle
     let y = placement === 'top' ? r.top - rr.top - ph - 8 : placement === 'bottom' ? r.bottom - rr.top + 8 : r.top - rr.top
     if (placement === 'right') x = r.right - rr.left + 8
     if (placement === 'left') x = r.left - rr.left - pw - 8
-    x = Math.max(8, Math.min(rr.width - pw - 8, x))
+    // Stay clear of an open side panel unless the anchor itself is inside it.
+    const side = root.querySelector('.napkin-side:not([hidden])')
+    const sideLeft = side && !side.contains(anchor) ? side.getBoundingClientRect().left - rr.left : rr.width
+    x = Math.max(8, Math.min(sideLeft - pw - 8, x))
     y = Math.max(8, Math.min(rr.height - ph - 8, y))
     el.style.transform = `translate(${x}px, ${y}px)`
   }
