@@ -1,0 +1,521 @@
+/**
+ * Agent operations: a small, typed, JSON-friendly vocabulary for editing a
+ * document. Ops are validated, reference-checked and applied in a single
+ * transaction, so a batch appears atomically for every connected peer.
+ *
+ * Temporary ids: any `id` starting with `$` (e.g. "$api") is replaced with a
+ * fresh shape id and can be referenced by later ops in the same batch.
+ */
+import { unionBoxes } from '../geometry/box'
+import { shapeBounds } from '../geometry/shape-geometry'
+import { layout, type LayoutAlgorithm, type LayoutDirection } from '../layout'
+import { indexBetween } from '../utils/fractional'
+import { shapeId as newShapeId } from '../utils/id'
+import {
+  anchorSchema,
+  isBuiltinType,
+  PROPS_SCHEMAS,
+  shapeSchema,
+  terminalSchema,
+  type AnyShape,
+  type CommentAnchor,
+  type Terminal,
+} from './schema'
+import type { NapkinStore, ShapeInput, ShapePatch } from './store'
+import { validate, type JSONSchema, type ValidationError } from './validate'
+
+export type Op =
+  | { op: 'create'; shape: ShapeInput }
+  | ({ op: 'update'; id: string } & ShapePatch)
+  | { op: 'delete'; ids: string[] }
+  | { op: 'connect'; from: string; to: string; id?: string; label?: string; props?: Record<string, unknown> }
+  | { op: 'setText'; id: string; text: string }
+  | { op: 'move'; ids: string[]; dx?: number; dy?: number; x?: number; y?: number }
+  | { op: 'group'; ids: string[]; id?: string }
+  | { op: 'ungroup'; id: string }
+  | { op: 'reorder'; ids: string[]; to: 'front' | 'back' }
+  | {
+      op: 'layout'
+      ids?: string[]
+      algorithm?: LayoutAlgorithm
+      direction?: LayoutDirection
+      nodeGap?: number
+      rankGap?: number
+      x?: number
+      y?: number
+    }
+  | { op: 'comment'; anchor: CommentAnchor; body: string }
+  | { op: 'reply'; threadId: string; body: string }
+  | { op: 'resolve'; threadId: string; resolved?: boolean }
+  | { op: 'createPage'; name: string; id?: string }
+
+export interface ApplyOptions {
+  /** Transaction origin, e.g. `agent:claude`. */
+  origin?: unknown
+  /** Page for shapes and layout when not specified. Defaults to the first page. */
+  pageId?: string
+  /** Author for comments. */
+  author?: { id: string; name: string }
+  /** Extra meta merged into created shapes (e.g. `{ source: { agent: 'claude' } }`). */
+  meta?: Record<string, unknown>
+}
+
+export interface OpResult {
+  ok: boolean
+  /** Temporary id → real id for shapes created in the batch. */
+  ids: Record<string, string>
+  /** Ids created / touched, in op order. */
+  created: string[]
+  updated: string[]
+  deleted: string[]
+  threads: string[]
+  errors: { op: number; path: string; message: string }[]
+}
+
+// ---------------------------------------------------------------------------
+// Schema
+// ---------------------------------------------------------------------------
+
+const idList: JSONSchema = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 5000 }
+
+export const OP_SCHEMAS: Record<Op['op'], JSONSchema> = {
+  create: {
+    type: 'object',
+    description: 'Create a shape. Omit x/y to auto-place (or follow with a layout op). Use id "$name" to reference it later in the batch.',
+    properties: { op: { const: 'create' }, shape: { type: 'object' } },
+    required: ['op', 'shape'],
+    additionalProperties: false,
+  },
+  update: {
+    type: 'object',
+    description: 'Patch a shape. props are merged; text replaces the markdown text.',
+    properties: {
+      op: { const: 'update' }, id: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' },
+      w: { type: 'number', minimum: 0 }, h: { type: 'number', minimum: 0 }, rotation: { type: 'number' },
+      locked: { type: 'boolean' }, parentId: { type: ['string', 'null'] }, pageId: { type: 'string' },
+      index: { type: 'string' }, props: { type: 'object' }, text: { type: 'string' }, meta: { type: 'object' },
+    },
+    required: ['op', 'id'],
+    additionalProperties: false,
+  },
+  delete: { type: 'object', properties: { op: { const: 'delete' }, ids: idList }, required: ['op', 'ids'], additionalProperties: false },
+  connect: {
+    type: 'object',
+    description: 'Draw an arrow bound between two shapes; it follows them when they move.',
+    properties: {
+      op: { const: 'connect' }, from: { type: 'string' }, to: { type: 'string' }, id: { type: 'string' },
+      label: { type: 'string', maxLength: 2000 }, props: { type: 'object' },
+    },
+    required: ['op', 'from', 'to'],
+    additionalProperties: false,
+  },
+  setText: {
+    type: 'object',
+    properties: { op: { const: 'setText' }, id: { type: 'string' }, text: { type: 'string', maxLength: 200_000 } },
+    required: ['op', 'id', 'text'],
+    additionalProperties: false,
+  },
+  move: {
+    type: 'object',
+    description: 'Move shapes by dx/dy, or so the group top-left lands on x/y.',
+    properties: { op: { const: 'move' }, ids: idList, dx: { type: 'number' }, dy: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' } },
+    required: ['op', 'ids'],
+    additionalProperties: false,
+  },
+  group: { type: 'object', properties: { op: { const: 'group' }, ids: idList, id: { type: 'string' } }, required: ['op', 'ids'], additionalProperties: false },
+  ungroup: { type: 'object', properties: { op: { const: 'ungroup' }, id: { type: 'string' } }, required: ['op', 'id'], additionalProperties: false },
+  reorder: {
+    type: 'object',
+    properties: { op: { const: 'reorder' }, ids: idList, to: { type: 'string', enum: ['front', 'back'] } },
+    required: ['op', 'ids', 'to'],
+    additionalProperties: false,
+  },
+  layout: {
+    type: 'object',
+    description: 'Auto-arrange shapes (default: all top-level non-arrow shapes on the page) using the arrows between them.',
+    properties: {
+      op: { const: 'layout' }, ids: { type: 'array', items: { type: 'string' } },
+      algorithm: { type: 'string', enum: ['layered', 'tree', 'mindmap', 'grid'] },
+      direction: { type: 'string', enum: ['TB', 'BT', 'LR', 'RL'] },
+      nodeGap: { type: 'number', minimum: 0 }, rankGap: { type: 'number', minimum: 0 },
+      x: { type: 'number' }, y: { type: 'number' },
+    },
+    required: ['op'],
+    additionalProperties: false,
+  },
+  comment: {
+    type: 'object',
+    description: 'Start a comment thread at a point, on a shape, or on a region.',
+    properties: { op: { const: 'comment' }, anchor: anchorSchema, body: { type: 'string', maxLength: 20_000 } },
+    required: ['op', 'anchor', 'body'],
+    additionalProperties: false,
+  },
+  reply: {
+    type: 'object',
+    properties: { op: { const: 'reply' }, threadId: { type: 'string' }, body: { type: 'string', maxLength: 20_000 } },
+    required: ['op', 'threadId', 'body'],
+    additionalProperties: false,
+  },
+  resolve: {
+    type: 'object',
+    properties: { op: { const: 'resolve' }, threadId: { type: 'string' }, resolved: { type: 'boolean' } },
+    required: ['op', 'threadId'],
+    additionalProperties: false,
+  },
+  createPage: {
+    type: 'object',
+    properties: { op: { const: 'createPage' }, name: { type: 'string', maxLength: 200 }, id: { type: 'string' } },
+    required: ['op', 'name'],
+    additionalProperties: false,
+  },
+}
+
+/** JSON Schema for a batch of ops (used by REST, MCP and the AI panel). */
+export const opsSchema: JSONSchema = {
+  type: 'array',
+  maxItems: 2000,
+  items: { anyOf: Object.values(OP_SCHEMAS) },
+}
+
+export { terminalSchema }
+
+/** Validate one op, including type-specific shape props. */
+export function validateOp(op: unknown): ValidationError[] {
+  if (!op || typeof op !== 'object' || typeof (op as any).op !== 'string') return [{ path: '/op', message: 'missing op' }]
+  const kind = (op as any).op as Op['op']
+  const schema = OP_SCHEMAS[kind]
+  if (!schema) return [{ path: '/op', message: `unknown op "${kind}"; expected one of ${Object.keys(OP_SCHEMAS).join(', ')}` }]
+  const errors = validate(op, schema)
+  if (errors.length) return errors
+  if (kind === 'create') {
+    const shape = (op as any).shape
+    if (typeof shape.type !== 'string') return [{ path: '/shape/type', message: 'is required' }]
+    if (isBuiltinType(shape.type)) return validate(shape, shapeSchema(shape.type)).map((e) => ({ ...e, path: `/shape${e.path}` }))
+  }
+  if (kind === 'connect' && (op as any).props) {
+    return validate((op as any).props, PROPS_SCHEMAS.arrow).map((e) => ({ ...e, path: `/props${e.path}` }))
+  }
+  return []
+}
+
+// ---------------------------------------------------------------------------
+// Apply
+// ---------------------------------------------------------------------------
+
+/** Rough label width for auto-sizing shapes created by agents. */
+function autoSize(input: ShapeInput): { w?: number; h?: number } {
+  if (input.w !== undefined || !input.text) return {}
+  const longest = Math.max(...input.text.split('\n').map((l) => l.length))
+  if (['rect', 'ellipse', 'diamond', 'hexagon', 'triangle'].includes(input.type)) {
+    const w = Math.min(360, Math.max(140, longest * 9 + 48))
+    const lines = input.text.split('\n').length + Math.floor((longest * 9) / w)
+    return { w, h: Math.max(input.type === 'rect' ? 72 : 96, lines * 22 + 40) }
+  }
+  if (input.type === 'text') return { w: Math.min(480, Math.max(60, longest * 10 + 16)) }
+  return {}
+}
+
+export function applyOps(store: NapkinStore, ops: Op[], options: ApplyOptions = {}): OpResult {
+  const result: OpResult = { ok: true, ids: {}, created: [], updated: [], deleted: [], threads: [], errors: [] }
+  if (!Array.isArray(ops)) {
+    result.ok = false
+    result.errors.push({ op: -1, path: '/', message: 'ops must be an array' })
+    return result
+  }
+
+  // 1. Validate everything before touching the document.
+  ops.forEach((op, i) => {
+    for (const e of validateOp(op)) result.errors.push({ op: i, ...e })
+  })
+
+  // 2. Pre-assign ids and check references.
+  const known = new Set(store.allShapes().map((s) => s.id))
+  const knownThreads = new Set(store.getThreads().map((t) => t.id))
+  const resolve = (id: string) => result.ids[id] ?? id
+  const checkRef = (i: number, path: string, id: string) => {
+    if (!known.has(resolve(id))) result.errors.push({ op: i, path, message: `unknown shape "${id}"` })
+  }
+  if (!result.errors.length) {
+    ops.forEach((op, i) => {
+      switch (op.op) {
+        case 'create': {
+          const id = op.shape.id
+          const real = !id || id.startsWith('$') ? newShapeId() : id
+          if (id?.startsWith('$')) result.ids[id] = real
+          if (known.has(real)) result.errors.push({ op: i, path: '/shape/id', message: `shape "${real}" already exists` })
+          if (op.shape.parentId) checkRef(i, '/shape/parentId', op.shape.parentId)
+          for (const end of ['start', 'end'] as const) {
+            const t = op.shape.props?.[end] as Terminal | undefined
+            if (t && 'shapeId' in t) checkRef(i, `/shape/props/${end}/shapeId`, t.shapeId)
+          }
+          known.add(real)
+          break
+        }
+        case 'update':
+          checkRef(i, '/id', op.id)
+          if (op.parentId) checkRef(i, '/parentId', op.parentId)
+          break
+        case 'setText':
+          checkRef(i, '/id', op.id)
+          break
+        case 'ungroup':
+          checkRef(i, '/id', op.id)
+          break
+        case 'connect': {
+          checkRef(i, '/from', op.from)
+          checkRef(i, '/to', op.to)
+          const real = !op.id || op.id.startsWith('$') ? newShapeId() : op.id
+          if (op.id?.startsWith('$')) result.ids[op.id] = real
+          known.add(real)
+          break
+        }
+        case 'delete':
+        case 'move':
+        case 'reorder':
+          op.ids.forEach((id, k) => checkRef(i, `/ids/${k}`, id))
+          break
+        case 'group': {
+          op.ids.forEach((id, k) => checkRef(i, `/ids/${k}`, id))
+          const real = !op.id || op.id.startsWith('$') ? newShapeId() : op.id
+          if (op.id?.startsWith('$')) result.ids[op.id] = real
+          known.add(real)
+          break
+        }
+        case 'layout':
+          op.ids?.forEach((id, k) => checkRef(i, `/ids/${k}`, id))
+          break
+        case 'comment':
+          if (op.anchor.kind === 'shape') checkRef(i, '/anchor/shapeId', op.anchor.shapeId)
+          break
+        case 'reply':
+        case 'resolve':
+          if (!knownThreads.has(op.threadId)) result.errors.push({ op: i, path: '/threadId', message: `unknown thread "${op.threadId}"` })
+          break
+      }
+    })
+  }
+  if (result.errors.length) {
+    result.ok = false
+    return result
+  }
+
+  // 3. Apply in one transaction.
+  const pageId = options.pageId ?? store.ensureDefaultPage(options.origin)
+  const author = options.author ?? { id: 'agent', name: 'Agent' }
+  const mapTerminal = (t: Terminal): Terminal => ('shapeId' in t ? { ...t, shapeId: resolve(t.shapeId) } : t)
+  let cursor: { x: number; y: number } | null = null
+  const nextSpot = (h: number) => {
+    // Auto-placement: a column to the right of existing content.
+    if (!cursor) {
+      const bounds = unionBoxes(store.getPageShapes(pageId).filter((s) => !s.parentId).map((s) => shapeBounds(s, store)))
+      cursor = bounds ? { x: bounds.x + bounds.w + 120, y: bounds.y } : { x: 0, y: 0 }
+    }
+    const spot = { ...cursor }
+    cursor.y += h + 40
+    return spot
+  }
+  const idMapFor = (id: string | undefined) => (id ? resolve(id) : newShapeId())
+
+  store.transact(() => {
+    ops.forEach((op) => {
+      switch (op.op) {
+        case 'create': {
+          const input: ShapeInput = { ...op.shape, ...autoSize(op.shape), ...pick(op.shape, ['w', 'h']) }
+          input.id = idMapFor(op.shape.id)
+          input.pageId ??= pageId
+          if (input.parentId) input.parentId = resolve(input.parentId)
+          if (input.props?.start) input.props.start = mapTerminal(input.props.start as Terminal)
+          if (input.props?.end) input.props.end = mapTerminal(input.props.end as Terminal)
+          if (options.meta) input.meta = { ...options.meta, ...(input.meta ?? {}) }
+          const normalized = store.normalizeShape(input)
+          if (input.x === undefined && input.y === undefined && normalized.type !== 'arrow') {
+            const spot = nextSpot(normalized.h)
+            normalized.x = spot.x
+            normalized.y = spot.y
+          }
+          store.createShapes([normalized])
+          result.created.push(normalized.id)
+          break
+        }
+        case 'update': {
+          const { op: _op, id, ...patch } = op
+          if (patch.parentId) patch.parentId = resolve(patch.parentId)
+          if (patch.props?.start) patch.props.start = mapTerminal(patch.props.start as Terminal)
+          if (patch.props?.end) patch.props.end = mapTerminal(patch.props.end as Terminal)
+          store.updateShape(resolve(id), patch)
+          result.updated.push(resolve(id))
+          break
+        }
+        case 'setText':
+          store.setText(resolve(op.id), op.text)
+          result.updated.push(resolve(op.id))
+          break
+        case 'delete': {
+          const ids = op.ids.map(resolve)
+          store.deleteShapes(ids)
+          result.deleted.push(...ids)
+          break
+        }
+        case 'connect': {
+          const id = idMapFor(op.id)
+          const from = store.getShape(resolve(op.from))!
+          store.createShapes([
+            {
+              id,
+              type: 'arrow',
+              pageId: from.pageId,
+              props: { ...(op.props ?? {}), start: { shapeId: resolve(op.from) }, end: { shapeId: resolve(op.to) } },
+              text: op.label ?? '',
+              meta: options.meta ? { ...options.meta } : {},
+            },
+          ])
+          result.created.push(id)
+          break
+        }
+        case 'move': {
+          const ids = op.ids.map(resolve)
+          let dx = op.dx ?? 0
+          let dy = op.dy ?? 0
+          if (op.x !== undefined || op.y !== undefined) {
+            const b = unionBoxes(ids.map((id) => shapeBounds(store.getShape(id)!, store)))!
+            if (op.x !== undefined) dx = op.x - b.x
+            if (op.y !== undefined) dy = op.y - b.y
+          }
+          translateShapes(store, ids, dx, dy)
+          result.updated.push(...ids)
+          break
+        }
+        case 'group': {
+          const id = idMapFor(op.id)
+          const ids = op.ids.map(resolve)
+          const first = store.getShape(ids[0]!)!
+          const b = unionBoxes(ids.map((i) => shapeBounds(store.getShape(i)!, store)))!
+          store.createShapes([{ id, type: 'group', pageId: first.pageId, parentId: first.parentId, x: b.x, y: b.y, w: b.w, h: b.h }])
+          store.updateShapes(ids.map((i) => [i, { parentId: id }]))
+          result.created.push(id)
+          break
+        }
+        case 'ungroup': {
+          const id = resolve(op.id)
+          const group = store.getShape(id)!
+          store.updateShapes(store.getChildren(id).map((c) => [c, { parentId: group.parentId }]))
+          store.deleteShapes([id])
+          result.deleted.push(id)
+          break
+        }
+        case 'reorder': {
+          const ids = op.ids.map(resolve)
+          const first = store.getShape(ids[0]!)!
+          const siblings = store.getPageShapes(first.pageId).filter((s) => (s.parentId ?? null) === (first.parentId ?? null))
+          let edge = op.to === 'front' ? (siblings.at(-1)?.index ?? null) : (siblings[0]?.index ?? null)
+          const patches: [string, ShapePatch][] = []
+          for (const id of ids) {
+            edge = op.to === 'front' ? indexBetween(edge, null) : indexBetween(null, edge)
+            patches.push([id, { index: edge }])
+          }
+          store.updateShapes(patches)
+          result.updated.push(...ids)
+          break
+        }
+        case 'layout': {
+          const moved = layoutShapes(store, {
+            pageId,
+            ids: op.ids?.map(resolve),
+            algorithm: op.algorithm,
+            direction: op.direction,
+            nodeGap: op.nodeGap,
+            rankGap: op.rankGap,
+            origin: op.x !== undefined && op.y !== undefined ? { x: op.x, y: op.y } : undefined,
+          })
+          result.updated.push(...moved)
+          break
+        }
+        case 'comment': {
+          const anchor = op.anchor.kind === 'shape' ? { ...op.anchor, shapeId: resolve(op.anchor.shapeId), dx: op.anchor.dx ?? 0, dy: op.anchor.dy ?? 0 } : { ...op.anchor, pageId: (op.anchor as any).pageId ?? pageId }
+          const t = store.createThread(anchor as CommentAnchor, { authorId: author.id, authorName: author.name, body: op.body })
+          result.threads.push(t.id)
+          break
+        }
+        case 'reply':
+          store.addReply(op.threadId, { authorId: author.id, authorName: author.name, body: op.body })
+          result.threads.push(op.threadId)
+          break
+        case 'resolve':
+          store.setThreadResolved(op.threadId, op.resolved ?? true)
+          result.threads.push(op.threadId)
+          break
+        case 'createPage':
+          store.createPage(op.name, op.id)
+          break
+      }
+    })
+  }, options.origin)
+  return result
+}
+
+function pick<T extends object, K extends keyof T>(o: T, keys: K[]): Partial<T> {
+  const out: Partial<T> = {}
+  for (const k of keys) if (o[k] !== undefined) out[k] = o[k]
+  return out
+}
+
+/** Move shapes (and their descendants, and free arrow ends) by dx/dy. */
+export function translateShapes(store: NapkinStore, ids: string[], dx: number, dy: number, origin?: unknown) {
+  if (!dx && !dy) return
+  const all = new Set<string>()
+  for (const id of ids) {
+    all.add(id)
+    for (const d of store.getDescendants(id)) all.add(d)
+  }
+  const patches: [string, ShapePatch][] = []
+  for (const id of all) {
+    const s = store.getShape(id)!
+    if (s.type === 'arrow') {
+      const shift = (t: Terminal): Terminal => ('shapeId' in t ? t : { x: t.x + dx, y: t.y + dy })
+      patches.push([id, { props: { start: shift(s.props.start), end: shift(s.props.end) } }])
+    } else {
+      patches.push([id, { x: s.x + dx, y: s.y + dy }])
+    }
+  }
+  store.updateShapes(patches, origin)
+}
+
+export interface LayoutShapesOptions {
+  pageId: string
+  ids?: string[]
+  algorithm?: LayoutAlgorithm
+  direction?: LayoutDirection
+  nodeGap?: number
+  rankGap?: number
+  origin?: { x: number; y: number }
+}
+
+/** Lay out shapes using the arrows bound between them as edges. Returns moved ids. */
+export function layoutShapes(store: NapkinStore, opts: LayoutShapesOptions, origin?: unknown): string[] {
+  const candidates = (opts.ids ? opts.ids.map((id) => store.getShape(id)!) : store.getPageShapes(opts.pageId).filter((s) => !s.parentId))
+    .filter((s) => s && s.type !== 'arrow' && s.type !== 'draw')
+  if (!candidates.length) return []
+  const set = new Set(candidates.map((s) => s.id))
+  const edges: { from: string; to: string }[] = []
+  for (const s of store.getPageShapes(candidates[0]!.pageId)) {
+    if (s.type !== 'arrow') continue
+    const a = s.props.start as Terminal
+    const b = s.props.end as Terminal
+    if ('shapeId' in a && 'shapeId' in b && set.has(a.shapeId) && set.has(b.shapeId)) edges.push({ from: a.shapeId, to: b.shapeId })
+  }
+  const before = unionBoxes(candidates.map((s) => shapeBounds(s, store)))!
+  const positions = layout(
+    candidates.map((s) => ({ id: s.id, w: s.w, h: s.h })),
+    edges,
+    { algorithm: opts.algorithm, direction: opts.direction, nodeGap: opts.nodeGap, rankGap: opts.rankGap, origin: opts.origin ?? { x: before.x, y: before.y } },
+  )
+  store.transact(() => {
+    for (const s of candidates) {
+      const p = positions.get(s.id)
+      if (p) translateShapes(store, [s.id], p.x - s.x, p.y - s.y)
+    }
+  }, origin)
+  return [...positions.keys()]
+}
+
+export type { AnyShape }

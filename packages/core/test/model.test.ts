@@ -1,0 +1,246 @@
+import { describe, expect, test } from 'bun:test'
+import * as Y from 'yjs'
+import { applyOps, compareIndex, isValidIndex, exportMarkdown, exportMermaid, importMermaid, indexBetween, indicesBetween, NapkinStore, parseMermaid, routeArrow, toAgentContext, validate } from '../src/model'
+
+describe('fractional index', () => {
+  test('between, before, after', () => {
+    const a = indexBetween(null, null)
+    const b = indexBetween(a, null)
+    const c = indexBetween(null, a)
+    expect(c < a && a < b).toBe(true)
+    const m = indexBetween(a, b)
+    expect(a < m && m < b).toBe(true)
+  })
+  test('many inserts at the same spot stay ordered', () => {
+    let lo = indexBetween(null, null)
+    const hi = indexBetween(lo, null)
+    for (let i = 0; i < 200; i++) {
+      const k = indexBetween(lo, hi)
+      expect(lo < k && k < hi).toBe(true)
+      lo = k
+    }
+  })
+  test('appending stays ordered and short-ish', () => {
+    let k: string | null = null
+    const keys: string[] = []
+    for (let i = 0; i < 1000; i++) keys.push((k = indexBetween(k, null)))
+    expect([...keys].sort(compareIndex)).toEqual(keys)
+    expect(keys.at(-1)!.length).toBeLessThan(40)
+  })
+  test('indicesBetween spreads n keys', () => {
+    const keys = indicesBetween('a0', 'a1', 10)
+    expect(keys.length).toBe(10)
+    expect([...keys].sort()).toEqual(keys)
+    expect(keys.every((k) => k > 'a0' && k < 'a1' && isValidIndex(k))).toBe(true)
+  })
+  test('prepending and crossing integer boundaries', () => {
+    let k: string | null = null
+    const keys: string[] = []
+    for (let i = 0; i < 500; i++) keys.unshift((k = indexBetween(null, k)))
+    expect([...keys].sort(compareIndex)).toEqual(keys)
+    expect(keys.every(isValidIndex)).toBe(true)
+    expect(indexBetween('az', 'b00') > 'az').toBe(true)
+  })
+})
+
+describe('store', () => {
+  test('create / update / delete with cached plain records', () => {
+    const store = new NapkinStore()
+    store.ensureDefaultPage()
+    const s = store.createShape({ type: 'rect', x: 10, y: 20, text: 'Hello' })
+    expect(store.getShape(s.id)?.text).toBe('Hello')
+    store.updateShape(s.id, { x: 50, props: { color: 'blue' }, text: 'Hello world' })
+    const after = store.getShape(s.id)!
+    expect(after.x).toBe(50)
+    expect(after.props.color).toBe('blue')
+    expect(after.props.fill).toBe('none')
+    expect(after.text).toBe('Hello world')
+    store.deleteShapes([s.id])
+    expect(store.getShape(s.id)).toBeUndefined()
+  })
+
+  test('change events carry origin and are merged per transaction', () => {
+    const store = new NapkinStore()
+    const events: any[] = []
+    store.on('change', (c) => events.push(c))
+    store.transact(() => {
+      store.createShape({ type: 'rect' })
+      store.createShape({ type: 'ellipse' })
+    }, 'me')
+    expect(events.length).toBe(1)
+    expect(events[0].added.size).toBe(2)
+    expect(events[0].origin).toBe('me')
+  })
+
+  test('concurrent text edits merge', () => {
+    const a = new NapkinStore()
+    const s = a.createShape({ type: 'doc', text: 'Hello' })
+    const b = new NapkinStore(new Y.Doc())
+    Y.applyUpdate(b.ydoc, Y.encodeStateAsUpdate(a.ydoc))
+    a.setText(s.id, 'Hello world')
+    b.setText(s.id, '# Hello')
+    Y.applyUpdate(b.ydoc, Y.encodeStateAsUpdate(a.ydoc))
+    Y.applyUpdate(a.ydoc, Y.encodeStateAsUpdate(b.ydoc))
+    expect(a.getShape(s.id)!.text).toBe('# Hello world')
+    expect(b.getShape(s.id)!.text).toBe('# Hello world')
+  })
+
+  test('concurrent prop edits on different keys both survive', () => {
+    const a = new NapkinStore()
+    const s = a.createShape({ type: 'rect' })
+    const b = new NapkinStore(new Y.Doc())
+    Y.applyUpdate(b.ydoc, Y.encodeStateAsUpdate(a.ydoc))
+    a.updateShape(s.id, { props: { color: 'red' } })
+    b.updateShape(s.id, { x: 300 })
+    Y.applyUpdate(b.ydoc, Y.encodeStateAsUpdate(a.ydoc))
+    Y.applyUpdate(a.ydoc, Y.encodeStateAsUpdate(b.ydoc))
+    for (const st of [a, b]) {
+      expect(st.getShape(s.id)!.props.color).toBe('red')
+      expect(st.getShape(s.id)!.x).toBe(300)
+    }
+  })
+
+  test('deleting a bound shape frees arrows and deletes children', () => {
+    const store = new NapkinStore()
+    store.ensureDefaultPage()
+    const res = applyOps(store, [
+      { op: 'create', shape: { id: '$frame', type: 'frame', x: 0, y: 0 } },
+      { op: 'create', shape: { id: '$a', type: 'rect', x: 10, y: 10, parentId: '$frame' } },
+      { op: 'create', shape: { id: '$b', type: 'rect', x: 400, y: 10 } },
+      { op: 'connect', from: '$a', to: '$b', id: '$arrow' },
+    ])
+    expect(res.ok).toBe(true)
+    store.deleteShapes([res.ids.$frame!])
+    expect(store.getShape(res.ids.$a!)).toBeUndefined()
+    const arrow = store.getShape(res.ids.$arrow!)!
+    expect('shapeId' in arrow.props.start).toBe(false)
+    expect(arrow.props.end.shapeId).toBe(res.ids.$b)
+  })
+
+  test('snapshot round trip', () => {
+    const a = new NapkinStore()
+    applyOps(a, [
+      { op: 'create', shape: { id: '$x', type: 'sticky', text: 'note' } },
+      { op: 'comment', anchor: { kind: 'shape', shapeId: '$x', dx: 0, dy: 0 }, body: 'hi' },
+    ])
+    const b = new NapkinStore()
+    b.loadSnapshot(a.toJSON())
+    expect(b.toJSON()).toEqual(a.toJSON())
+  })
+})
+
+describe('ops', () => {
+  test('rejects invalid ops atomically', () => {
+    const store = new NapkinStore()
+    const res = applyOps(store, [
+      { op: 'create', shape: { type: 'rect' } },
+      { op: 'create', shape: { type: 'rect', props: { color: 'chartreuse' } } } as any,
+    ])
+    expect(res.ok).toBe(false)
+    expect(res.errors[0]!.path).toBe('/shape/props/color')
+    expect(store.allShapes().length).toBe(0)
+  })
+  test('unknown references are reported', () => {
+    const store = new NapkinStore()
+    const res = applyOps(store, [{ op: 'connect', from: 'shape:nope', to: '$x' }])
+    expect(res.ok).toBe(false)
+    expect(res.errors.length).toBe(2)
+  })
+  test('build a small architecture and lay it out', () => {
+    const store = new NapkinStore()
+    const res = applyOps(store, [
+      { op: 'create', shape: { id: '$web', type: 'node', text: 'Web', props: { icon: 'browser' } } },
+      { op: 'create', shape: { id: '$api', type: 'rect', text: 'API gateway' } },
+      { op: 'create', shape: { id: '$db', type: 'cylinder', text: 'Postgres' } },
+      { op: 'create', shape: { id: '$q', type: 'node', text: 'Queue', props: { icon: 'queue' } } },
+      { op: 'connect', from: '$web', to: '$api', label: 'HTTPS' },
+      { op: 'connect', from: '$api', to: '$db' },
+      { op: 'connect', from: '$api', to: '$q' },
+      { op: 'layout', algorithm: 'layered', direction: 'TB' },
+    ], { origin: 'agent:test' })
+    expect(res.ok).toBe(true)
+    const web = store.getShape(res.ids.$web!)!
+    const api = store.getShape(res.ids.$api!)!
+    const db = store.getShape(res.ids.$db!)!
+    expect(api.y).toBeGreaterThan(web.y + web.h)
+    expect(db.y).toBeGreaterThan(api.y + api.h)
+    // No overlaps among siblings in the same rank.
+    const q = store.getShape(res.ids.$q!)!
+    expect(q.x >= db.x + db.w || db.x >= q.x + q.w).toBe(true)
+    const ctx = toAgentContext(store)
+    expect(ctx).toContain('"API gateway"')
+    expect(ctx).toContain('→')
+  })
+  test('arrow routes clip to target outlines', () => {
+    const store = new NapkinStore()
+    const res = applyOps(store, [
+      { op: 'create', shape: { id: '$a', type: 'rect', x: 0, y: 0, w: 100, h: 100 } },
+      { op: 'create', shape: { id: '$b', type: 'rect', x: 300, y: 0, w: 100, h: 100 } },
+      { op: 'connect', from: '$a', to: '$b', id: '$c' },
+    ])
+    const route = routeArrow(store.getShape(res.ids.$c!)!, store)
+    expect(route.start.x).toBeCloseTo(106, 0)
+    expect(route.end.x).toBeCloseTo(294, 0)
+    expect(route.start.y).toBeCloseTo(50, 0)
+  })
+})
+
+describe('mermaid', () => {
+  const src = `flowchart LR
+    %% comment
+    user((User)) -->|HTTPS| lb[Load balancer]
+    lb --> a[API 1] & b[API 2]
+    subgraph data [Data tier]
+      db[(Postgres)]
+      cache{{Redis}}
+    end
+    a -.-> db
+    b == writes ==> db
+    a --- cache`
+  test('parse', () => {
+    const g = parseMermaid(src)
+    expect(g.direction).toBe('LR')
+    expect(g.nodes.get('user')!.type).toBe('ellipse')
+    expect(g.nodes.get('db')!.type).toBe('cylinder')
+    expect(g.nodes.get('cache')!.type).toBe('hexagon')
+    expect(g.edges.length).toBe(6)
+    expect(g.edges.find((e) => e.from === 'b')!.label).toBe('writes')
+    expect(g.edges.find((e) => e.from === 'b')!.thick).toBe(true)
+    expect(g.edges.find((e) => e.from === 'a' && e.to === 'db')!.dashed).toBe(true)
+    expect(g.edges.find((e) => e.to === 'cache')!.head).toBe('none')
+    expect(g.subgraphs[0]!.nodes.sort()).toEqual(['cache', 'db'])
+  })
+  test('import → export round trip', () => {
+    const store = new NapkinStore()
+    importMermaid(store, src)
+    const pageId = store.getPages()[0]!.id
+    const frames = store.getPageShapes(pageId).filter((s) => s.type === 'frame')
+    expect(frames.length).toBe(1)
+    const out = exportMermaid(store, pageId, 'LR')
+    const again = parseMermaid(out)
+    expect(again.nodes.size).toBe(6)
+    expect(again.edges.length).toBe(6)
+    expect(again.subgraphs.length).toBe(1)
+  })
+})
+
+describe('validator', () => {
+  test('anyOf picks the closest error', () => {
+    const errors = validate({ kind: 'point', x: 'a', y: 1 }, { anyOf: [{ type: 'object', properties: { kind: { const: 'point' }, x: { type: 'number' } } }, { type: 'string' }] })
+    expect(errors[0]!.path).toBe('/x')
+  })
+})
+
+describe('markdown export', () => {
+  test('reading order with frames as sections', () => {
+    const store = new NapkinStore()
+    applyOps(store, [
+      { op: 'create', shape: { id: '$f', type: 'frame', x: 0, y: 0, w: 600, h: 400, props: { name: 'Plan' } } },
+      { op: 'create', shape: { type: 'doc', x: 20, y: 40, parentId: '$f', text: '## Goals\n- ship' } },
+      { op: 'create', shape: { type: 'sticky', x: 700, y: 0, text: 'Loose idea' } },
+    ])
+    const md = exportMarkdown(store)
+    expect(md.indexOf('## Plan')).toBeLessThan(md.indexOf('## Goals'))
+    expect(md).toContain('Loose idea')
+  })
+})

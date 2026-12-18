@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "paths": {
+      "@napkin/core": ["./packages/core/src/index.ts"],
+      "@napkin/core/*": ["./packages/core/src/*"],
+      "@napkin/server": ["./packages/server/src/index.ts"],
+      "@napkin/react": ["./packages/react/src/index.tsx"],
+      "@napkin/vue": ["./packages/vue/src/index.ts"],
+      "@napkin/element": ["./packages/element/src/index.ts"],
+      "@napkin/mcp": ["./packages/mcp/src/index.ts"]
+    }
+  },
+  "include": ["./packages/core/src", "packages/server/src", "packages/mcp/src", "packages/react/src", "packages/vue/src", "packages/element/src", "scripts"]
+}

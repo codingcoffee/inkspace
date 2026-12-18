@@ -1,0 +1,13 @@
+/** DOM-free document model: safe to import on servers and in agent tooling. */
+export * from './schema'
+export * from './validate'
+export * from './store'
+export * from './ops'
+export * from './mermaid'
+export * from './context'
+export * from '../layout'
+export * from '../geometry/vec'
+export * from '../geometry/box'
+export * from '../geometry/shape-geometry'
+export * from '../utils/fractional'
+export * from '../utils/id'
