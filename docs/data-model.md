@@ -1,0 +1,146 @@
+# Data model
+
+A napkin document is a list of flat, readable JSON records kept in a
+[Yjs](https://yjs.dev) CRDT. The same records show up in four places:
+
+| Where | Shape | Used by |
+| --- | --- | --- |
+| In the browser | `Y.Doc` → `NapkinStore` (`editor.store`) | the editor, adapters |
+| Over the wire | Yjs updates on `/sync/:docId` | live collaboration |
+| In the database | update log + snapshot, plus readable `napkin_*` tables | SQL, backups |
+| For agents | JSON ops in, text/JSON/Markdown/Mermaid out | REST, MCP, the AI panel |
+
+Every write, whether from a person, the REST API, MCP or the AI panel, goes through the
+CRDT. That is why people and agents can edit the same board at once and always
+converge.
+
+## Records
+
+### Shape
+
+```ts
+interface ShapeRecord {
+  id: string            // "shape:…"
+  type: string          // see the table below
+  pageId: string        // "page:…"
+  parentId: string | null // a frame or group that contains it
+  index: string         // fractional z-order key; higher draws on top
+  x: number; y: number  // page units, y grows down
+  w: number; h: number
+  rotation: number      // radians, clockwise
+  locked: boolean
+  text: string          // markdown: labels, sticky notes, doc cards, arrow labels
+  props: {...}          // per-type style, see below
+  meta: Record<string, unknown> // free-form, for hosts and agents
+}
+```
+
+`text` is always **markdown**. In the CRDT it is a `Y.Text`, so two people typing in the
+same doc card merge character by character. Everywhere else it is a plain string.
+
+Agents mark what they create with `meta.source`, for example
+`{ "agent": "Claude", "prompt": "…" }`, so a UI can show where content came from.
+
+### Built-in shape types
+
+| type | What it is | Main props |
+| --- | --- | --- |
+| `rect` `ellipse` `diamond` `triangle` `hexagon` `cylinder` | Geometric shape with a label | `color fill dash size font align valign style` |
+| `text` | Free text | `color size font align autoSize` |
+| `sticky` | Sticky note | `color size font align` |
+| `doc` | Markdown document card (headings, lists, checklists, code, tables) | `color` |
+| `arrow` | Connector; either end can be bound to a shape | `start end route bend startHead endHead color dash size font style` |
+| `draw` | Freehand stroke or highlighter | `points color size dash fill closed highlighter` |
+| `frame` | Named area that contains shapes; frames are slides in presentation mode | `name color` |
+| `node` | Infrastructure node with an icon | `icon color fill size font style` |
+| `image` | Image (URL or data URL) | `src alt` |
+| `embed` | Sandboxed iframe | `url` |
+| `group` | Group of shapes | none |
+
+Style values:
+
+- `color`: `black grey blue violet red orange yellow green teal pink white`
+- `fill`: `none semi solid pattern`
+- `dash`: `solid dashed dotted`
+- `size`: `s m l xl`
+- `font`: `sans serif mono hand`
+- `style`: `clean sketch` (sketch is a hand-drawn look)
+- `route`: `straight curve elbow`
+- arrowheads: `none arrow triangle dot diamond bar`
+- node icons: `server database queue cloud user function bucket globe lock cache container api mobile browser cpu key mail search gear chart`
+
+An arrow end is either a point or bound to a shape:
+
+```jsonc
+{ "x": 100, "y": 40 }                                   // a free point
+{ "shapeId": "shape:api" }                              // aims at the centre, clipped to the outline
+{ "shapeId": "shape:api", "anchor": { "x": 1, "y": 0.5 } } // a fixed point inside (0..1)
+```
+
+Bound arrows follow their shapes when they move.
+
+### Page
+
+```ts
+interface PageRecord { id: string; name: string; index: string }
+```
+
+### Comment thread
+
+```ts
+interface CommentThread {
+  id: string
+  anchor:
+    | { kind: 'point'; pageId: string; x: number; y: number }
+    | { kind: 'shape'; shapeId: string; dx: number; dy: number } // follows the shape
+    | { kind: 'region'; pageId: string; x: number; y: number; w: number; h: number }
+  resolved: boolean
+  createdAt: number
+  messages: { id; authorId; authorName; body /* markdown */; createdAt; editedAt }[]
+}
+```
+
+Comments are kept outside the undo history. Undoing a drawing never deletes
+someone's comment.
+
+### Validation and JSON Schema
+
+`packages/core/src/model/schema.ts` is the single source of truth. It also produces the
+JSON Schema that REST, MCP and the AI panel validate against. You can fetch it from a
+running server at `GET /api/schema`, or import `opsSchema` from `@napkin/core`.
+
+## Storage
+
+`@napkin/server` stores documents through a `StorageAdapter`. Two adapters are included:
+
+- `SqliteStorage` (`bun:sqlite`) is the default, using the file `data/napkin.db`.
+- `PostgresStorage` (`Bun.sql`) is used when `NAPKIN_DB_URL=postgres://…`.
+
+Both create the same tables, and every statement is parameterized.
+
+| Table | Contents |
+| --- | --- |
+| `napkin_documents` | id, name, timestamps |
+| `napkin_updates` | append-only log of Yjs updates |
+| `napkin_snapshots` | compacted document state; the log is folded into it every 200 updates |
+| `napkin_pages` | one row per page (projection) |
+| `napkin_shapes` | one row per shape: `type, page_id, parent_id, x, y, w, h, text, props, meta` (projection) |
+| `napkin_comments` | one row per thread with its messages (projection) |
+
+The update log and snapshot are the source of truth. The `pages`, `shapes` and `comments`
+tables are **projections**: the server rewrites them after changes (debounced), so they
+are always plain rows you can query:
+
+```sql
+select type, text
+from napkin_shapes
+where doc_id = 'roadmap' and text ilike '%postgres%';
+```
+
+Read the projections freely, but don't write to them. Changes go through the REST API,
+MCP or a sync connection, so that connected clients see them.
+
+## Undo
+
+Each client's undo history covers only its own edits. Undo never reverts another
+person's or an agent's change. Agent runs in the AI panel are grouped into one undo step.

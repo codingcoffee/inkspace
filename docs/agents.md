@@ -1,0 +1,231 @@
+# Agents
+
+Agents edit napkin boards the same way people do: through the CRDT. Their changes show
+up live for everyone, with the agent's name on the change and its own cursor.
+
+There are four ways in, all of which use the same operations:
+
+| Way in | When to use it |
+| --- | --- |
+| [MCP](#mcp) | Claude Code, Claude Desktop or any MCP client should read and edit boards |
+| [REST](#rest) | Your own backend jobs, scripts, CI |
+| [AI panel](#ai-panel) | People on the board ask Claude from inside the canvas |
+| [`applyOps` in the browser](#in-the-browser) | Your front-end code edits the board |
+
+## Operations
+
+An edit is a batch of small JSON operations. A batch is applied **atomically**: if any
+operation is invalid, nothing is applied and the errors say which one failed.
+
+```json
+{
+  "ops": [
+    { "op": "create", "shape": { "id": "$api", "type": "node", "text": "API", "props": { "icon": "api" } } },
+    { "op": "create", "shape": { "id": "$db", "type": "node", "text": "Postgres", "props": { "icon": "database", "color": "green" } } },
+    { "op": "connect", "from": "$api", "to": "$db", "label": "SQL" },
+    { "op": "layout", "ids": ["$api", "$db"], "algorithm": "layered", "direction": "LR" },
+    { "op": "comment", "anchor": { "kind": "shape", "shapeId": "$db", "dx": 0, "dy": 0 }, "body": "Needs a read replica?" }
+  ]
+}
+```
+
+- **Temporary ids.** An id starting with `$` is created for the batch, and later ops can
+  refer to it. The result maps each one to its real id:
+  `"ids": { "$api": "shape:prp7v7zr680i", … }`.
+- **No coordinates needed.** Leave out `x`/`y` and add a `layout` op; napkin places the
+  shapes. Shape sizes default per type.
+- **Text is markdown** for every shape (`text`, `setText`).
+
+| op | Fields | Does |
+| --- | --- | --- |
+| `create` | `shape: { type, id?, x?, y?, w?, h?, text?, props?, parentId?, meta? }` | Add a shape |
+| `update` | `id`, any of `x y w h rotation locked text props parentId meta` | Change a shape (`props` merge) |
+| `delete` | `ids` | Remove shapes (and their children) |
+| `connect` | `from`, `to`, `label?`, `id?`, `props?` | Add an arrow bound to two shapes |
+| `setText` | `id`, `text` | Replace a shape's markdown |
+| `move` | `ids`, `dx`/`dy` or `x`/`y` | Move shapes by an offset or to a position |
+| `group` / `ungroup` | `ids` / `id` | Group or ungroup shapes |
+| `reorder` | `ids`, `to: front \| back` | Change z-order |
+| `layout` | `ids?`, `algorithm: layered \| tree \| mindmap \| grid`, `direction: TB \| BT \| LR \| RL`, `nodeGap?`, `rankGap?`, `x?`, `y?` | Arrange shapes and the arrows between them |
+| `comment` | `anchor`, `body` | Start a comment thread on a point, shape or region |
+| `reply` | `threadId`, `body` | Reply to a thread |
+| `resolve` | `threadId`, `resolved?` | Resolve or reopen a thread |
+| `createPage` | `name`, `id?` | Add a page |
+
+The full JSON Schema is served at `GET /api/schema`. See [data-model.md](data-model.md)
+for shape types and props.
+
+## Reading a board
+
+Agents read a board as compact text by default. It costs far fewer tokens than the raw
+records:
+
+```text
+# Page "Page 1" (page:main): 3 shapes, 1 connection
+Coordinates are page units; x grows right, y grows down.
+
+## Shapes
+- shape:prp7v7zr680i node "API" at (0,0) size 120x120 [icon=api]
+- shape:zs6t4mlwikc3 node "Postgres" at (200,0) size 120x120 [icon=database color=green]
+- shape:kfwwnytkj22m doc "Notes" at (400,0) size 380x300
+
+## Connections
+- shape:5eeiapn2dgzx: shape:prp7v7zr680i → shape:zs6t4mlwikc3 "SQL"
+
+## Text content
+### shape:kfwwnytkj22m (doc)
+# Notes
+- [ ] add a cache
+
+## Comments
+- thread:zwryz2edj5sn on shape:zs6t4mlwikc3 [open]
+    - Anonymous: Needs a read replica?
+```
+
+You can also ask for `json` (records without default props), `markdown` (the board's
+text as one document) or `mermaid` (the diagram as a flowchart). Mermaid works in
+the other direction too: `import_mermaid` turns a flowchart into editable shapes and
+lays it out.
+
+## MCP
+
+`@napkin/mcp` exposes these tools:
+
+| Tool | Read-only |
+| --- | --- |
+| `list_documents`, `read_canvas`, `query_shapes`, `export_markdown`, `list_comments` | yes |
+| `create_document`, `apply_ops`, `import_mermaid`, `layout`, `add_comment`, `reply_comment` | no |
+
+### Over HTTP, from a running server
+
+`napkin-server` serves MCP at `/mcp` (Streamable HTTP). With the dev setup running:
+
+```sh
+claude mcp add --transport http napkin http://localhost:8000/mcp
+```
+
+The MCP endpoint sends your request's `Authorization` and cookie headers on to napkin's
+own authorization, so it has exactly the access the caller has.
+
+### Over stdio
+
+```sh
+claude mcp add napkin \
+  --env NAPKIN_URL=http://127.0.0.1:8787 \
+  --env NAPKIN_AGENT=Claude \
+  -- bun /path/to/napkin/packages/mcp/src/cli.ts
+```
+
+Or in a client's JSON config:
+
+```json
+{
+  "mcpServers": {
+    "napkin": {
+      "command": "bun",
+      "args": ["/path/to/napkin/packages/mcp/src/cli.ts"],
+      "env": { "NAPKIN_URL": "http://127.0.0.1:8787", "NAPKIN_AGENT": "Claude" }
+    }
+  }
+}
+```
+
+| Variable | Meaning |
+| --- | --- |
+| `NAPKIN_URL` | napkin server base URL (default `http://127.0.0.1:8787`) |
+| `NAPKIN_TOKEN` | bearer token sent to the server, if your `authorize` hook needs one |
+| `NAPKIN_AGENT` | name shown on the agent's edits and cursor (default `MCP agent`) |
+| `NAPKIN_READONLY` | `1` exposes only the read-only tools |
+
+`bun packages/mcp/src/cli.ts --http 8788` runs a standalone HTTP MCP server on
+`127.0.0.1` instead.
+
+## REST
+
+All routes are under `/api` and accept or return JSON.
+
+| Method & path | Does |
+| --- | --- |
+| `GET /health` | Server status |
+| `GET /schema` | JSON Schema for ops and records |
+| `GET /docs` · `POST /docs` | List documents, create one (`{ id?, name? }`) |
+| `GET /docs/:id` · `PATCH` · `DELETE` | Read (`?snapshot=1` for all records), rename, delete |
+| `GET /docs/:id/context` | Read a page: `?format=text\|json\|markdown\|mermaid&page=&ids=` |
+| `GET /docs/:id/shapes` | Query shapes: `?type=&text=&page=&limit=` |
+| `POST /docs/:id/ops` | Apply a batch: `{ ops, page? }`; 422 with `errors` if any op is invalid |
+| `POST /docs/:id/mermaid` | Import a flowchart: `{ source, page?, x?, y? }` |
+| `POST /docs/:id/layout` | Lay out shapes: `{ ids?, algorithm?, direction?, page? }` |
+| `GET /docs/:id/comments` · `POST` | List threads (`?status=open\|resolved`), start one (`{ anchor, body }`) |
+| `POST /docs/:id/comments/:tid` · `PATCH` | Reply (`{ body }`), resolve or reopen (`{ resolved }`) |
+
+Set `x-napkin-agent: <name>` to label the edits.
+
+```sh
+curl -s localhost:8000/api/docs/roadmap/ops \
+  -H 'content-type: application/json' -H 'x-napkin-agent: deploy-bot' \
+  -d '{"ops":[{"op":"create","shape":{"type":"sticky","text":"Deployed **v1.4**"}}]}'
+```
+
+## AI panel
+
+The built-in panel (`Mod+J`, or **Ask AI** in the context menu) runs a Claude agent loop
+in the browser. Each model turn goes through your server, which holds the API key. The
+agent reads the selection, or what's on screen, before it acts. Its shapes appear as they
+are made, and the whole run is a single undo step.
+
+On the server, set `ANTHROPIC_API_KEY` (and optionally `NAPKIN_AI_MODEL`, default
+`claude-opus-5-5`). `napkin-server` then enables `POST /api/ai`. If you build your
+own server, add the route yourself:
+
+```ts
+import { createAIRoute, createNapkinServer, storageFromUrl } from '@napkin/server'
+
+const napkin = await createNapkinServer({
+  storage: storageFromUrl(process.env.NAPKIN_DB_URL),
+  authorize, // your own: who can read and write which document
+  routes: [createAIRoute()],
+})
+```
+
+In the browser:
+
+```ts
+import { createNapkin, httpAdapter } from '@napkin/core'
+
+createNapkin(el, { sync, ui: { ai: { adapter: httpAdapter() } } })
+```
+
+`mockAdapter()` gives the panel a scripted, offline model for demos and tests. Your own
+model provider can plug in through the `AIAdapter` interface (`stream(request)` yielding
+`text`, `tool` and `message` events).
+
+The proxy only accepts requests from users who may write to the document. It also
+enables server-side refusal fallbacks (`fallbacks: "default"`), so a request a model
+declines can be retried on a fallback model instead of failing.
+
+## In the browser
+
+```ts
+import { applyOps } from '@napkin/core'
+
+const result = applyOps(napkin.editor.store, ops, { origin: napkin.editor.origin })
+```
+
+Using the editor's origin puts the change in the user's undo history. Pass
+`origin: 'agent:<name>'` to keep it out.
+
+## Access control
+
+`createNapkinServer({ authorize })` decides who can read and write each document for
+sync, REST, MCP and AI alike:
+
+```ts
+authorize: async (req, docId) => {
+  const user = await sessionUser(req) // your own auth
+  if (!user) return null              // 401
+  return { user: { id: user.id, name: user.name }, canRead: true, canWrite: user.canEdit }
+}
+```
+
+**Without `authorize`, everyone can read and write everything.** That is fine for the
+local dev setup and nowhere else.

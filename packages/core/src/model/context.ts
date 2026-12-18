@@ -65,7 +65,8 @@ export function toAgentContext(store: NapkinStore, opts: ContextOptions = {}): s
   const out: string[] = []
   const arrows = shapes.filter((s) => s.type === 'arrow')
   const nodes = shapes.filter((s) => s.type !== 'arrow')
-  out.push(`# Page "${page?.name ?? pageId}" (${pageId}): ${nodes.length} shapes, ${arrows.length} connections`)
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+  out.push(`# Page "${page?.name ?? pageId}" (${pageId}): ${plural(nodes.length, 'shape')}, ${plural(arrows.length, 'connection')}`)
   out.push('Coordinates are page units; x grows right, y grows down.')
   out.push('')
   out.push('## Shapes')

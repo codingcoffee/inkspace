@@ -1,8 +1,208 @@
 # napkin
 
-A framework-agnostic, AI-native infinite canvas SDK. Sketch, diagram infrastructure and write
-markdown docs on one canvas, with live multiplayer, comments, and an API that AI agents can drive.
+An infinite canvas you embed in your own web app. People sketch, draw architecture
+diagrams and write markdown docs on it together, and AI agents edit the same board
+through plain JSON operations.
 
-> Work in progress. See `docs/` as it grows.
+- **Fluid canvas.** Shapes, bound arrows, freehand, stickies, frames, infrastructure
+  icons, a sketchy hand-drawn style, snapping, and the usual shortcuts (V, R, A, T, ⌘Z…).
+- **Any framework.** The core is plain DOM. Thin wrappers cover React, Vue and Svelte,
+  plus a `<napkin-canvas>` web component and a `<script>` bundle.
+- **Live multiplayer.** A Yjs CRDT with shared cursors, selections and text carets.
+  It works offline and catches up later, and each person's undo covers only their own edits.
+- **Markdown-first docs.** Doc cards, stickies and labels are edited and stored as markdown.
+- **Comments** pinned to a point, a shape or a region, with replies and resolve.
+- **AI-native.** There is an MCP server, a REST ops API, a built-in Claude panel, Mermaid
+  import/export and auto-layout. Agents never need to choose coordinates.
+- **Storage you can query.** SQLite or Postgres. Every shape and comment is also kept as a
+  readable row.
 
-License: MIT
+MIT licensed.
+
+## Try it
+
+```sh
+cp .env.example .env    # optional: add ANTHROPIC_API_KEY for the AI panel
+docker compose up
+```
+
+- <http://localhost:8000> opens the demo, with the same board in React, Vue, Svelte, plain
+  HTML and the web component. Open two of them side by side to watch live sync.
+- <http://localhost:8001> opens the landing page.
+
+Both reload live as you edit anything under `packages/`, `apps/` or `website/`. Boards
+are stored in SQLite in a Docker volume. To use Postgres instead, set the `NAPKIN_DB_URL`
+line from `.env.example`, then:
+
+```sh
+docker compose --profile postgres up
+```
+
+To run without containers, use [Bun](https://bun.sh) 1.4+:
+
+```sh
+bun install
+bun run dev         # demo on :8000, napkin server on :8787
+bun test
+bun run typecheck
+```
+
+## Packages
+
+| Package | What it is |
+| --- | --- |
+| `@napkin/core` | Editor, shapes, UI, markdown editor, sync client, ops API, layout, AI panel |
+| `@napkin/react` | `<Napkin>`, `useEditor`, `useValue`, `defineReactShape` |
+| `@napkin/vue` | `<Napkin>`, `useEditor`, `useValue`, `defineVueShape` |
+| `@napkin/svelte` | `<Napkin>`, `getEditor`, `fromSignal`, `defineSvelteShape` |
+| `@napkin/element` | `<napkin-canvas>` web component and `napkin.iife.js` |
+| `@napkin/server` | Bun server: WebSocket sync, REST, SQLite/Postgres storage, AI proxy |
+| `@napkin/mcp` | MCP server (stdio or HTTP) for Claude and other agents |
+
+## Use it
+
+Plain JavaScript:
+
+```ts
+import { createNapkin } from '@napkin/core'
+
+const napkin = createNapkin(document.getElementById('board')!, {
+  user: { name: 'Ada' },
+  sync: { url: '/sync', docId: 'roadmap' }, // leave out for a local-only board
+})
+
+napkin.editor.createShape({ type: 'sticky', x: 0, y: 0, text: 'Hello **world**' })
+```
+
+React:
+
+```tsx
+import { Napkin, useEditor, useValue } from '@napkin/react'
+
+function SelectionCount() {
+  const editor = useEditor()
+  const ids = useValue(editor.selectedIds)
+  return <span>{ids.length} selected</span>
+}
+
+export const Board = () => (
+  <Napkin sync={{ url: '/sync', docId: 'roadmap' }}>
+    <SelectionCount />
+  </Napkin>
+)
+```
+
+Vue:
+
+```vue
+<script setup lang="ts">
+import { Napkin } from '@napkin/vue'
+const options = { sync: { url: '/sync', docId: 'roadmap' } }
+</script>
+
+<template>
+  <Napkin :options="options" @mount="(n) => console.log(n.editor)" />
+</template>
+```
+
+Svelte 5:
+
+```svelte
+<script lang="ts">
+  import { Napkin } from '@napkin/svelte'
+</script>
+
+<Napkin options={{ sync: { url: '/sync', docId: 'roadmap' } }} />
+```
+
+HTML, no build step:
+
+```html
+<script src="napkin.iife.js"></script>
+<napkin-canvas server="/sync" doc="roadmap" user-name="Ada" theme="system"></napkin-canvas>
+```
+
+Options you will likely want:
+
+- `theme`: `'light' | 'dark' | 'paper' | 'midnight' | 'system'`, or your own theme object.
+- `readOnly`
+- `ui`: `false` for a bare canvas, or an object that turns off parts such as `toolbar`,
+  `menu`, `minimap`, `comments` or `ai`.
+- `shapes`: your own shape types, written as plain DOM or as React/Vue/Svelte components.
+- `uploadFile(file) → url`: by default pasted images are embedded as data URLs.
+
+## Run the server
+
+```ts
+import { createNapkinServer, storageFromUrl } from '@napkin/server'
+
+const napkin = await createNapkinServer({
+  storage: storageFromUrl(process.env.NAPKIN_DB_URL), // SQLite path or postgres://…
+  authorize: async (req, docId) => {
+    const user = await yourSession(req)
+    return user ? { user, canRead: true, canWrite: true } : null
+  },
+})
+
+Bun.serve({ port: 8787, fetch: napkin.fetch, websocket: napkin.websocket })
+```
+
+> Without `authorize`, anyone who can reach the server can read and write every
+> document. That's what the dev setup uses. Always provide your own before deploying.
+
+Or use the CLI, which is configured with these environment variables:
+
+| Variable | Default | |
+| --- | --- | --- |
+| `PORT` / `HOST` | `8787` / `127.0.0.1` | |
+| `NAPKIN_DB_URL` | `data/napkin.db` | SQLite file path or `postgres://…` |
+| `NAPKIN_CORS_ORIGINS` | none | comma-separated origins allowed cross-origin |
+| `NAPKIN_STATIC_DIR` | none | serve a built front-end too |
+| `ANTHROPIC_API_KEY` | none | turns on the AI panel; the key never reaches browsers |
+| `NAPKIN_AI_MODEL` | `claude-opus-5-5` | |
+
+```sh
+bun packages/server/src/cli.ts
+```
+
+The `Containerfile` builds a production image (non-root, about 250 MB) that serves
+the demo, sync, REST and MCP on port 8000:
+
+```sh
+docker build -t napkin -f Containerfile .
+docker run -p 127.0.0.1:8000:8000 -v napkin-data:/data napkin
+```
+
+## AI
+
+- **The AI panel** opens with `⌘J` or from **Ask AI** in the context menu. Claude reads
+  your selection or the visible area, then draws, writes and lays out real shapes. A
+  whole run undoes in one step.
+
+  To enable it on your own machine, run `ant auth login`, or set `ANTHROPIC_API_KEY`.
+  With `ant auth login`, also set `NAPKIN_AI_ENABLED=1` so the server turns the panel on.
+  In Docker, put `ANTHROPIC_API_KEY` in `.env`.
+
+  If you use Claude Code and it warns that its own `/login` is expiring or has ended, run
+  `/login` there first. Otherwise Claude Code may switch to the `ant auth login`
+  credential without asking, which sends the conversation so far to that Console
+  organization and bills it there.
+- **MCP:** `claude mcp add --transport http napkin http://localhost:8000/mcp`
+- **REST:** `POST /api/docs/:id/ops` takes a batch of JSON ops.
+
+See [docs/agents.md](docs/agents.md) for the op reference, MCP setup and access
+control, and [docs/data-model.md](docs/data-model.md) for how boards are stored.
+
+## Repository layout
+
+```
+packages/   core, react, vue, svelte, element, server, mcp
+apps/demo/  the multi-framework demo served on :8000
+website/    the landing page served on :8001
+docs/       data model and agent guides
+scripts/    dev, build and a headless browser driver used for UI checks
+```
+
+## License
+
+MIT

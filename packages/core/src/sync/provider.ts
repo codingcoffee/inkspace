@@ -66,7 +66,7 @@ export class NapkinProvider extends Emitter<ProviderEvents> {
   }
 
   get url() {
-    const base = this.options.url.replace(/\/+$/, '')
+    const base = resolveSocketUrl(this.options.url).replace(/\/+$/, '')
     const qs = new URLSearchParams(this.options.params ?? {}).toString()
     return `${base}/${encodeURIComponent(this.docId)}${qs ? `?${qs}` : ''}`
   }
@@ -240,4 +240,15 @@ export class NapkinProvider extends Emitter<ProviderEvents> {
     }
     this.clear()
   }
+}
+
+/** Accept `wss://…`, `https://…` or a path like `/sync` (resolved against the page). */
+export function resolveSocketUrl(url: string): string {
+  if (/^wss?:\/\//i.test(url)) return url
+  const base = typeof location !== 'undefined' ? location.href : undefined
+  if (!base && !/^https?:\/\//i.test(url)) return url
+  const u = new URL(url, base)
+  if (u.protocol === 'http:') u.protocol = 'ws:'
+  else if (u.protocol === 'https:') u.protocol = 'wss:'
+  return u.toString()
 }
