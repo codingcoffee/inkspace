@@ -98,6 +98,9 @@ export const NAPKIN_CSS = /* css */ `
 }
 .napkin-doc-body.is-editing { overflow: auto; -webkit-mask-image: none; mask-image: none; }
 .napkin-doc-body.is-empty::before { content: 'Empty doc — double-click to write'; color: var(--napkin-muted); }
+/* Far zoom: skip shadows and text that would be under ~3px tall anyway. */
+.napkin.is-far .napkin-sticky, .napkin.is-far .napkin-doc { box-shadow: none; }
+.napkin.is-far .napkin-shape:not(.is-editing) :is(.napkin-prose, .napkin-label, .napkin-arrow-label) { visibility: hidden; }
 .napkin-shape.is-editing .napkin-doc { box-shadow: 0 0 0 1.5px var(--napkin-selection), 0 12px 32px -16px rgba(0,0,0,.25); }
 
 .napkin-frame {

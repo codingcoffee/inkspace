@@ -8,6 +8,9 @@ import type { AnyShape } from '../model/schema'
 import type { RenderContext } from '../shapes/types'
 import type { Editor } from './Editor'
 
+/** Below this zoom the canvas switches to a lighter level of detail. */
+const FAR_ZOOM = 0.3
+
 interface Entry {
   el: HTMLDivElement
   shape: AnyShape | null
@@ -22,6 +25,7 @@ export class Renderer {
   private entries = new Map<string, Entry>()
   private order: string[] = []
   private lastZoom = 0
+  private far = false
   private pageId: string | null = null
   private grid: HTMLDivElement
 
@@ -39,6 +43,7 @@ export class Renderer {
     for (const [, e] of this.entries) this.unmount(e)
     this.entries.clear()
     this.grid.remove()
+    this.editor.root.classList.remove('is-far')
   }
 
   /** Render everything (dirty === null) or just the given shape ids. */
@@ -47,6 +52,12 @@ export class Renderer {
     const cam = ed.camera.peek()
     const pageId = ed.pageId.peek()
     ed.world.style.transform = `scale(${cam.z}) translate(${cam.x}px, ${cam.y}px)`
+    // Level of detail: far out, text is unreadable and shadows cost paint time on every frame.
+    const far = cam.z < FAR_ZOOM
+    if (far !== this.far) {
+      this.far = far
+      ed.root.classList.toggle('is-far', far)
+    }
     this.renderGrid()
 
     if (pageId !== this.pageId) {
