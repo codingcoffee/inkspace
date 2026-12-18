@@ -163,6 +163,11 @@ export const NAPKIN_UI_CSS = /* css */ `
 .napkin-actions-bar .napkin-btn:hover { background: var(--napkin-hover); }
 .napkin-actions-bar .napkin-btn.is-active { background: var(--napkin-accent); color: var(--napkin-accent-text); border-color: transparent; }
 
+.napkin-status { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--napkin-muted); }
+.napkin-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--napkin-accent); }
+.napkin-status.is-offline::before { background: var(--napkin-orange); animation: napkin-pulse 1.4s ease-in-out infinite; }
+@keyframes napkin-pulse { 50% { opacity: .35; } }
+
 /* Side sheet ----------------------------------------------------------- */
 .napkin-side {
   position: absolute; top: 12px; right: 12px; bottom: 12px; width: 352px;

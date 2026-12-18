@@ -1,0 +1,72 @@
+#!/usr/bin/env bun
+/**
+ * napkin-server: run the sync + REST server.
+ *
+ * Environment:
+ *   PORT                  listen port (default 8787)
+ *   HOST                  listen address (default 127.0.0.1; set 0.0.0.0 inside containers)
+ *   NAPKIN_DB_URL         postgres://… or a SQLite file path (default data/napkin.db)
+ *   NAPKIN_CORS_ORIGINS   comma-separated origins allowed cross-origin ("*" for any)
+ *   NAPKIN_STATIC_DIR     serve a built front-end from this directory
+ */
+import { join, normalize, resolve, sep } from 'node:path'
+import { createNapkinServer, storageFromUrl } from './index'
+
+const port = Number(process.env.PORT ?? 8787)
+const hostname = process.env.HOST ?? '127.0.0.1'
+const storage = storageFromUrl(process.env.NAPKIN_DB_URL)
+const corsEnv = process.env.NAPKIN_CORS_ORIGINS?.trim()
+const staticDir = process.env.NAPKIN_STATIC_DIR ? resolve(process.env.NAPKIN_STATIC_DIR) : null
+
+const napkin = await createNapkinServer({
+  storage,
+  cors: corsEnv ? { origins: corsEnv === '*' ? '*' : corsEnv.split(',').map((s) => s.trim()) } : undefined,
+  routes: staticDir ? [serveStatic(staticDir)] : [],
+})
+
+const server = Bun.serve({ port, hostname, fetch: napkin.fetch, websocket: napkin.websocket })
+console.log(`[napkin] server on http://${server.hostname}:${server.port} (storage: ${storage.kind})`)
+
+let closing = false
+async function shutdown() {
+  if (closing) return
+  closing = true
+  console.log('[napkin] shutting down…')
+  await server.stop()
+  await napkin.close()
+  process.exit(0)
+}
+process.on('SIGINT', shutdown)
+process.on('SIGTERM', shutdown)
+
+/** Static files with SPA-style fallback to index.html; never escapes the root. */
+function serveStatic(root: string) {
+  return async (req: Request) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return null
+    const url = new URL(req.url)
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/sync/')) return null
+    let rel: string
+    try {
+      rel = decodeURIComponent(url.pathname)
+    } catch {
+      return null
+    }
+    const candidates = [rel, join(rel, 'index.html')]
+    for (const c of candidates) {
+      const path = normalize(join(root, c))
+      if (path !== root && !path.startsWith(root + sep)) return null
+      const file = Bun.file(path)
+      if ((await file.exists()) && !(await isDir(path))) return new Response(file)
+    }
+    return null
+  }
+}
+
+async function isDir(path: string) {
+  try {
+    const { stat } = await import('node:fs/promises')
+    return (await stat(path)).isDirectory()
+  } catch {
+    return false
+  }
+}

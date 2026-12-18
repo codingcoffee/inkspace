@@ -4,6 +4,7 @@
  * toolbar items, menu entries, top-right actions and side panels.
  */
 import type { Editor } from '../editor/Editor'
+import type { NapkinProvider } from '../sync/provider'
 import { ContextMenu, type ContextMenuExtender } from './context-menu'
 import { h, iconButton } from './dom'
 import { openDialog, openHelp } from './help'
@@ -47,6 +48,7 @@ export class NapkinUI {
   private minimap: Minimap | null = null
   private panel: SidePanel | null = null
   private offs: (() => void)[] = []
+  private statusEl: HTMLElement
 
   constructor(readonly editor: Editor, options: UIOptions = {}) {
     const o: UIOptions = { toolbar: true, stylePanel: true, menu: true, zoom: true, presence: true, contextMenu: true, minimap: false, ...options }
@@ -86,6 +88,8 @@ export class NapkinUI {
       topRight.append(presence.el)
       this.parts.push(presence)
     }
+    this.statusEl = h('div', { class: 'napkin-status', role: 'status', 'aria-live': 'polite', hidden: true })
+    topRight.prepend(this.statusEl)
     topRight.append(this.actionsEl)
     if (o.stylePanel) {
       const panel = new StylePanel(editor)
@@ -122,6 +126,27 @@ export class NapkinUI {
       const i = editor.shortcuts.findIndex((s) => s.id === 'ui.help')
       if (i >= 0) editor.shortcuts.splice(i, 1)
     })
+  }
+
+  /** Show connection state (offline / reconnecting / view only) for a sync provider. */
+  setConnection(provider: NapkinProvider) {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const render = () => {
+      const status = provider.status.peek()
+      const readOnly = provider.session.peek()?.readOnly
+      const offline = status !== 'connected'
+      this.statusEl.className = `napkin-status napkin-panel${offline ? ' is-offline' : ''}`
+      this.statusEl.textContent = offline ? (status === 'connecting' ? 'Reconnecting…' : 'Offline · changes saved locally') : readOnly ? 'View only' : ''
+      this.statusEl.hidden = !offline && !readOnly
+    }
+    const update = () => {
+      // Don't flash a banner for brief reconnects.
+      if (timer) clearTimeout(timer)
+      if (provider.status.peek() === 'connected') render()
+      else timer = setTimeout(render, 1500)
+    }
+    this.offs.push(provider.status.subscribe(update), provider.session.subscribe(update), () => timer && clearTimeout(timer))
+    update()
   }
 
   openHelp() {

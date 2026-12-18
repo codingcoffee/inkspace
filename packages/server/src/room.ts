@@ -1,0 +1,308 @@
+/**
+ * A Room is one live document on the server: the authoritative Y.Doc, its
+ * connections and presence, persistence (batched update log + compaction) and
+ * the readable projection tables.
+ */
+import * as Y from 'yjs'
+import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
+import { NapkinStore, shapeBounds, unionBoxes, type AnyShape, type CommentThread, type StoreChange } from '@napkin/core/model'
+import { decodeMessage, encodeAwareness, encodeSession, encodeSyncStep1, encodeUpdate, handleSync, type SessionInfo } from '@napkin/core/sync'
+import type { CommentRow, ShapeRow, StorageAdapter } from './storage/types'
+
+/** Anything that can receive binary frames (Bun's ServerWebSocket fits). */
+export interface Connection {
+  send(data: Uint8Array): unknown
+  close(code?: number, reason?: string): void
+}
+
+export interface ConnectionInfo {
+  readOnly: boolean
+  user?: SessionInfo['user']
+}
+
+export interface RoomOptions {
+  /** Merge and persist updates at most this often (ms). Default 150. */
+  persistDelay?: number
+  /** Rewrite projection rows at most this often (ms). Default 500. */
+  projectionDelay?: number
+  /** Compact the update log into a snapshot after this many stored updates. Default 200. */
+  compactEvery?: number
+  /** Called when a persistence error happens (the room keeps working in memory). */
+  onError?: (err: unknown) => void
+}
+
+const LOAD_ORIGIN = Symbol('napkin-load')
+const AGENT_PRESENCE_MS = 6000
+
+export class Room {
+  readonly doc = new Y.Doc({ gc: true })
+  readonly store: NapkinStore
+  readonly awareness: Awareness
+  readonly conns = new Map<Connection, ConnectionInfo & { clients: Set<number> }>()
+  private pending: Uint8Array[] = []
+  private persistTimer: ReturnType<typeof setTimeout> | null = null
+  private projectionTimer: ReturnType<typeof setTimeout> | null = null
+  private dirtyShapes = new Set<string>()
+  private removedShapes = new Set<string>()
+  private dirtyPages = false
+  private dirtyComments = false
+  /** Serializes storage writes so compaction never races an append. */
+  private queue: Promise<unknown> = Promise.resolve()
+  private agents = new Map<string, { awareness: Awareness; timer: ReturnType<typeof setTimeout> }>()
+  private destroyed = false
+  private opts: Required<Omit<RoomOptions, 'onError'>> & Pick<RoomOptions, 'onError'>
+
+  private constructor(readonly docId: string, readonly storage: StorageAdapter, options: RoomOptions) {
+    this.opts = { persistDelay: 150, projectionDelay: 500, compactEvery: 200, ...options }
+    this.store = new NapkinStore(this.doc)
+    this.awareness = new Awareness(this.doc)
+    // The server itself has no presence.
+    this.awareness.setLocalState(null)
+  }
+
+  static async load(docId: string, storage: StorageAdapter, options: RoomOptions = {}): Promise<Room> {
+    const room = new Room(docId, storage, options)
+    const state = await storage.loadState(docId)
+    Y.transact(room.doc, () => {
+      if (state.snapshot) Y.applyUpdate(room.doc, state.snapshot, LOAD_ORIGIN)
+      for (const u of state.updates) Y.applyUpdate(room.doc, u, LOAD_ORIGIN)
+    }, LOAD_ORIGIN)
+    room.listen()
+    room.store.ensureDefaultPage('server')
+    // Rebuild projections from the authoritative state (cheap, and self-healing after crashes).
+    await storage.replaceProjection(docId, room.allShapeRows(), room.pageRows(), room.commentRows())
+    return room
+  }
+
+  private listen() {
+    this.doc.on('update', (update: Uint8Array, origin: unknown) => {
+      if (origin === LOAD_ORIGIN) return
+      this.pending.push(update)
+      this.schedulePersist()
+      const frame = encodeUpdate(update)
+      for (const conn of this.conns.keys()) if (conn !== origin) safeSend(conn, frame)
+    })
+    this.awareness.on('update', ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
+      const info = this.conns.get(origin as Connection)
+      if (info) {
+        for (const id of [...added, ...updated]) info.clients.add(id)
+        for (const id of removed) info.clients.delete(id)
+      }
+      const changed = [...added, ...updated, ...removed]
+      if (!changed.length) return
+      const frame = encodeAwareness(this.awareness, changed)
+      for (const conn of this.conns.keys()) safeSend(conn, frame)
+    })
+    this.store.on('change', (c: StoreChange) => {
+      for (const id of [...c.added, ...c.updated]) {
+        this.dirtyShapes.add(id)
+        this.removedShapes.delete(id)
+      }
+      for (const id of c.removed) {
+        this.dirtyShapes.delete(id)
+        this.removedShapes.add(id)
+      }
+      if (c.pages) this.dirtyPages = true
+      if (c.comments.size) this.dirtyComments = true
+      this.scheduleProjection()
+    })
+  }
+
+  // Connections ---------------------------------------------------------------
+
+  addConnection(conn: Connection, info: ConnectionInfo) {
+    this.conns.set(conn, { ...info, clients: new Set() })
+    safeSend(conn, encodeSession({ docId: this.docId, readOnly: info.readOnly, user: info.user }))
+    safeSend(conn, encodeSyncStep1(this.doc))
+    const states = [...this.awareness.getStates().keys()]
+    if (states.length) safeSend(conn, encodeAwareness(this.awareness, states))
+  }
+
+  removeConnection(conn: Connection) {
+    const info = this.conns.get(conn)
+    if (!info) return
+    this.conns.delete(conn)
+    if (info.clients.size) removeAwarenessStates(this.awareness, [...info.clients], null)
+  }
+
+  handleMessage(conn: Connection, data: Uint8Array) {
+    const info = this.conns.get(conn)
+    if (!info) return
+    const msg = decodeMessage(data)
+    switch (msg.type) {
+      case 'sync': {
+        const reply = handleSync(msg.decoder, this.doc, conn, info.readOnly)
+        if (reply) safeSend(conn, reply)
+        break
+      }
+      case 'awareness':
+        applyAwarenessUpdate(this.awareness, msg.update, conn)
+        break
+      case 'query-awareness': {
+        const states = [...this.awareness.getStates().keys()]
+        if (states.length) safeSend(conn, encodeAwareness(this.awareness, states))
+        break
+      }
+      default:
+        break
+    }
+  }
+
+  get connectionCount() {
+    return this.conns.size
+  }
+
+  // Agent presence --------------------------------------------------------------
+
+  /** Show an agent as a labelled cursor next to the shapes it just touched. */
+  agentPresence(agent: { name: string; color?: string }, ids: string[]) {
+    const shapes = ids.map((id) => this.store.getShape(id)).filter((s): s is AnyShape => !!s)
+    if (!shapes.length) return
+    let entry = this.agents.get(agent.name)
+    if (!entry) {
+      const awareness = new Awareness(new Y.Doc())
+      entry = { awareness, timer: setTimeout(() => {}, 0) }
+      this.agents.set(agent.name, entry)
+    }
+    clearTimeout(entry.timer)
+    const box = unionBoxes(shapes.map((s) => shapeBounds(s, this.store)))
+    const pageId = shapes[0]!.pageId
+    const a = entry.awareness
+    a.setLocalState({
+      user: { id: `agent:${agent.name}`, name: agent.name, color: agent.color ?? '#7b4fe0', isAgent: true },
+      pageId,
+      cursor: box ? { x: box.x + box.w, y: box.y + box.h } : null,
+      selection: ids,
+    })
+    applyAwarenessUpdate(this.awareness, encodeAwarenessUpdate(a, [a.clientID]), 'agent')
+    entry.timer = setTimeout(() => this.clearAgent(agent.name), AGENT_PRESENCE_MS)
+  }
+
+  private clearAgent(name: string) {
+    const entry = this.agents.get(name)
+    if (!entry) return
+    clearTimeout(entry.timer)
+    this.agents.delete(name)
+    const a = entry.awareness
+    a.setLocalState(null)
+    applyAwarenessUpdate(this.awareness, encodeAwarenessUpdate(a, [a.clientID]), 'agent')
+    a.destroy()
+  }
+
+  // Persistence -------------------------------------------------------------------
+
+  private schedulePersist() {
+    if (this.persistTimer || this.destroyed) return
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null
+      void this.flushUpdates()
+    }, this.opts.persistDelay)
+  }
+
+  private scheduleProjection() {
+    if (this.projectionTimer || this.destroyed) return
+    this.projectionTimer = setTimeout(() => {
+      this.projectionTimer = null
+      void this.flushProjection()
+    }, this.opts.projectionDelay)
+  }
+
+  private enqueue<T>(fn: () => Promise<T>): Promise<T | undefined> {
+    const next = this.queue.then(fn).catch((err) => {
+      this.opts.onError?.(err)
+      return undefined
+    })
+    this.queue = next
+    return next
+  }
+
+  /** Persist pending updates now. */
+  flushUpdates() {
+    if (!this.pending.length) return this.queue
+    const updates = this.pending
+    this.pending = []
+    const merged = updates.length === 1 ? updates[0]! : Y.mergeUpdates(updates)
+    return this.enqueue(async () => {
+      const count = await this.storage.appendUpdates(this.docId, [merged])
+      if (count >= this.opts.compactEvery) await this.storage.compact(this.docId, Y.encodeStateAsUpdate(this.doc))
+    })
+  }
+
+  /** Write changed projection rows now. */
+  flushProjection() {
+    if (!this.dirtyShapes.size && !this.removedShapes.size && !this.dirtyPages && !this.dirtyComments) return this.queue
+    const upsertShapes = [...this.dirtyShapes].map((id) => this.store.getShape(id)).filter((s): s is AnyShape => !!s).map((s) => this.shapeRow(s))
+    const removeShapes = [...this.removedShapes]
+    const pages = this.dirtyPages ? this.pageRows() : undefined
+    const comments = this.dirtyComments ? this.commentRows() : undefined
+    this.dirtyShapes.clear()
+    this.removedShapes.clear()
+    this.dirtyPages = this.dirtyComments = false
+    return this.enqueue(() => this.storage.writeProjection(this.docId, { upsertShapes, removeShapes, pages, comments }))
+  }
+
+  /** Flush everything and compact (used before unloading). */
+  async flush() {
+    if (this.persistTimer) clearTimeout(this.persistTimer)
+    if (this.projectionTimer) clearTimeout(this.projectionTimer)
+    this.persistTimer = this.projectionTimer = null
+    this.flushUpdates()
+    this.flushProjection()
+    await this.queue
+  }
+
+  async destroy() {
+    if (this.destroyed) return
+    await this.flush()
+    this.destroyed = true
+    for (const name of [...this.agents.keys()]) this.clearAgent(name)
+    for (const conn of this.conns.keys()) conn.close(1001, 'room closed')
+    this.conns.clear()
+    this.awareness.destroy()
+    this.store.destroy()
+    this.doc.destroy()
+  }
+
+  // Projection rows ---------------------------------------------------------------
+
+  private shapeRow(s: AnyShape): ShapeRow {
+    return {
+      id: s.id, pageId: s.pageId, parentId: s.parentId ?? null, type: s.type, index: s.index,
+      x: s.x, y: s.y, w: s.w, h: s.h, rotation: s.rotation, locked: !!s.locked,
+      text: s.text ?? '', props: s.props as Record<string, unknown>, meta: (s.meta ?? {}) as Record<string, unknown>,
+    }
+  }
+
+  private allShapeRows() {
+    return this.store.allShapes().map((s) => this.shapeRow(s))
+  }
+
+  private pageRows() {
+    return this.store.getPages().map((p) => ({ id: p.id, name: p.name, index: p.index }))
+  }
+
+  private commentRows(): CommentRow[] {
+    return this.store.getThreads().map((t: CommentThread) => {
+      const shape = t.anchor.kind === 'shape' ? this.store.getShape(t.anchor.shapeId) : null
+      const last = t.messages.reduce((m, msg) => Math.max(m, msg.editedAt ?? msg.createdAt), t.createdAt)
+      return {
+        id: t.id,
+        pageId: t.anchor.kind === 'shape' ? (shape?.pageId ?? null) : t.anchor.pageId,
+        shapeId: t.anchor.kind === 'shape' ? t.anchor.shapeId : null,
+        anchor: t.anchor as unknown as Record<string, unknown>,
+        resolved: t.resolved,
+        messages: t.messages as unknown as Record<string, unknown>[],
+        createdAt: t.createdAt,
+        updatedAt: last,
+      }
+    })
+  }
+}
+
+function safeSend(conn: Connection, data: Uint8Array) {
+  try {
+    conn.send(data)
+  } catch {
+    // The socket is closing; its close handler removes it.
+  }
+}

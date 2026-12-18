@@ -75,11 +75,19 @@ export class Page {
   }
 
   async screenshot(path: string) {
+    await this.activate()
+    await this.eval('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))')
     const r = await this.conn.send('browsingContext.captureScreenshot', { context: this.context })
     await Bun.write(path, Buffer.from(r.data, 'base64'))
   }
 
+  /** Bring this tab to the front (input only goes to the active tab). */
+  async activate() {
+    await this.conn.send('browsingContext.activate', { context: this.context })
+  }
+
   private async pointer(actions: Record<string, unknown>[], modifiers: string[] = []) {
+    await this.activate()
     const keys = modifiers.map((k) => ({ type: 'keyDown', value: k }))
     const all = [
       { type: 'key', id: 'keyboard', actions: [...keys, ...actions.map(() => ({ type: 'pause' })), ...modifiers.map((k) => ({ type: 'keyUp', value: k }))] },
@@ -112,6 +120,7 @@ export class Page {
 
   /** Press a key (WebDriver key value, e.g. 'a', '\uE003' Backspace), with optional modifiers. */
   async key(value: string, modifiers: string[] = []) {
+    await this.activate()
     const actions = [
       ...modifiers.map((k) => ({ type: 'keyDown', value: k })),
       { type: 'keyDown', value },

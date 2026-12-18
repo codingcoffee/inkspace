@@ -13,7 +13,7 @@ import { exportMarkdown, toAgentContext, toAgentJSON, type ContextOptions } from
 import { importMermaid } from '../model/mermaid'
 import { applyOps, layoutShapes, translateShapes, type ApplyOptions, type Op, type OpResult } from '../model/ops'
 import { isBuiltinType, TEXT_TYPES, type AnyShape, type CommentAnchor, type Terminal } from '../model/schema'
-import { NapkinStore, type ShapeInput, type ShapePatch, type StoreChange } from '../model/store'
+import { DEFAULT_PAGE_ID, NapkinStore, type ShapeInput, type ShapePatch, type StoreChange } from '../model/store'
 import { BUILTIN_SHAPES, invalidateMarkdown } from '../shapes/builtin'
 import { THEMES, themeToCss, type Theme } from '../shapes/styles'
 import type { ShapeUtil } from '../shapes/types'
@@ -75,6 +75,12 @@ export interface EditorOptions {
   gridSize?: number
   /** Inject napkin's CSS into the container's root (document or shadow root). Default true. */
   injectStyles?: boolean
+  /**
+   * Create the first page when the document has none (default true). Collaborative
+   * setups turn this off until the document has synced, so a late joiner never
+   * resurrects a page someone else deleted.
+   */
+  createDefaultPage?: boolean
   /** Upload pasted/dropped files and return a URL (otherwise images are embedded as data URLs). */
   uploadFile?: (file: File) => Promise<string>
 }
@@ -172,7 +178,7 @@ export class Editor extends Emitter<EditorEvents> {
 
     for (const u of [...BUILTIN_SHAPES, ...(options.shapes ?? [])]) this.shapeUtils.set(u.type, u)
 
-    const firstPage = this.store.getPages()[0]?.id ?? this.store.ensureDefaultPage()
+    const firstPage = this.store.getPages()[0]?.id ?? (options.createDefaultPage === false ? DEFAULT_PAGE_ID : this.store.ensureDefaultPage())
     this.pageId = atom(firstPage)
     this.camera = atom<Camera>(options.camera ?? { x: 0, y: 0, z: 1 }, (a, b) => a.x === b.x && a.y === b.y && a.z === b.z)
     this.readOnly = atom(!!options.readOnly)
@@ -366,7 +372,11 @@ export class Editor extends Emitter<EditorEvents> {
           parent = parent.parentId ? this.store.getShape(parent.parentId) : undefined
         }
       }
-      if (c.pages && !this.store.getPage(this.pageId.peek())) this.pageId.set(this.store.getPages()[0]?.id ?? this.store.ensureDefaultPage())
+      if (c.pages && !this.store.getPage(this.pageId.peek())) {
+        const first = this.store.getPages()[0]?.id
+        if (first) this.pageId.set(first)
+        else if (this.options.createDefaultPage !== false) this.pageId.set(this.store.ensureDefaultPage())
+      }
       if (c.removed.size) {
         const sel = this.selectedIds.peek().filter((id) => !c.removed.has(id))
         if (sel.length !== this.selectedIds.peek().length) this.selectedIds.set(sel)

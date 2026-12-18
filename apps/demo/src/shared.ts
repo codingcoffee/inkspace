@@ -1,10 +1,31 @@
 import type { NapkinOptions } from '@napkin/core'
 
-/** Options shared by every framework demo: same room, a random user, the dev server. */
+const ADJECTIVES = ['Curious', 'Brave', 'Calm', 'Clever', 'Swift', 'Gentle', 'Bright', 'Bold', 'Witty', 'Merry']
+const ANIMALS = ['Otter', 'Falcon', 'Panda', 'Fox', 'Heron', 'Lynx', 'Koala', 'Orca', 'Raven', 'Gecko']
+
+/** A friendly name per browser, remembered across reloads. */
+function demoUserName(): string {
+  const saved = localStorage.getItem('napkin-demo-name')
+  if (saved) return saved
+  const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)]!
+  const name = `${pick(ADJECTIVES)} ${pick(ANIMALS)}`
+  localStorage.setItem('napkin-demo-name', name)
+  return name
+}
+
+/**
+ * Options shared by every framework demo. All demos join the same document
+ * (?doc=…, default "welcome"), so tabs running different frameworks edit
+ * together live. Add ?offline to run without the server.
+ */
 export function demoOptions(framework: string): NapkinOptions {
   const params = new URLSearchParams(location.search)
+  const docId = params.get('doc') ?? 'welcome'
+  const wsProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   return {
     theme: params.get('theme') ?? 'system',
-    user: { name: params.get('name') ?? `${framework} user` },
+    user: { name: params.get('name') ?? demoUserName() },
+    sync: params.has('offline') ? undefined : { url: `${wsProtocol}//${location.host}/sync`, docId },
+    ui: { menuItems: () => [{ label: `Running: ${framework}`, disabled: true }] },
   }
 }

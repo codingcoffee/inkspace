@@ -7,11 +7,33 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "source": "./src/index.ts", "default": "./dist/index.js" },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "source": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./model": {
+      "types": "./dist/model.d.ts",
+      "bun": "./src/model/index.ts",
+      "source": "./src/model/index.ts",
+      "default": "./dist/model.js"
+    },
+    "./sync": {
+      "types": "./dist/sync.d.ts",
+      "bun": "./src/sync/index.ts",
+      "source": "./src/sync/index.ts",
+      "default": "./dist/sync.js"
+    },
     "./style.css": "./dist/napkin.css"
   },
-  "files": ["dist", "src"],
-  "sideEffects": ["*.css"],
+  "files": [
+    "dist",
+    "src"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
   "dependencies": {
     "lib0": "0.2.121",
     "y-protocols": "1.0.7",
