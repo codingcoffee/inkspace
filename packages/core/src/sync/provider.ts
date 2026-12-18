@@ -134,8 +134,14 @@ export class NapkinProvider extends Emitter<ProviderEvents> {
       if (this.ws !== ws) return
       this.onMessage(new Uint8Array(ev.data as ArrayBuffer))
     }
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       if (this.ws !== ws) return
+      // 4401/4403/4404: no access or the document was deleted. Reconnecting would
+      // either fail forever or re-upload the local copy and resurrect a deleted document.
+      if (ev.code >= 4400 && ev.code < 4500) {
+        if (this.shouldConnect) this.emit('auth-denied', ev.reason || 'access denied')
+        this.shouldConnect = false
+      }
       this.ws = null
       this.clearTimers()
       // Remote peers are unknown while disconnected.
@@ -174,8 +180,9 @@ export class NapkinProvider extends Emitter<ProviderEvents> {
         this.emit('session', msg.info)
         break
       case 'auth-denied':
+        // The server closes the socket right after; stop before onclose can reconnect.
+        if (this.shouldConnect) this.emit('auth-denied', msg.reason)
         this.shouldConnect = false
-        this.emit('auth-denied', msg.reason)
         this.ws?.close()
         break
     }

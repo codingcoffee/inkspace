@@ -158,7 +158,7 @@ All routes are under `/api` and accept or return JSON.
 | `GET /docs/:id/comments` · `POST` | List threads (`?status=open\|resolved`), start one (`{ anchor, body }`) |
 | `POST /docs/:id/comments/:tid` · `PATCH` | Reply (`{ body }`), resolve or reopen (`{ resolved }`) |
 
-Set `x-napkin-agent: <name>` to label the edits.
+Set `x-napkin-agent: <name>` to label the edits. The label is the caller's own claim, so on a server with sign-in it never replaces the user's name: a comment shows as `deploy-bot (via Ada)`.
 
 ```sh
 curl -s localhost:8000/api/docs/roadmap/ops \

@@ -8,7 +8,7 @@
  *   await page.screenshot('/tmp/shot.png')
  */
 import { spawn, type Subprocess } from 'bun'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -138,7 +138,7 @@ export class Page {
 export const Keys = { Shift: '\uE008', Control: '\uE009', Alt: '\uE00A', Meta: '\uE03D', Enter: '\uE007', Escape: '\uE00C', Backspace: '\uE003', Delete: '\uE017' }
 
 export class Browser {
-  private constructor(private proc: Subprocess, private conn: Connection) {}
+  private constructor(private proc: Subprocess, private conn: Connection, private profile: string) {}
 
   static async launch(port = 9420 + Math.floor(Math.random() * 400)): Promise<Browser> {
     const profile = mkdtempSync(join(tmpdir(), 'napkin-ff-'))
@@ -164,12 +164,14 @@ export class Browser {
           const conn = new Connection(ws)
           await conn.send('session.new', { capabilities: {} })
           await conn.send('session.subscribe', { events: ['log.entryAdded'] })
-          return new Browser(proc, conn)
+          return new Browser(proc, conn, profile)
         }
       } catch {}
       await Bun.sleep(150)
     }
     proc.kill()
+    await proc.exited
+    rmSync(profile, { recursive: true, force: true })
     throw new Error('firefox did not start')
   }
 
@@ -181,7 +183,10 @@ export class Browser {
     return page
   }
 
-  close() {
+  /** Stop Firefox and delete its temporary profile (each one is ~50 MB). */
+  async close() {
     this.proc.kill()
+    await this.proc.exited
+    rmSync(this.profile, { recursive: true, force: true })
   }
 }

@@ -15,7 +15,11 @@ export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!)
 
 /** Allow http(s), mailto, relative URLs and inline raster images; everything else becomes '#'. */
 export function safeUrl(url: string, kind: 'link' | 'image' = 'link'): string {
-  const u = url.trim()
+  // Browsers drop tabs/newlines anywhere and control characters or spaces at the ends
+  // before parsing a URL ("java\tscript:" runs as "javascript:"), so judge the URL
+  // exactly as the browser will see it.
+  const u = url.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '')
+  if (/[\u0000-\u001f\u007f]/.test(u)) return '#'
   if (/^(https?:|mailto:)/i.test(u)) return u
   if (kind === 'image' && /^data:image\/(png|jpe?g|gif|webp|avif);/i.test(u)) return u
   if (/^(\/|\.\/|\.\.\/|#)/.test(u) && !u.startsWith('//')) return u
@@ -211,7 +215,7 @@ function renderBlocks(lines: string[], from: number, to: number, opts: RenderOpt
       const body: string[] = []
       let j = i
       while (j < to && /^\s{0,3}>/.test(lines[j]!)) body.push(lines[j++]!.replace(/^\s{0,3}>\s?/, ''))
-      html += `<blockquote>${renderBlocks(body, 0, body.length, opts)}</blockquote>`
+      html += `<blockquote>${renderBlocks(body, 0, body.length, opts, lineOffset + i)}</blockquote>`
       i = j
       continue
     }
@@ -303,7 +307,8 @@ export function toggleTask(src: string, line: number): string {
   const lines = src.split('\n')
   const l = lines[line]
   if (l === undefined) return src
-  lines[line] = l.replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]/, (_m, pre: string, mark: string) => `${pre}[${mark === ' ' ? 'x' : ' '}]`)
+  // Tasks may sit inside blockquotes (`> - [ ] …`, nested `> > …`).
+  lines[line] = l.replace(/^((?:\s{0,3}>\s?)*\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]/, (_m, pre: string, mark: string) => `${pre}[${mark === ' ' ? 'x' : ' '}]`)
   return lines.join('\n')
 }
 

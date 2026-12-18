@@ -3,10 +3,12 @@
  * connections and presence, persistence (batched update log + compaction) and
  * the readable projection tables.
  */
+import * as decoding from 'lib0/decoding'
+import * as encoding from 'lib0/encoding'
 import * as Y from 'yjs'
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import { NapkinStore, shapeBounds, unionBoxes, type AnyShape, type CommentThread, type StoreChange } from '@napkin/core/model'
-import { decodeMessage, encodeAwareness, encodeSession, encodeSyncStep1, encodeUpdate, handleSync, type SessionInfo } from '@napkin/core/sync'
+import { decodeMessage, encodeAuthDenied, encodeAwareness, encodeSession, encodeSyncStep1, encodeUpdate, handleSync, type SessionInfo } from '@napkin/core/sync'
 import type { CommentRow, ShapeRow, StorageAdapter } from './storage/types'
 
 /** Anything that can receive binary frames (Bun's ServerWebSocket fits). */
@@ -40,6 +42,8 @@ export class Room {
   readonly awareness: Awareness
   readonly conns = new Map<Connection, ConnectionInfo & { clients: Set<number> }>()
   private pending: Uint8Array[] = []
+  private persistFailures = 0
+  private projectionFailures = 0
   private persistTimer: ReturnType<typeof setTimeout> | null = null
   private projectionTimer: ReturnType<typeof setTimeout> | null = null
   private dirtyShapes = new Set<string>()
@@ -135,9 +139,11 @@ export class Room {
         if (reply) safeSend(conn, reply)
         break
       }
-      case 'awareness':
-        applyAwarenessUpdate(this.awareness, msg.update, conn)
+      case 'awareness': {
+        const update = this.ownAwareness(conn, info, msg.update)
+        if (update) applyAwarenessUpdate(this.awareness, update, conn)
         break
+      }
       case 'query-awareness': {
         const states = [...this.awareness.getStates().keys()]
         if (states.length) safeSend(conn, encodeAwareness(this.awareness, states))
@@ -146,6 +152,49 @@ export class Room {
       default:
         break
     }
+  }
+
+  /**
+   * Keep only the presence entries this connection may set: its own client ids (an id
+   * is bound to the first connection that uses it), never another person's or an
+   * agent's. A signed-in user's name is the one the server knows, not a claimed one.
+   */
+  private ownAwareness(conn: Connection, info: ConnectionInfo & { clients: Set<number> }, update: Uint8Array): Uint8Array | null {
+    const dec = decoding.createDecoder(update)
+    const enc = encoding.createEncoder()
+    const entries: [number, number, string][] = []
+    const len = decoding.readVarUint(dec)
+    for (let i = 0; i < len; i++) {
+      const clientId = decoding.readVarUint(dec)
+      const clock = decoding.readVarUint(dec)
+      let state = decoding.readVarString(dec)
+      if (!info.clients.has(clientId)) {
+        const owned = [...this.conns].some(([c, other]) => c !== conn && other.clients.has(clientId))
+        const agent = [...this.agents.values()].some((a) => a.awareness.clientID === clientId)
+        if (owned || agent || clientId === this.awareness.clientID) continue
+      }
+      const user = info.user
+      if (user && user.id !== 'anonymous' && state !== 'null') {
+        try {
+          const parsed = JSON.parse(state)
+          if (parsed && typeof parsed === 'object') {
+            parsed.user = { ...(parsed.user ?? {}), id: user.id, name: user.name }
+            state = JSON.stringify(parsed)
+          }
+        } catch {
+          continue
+        }
+      }
+      entries.push([clientId, clock, state])
+    }
+    if (!entries.length) return null
+    encoding.writeVarUint(enc, entries.length)
+    for (const [clientId, clock, state] of entries) {
+      encoding.writeVarUint(enc, clientId)
+      encoding.writeVarUint(enc, clock)
+      encoding.writeVarString(enc, state)
+    }
+    return encoding.toUint8Array(enc)
   }
 
   get connectionCount() {
@@ -191,12 +240,17 @@ export class Room {
 
   // Persistence -------------------------------------------------------------------
 
+  /** After a failed write, wait longer before the next try (up to 30 s). */
+  private backoff(base: number, failures: number) {
+    return failures ? Math.min(30_000, base * 2 ** failures) : base
+  }
+
   private schedulePersist() {
     if (this.persistTimer || this.destroyed) return
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null
       void this.flushUpdates()
-    }, this.opts.persistDelay)
+    }, this.backoff(this.opts.persistDelay, this.persistFailures))
   }
 
   private scheduleProjection() {
@@ -204,7 +258,7 @@ export class Room {
     this.projectionTimer = setTimeout(() => {
       this.projectionTimer = null
       void this.flushProjection()
-    }, this.opts.projectionDelay)
+    }, this.backoff(this.opts.projectionDelay, this.projectionFailures))
   }
 
   private enqueue<T>(fn: () => Promise<T>): Promise<T | undefined> {
@@ -223,7 +277,17 @@ export class Room {
     this.pending = []
     const merged = updates.length === 1 ? updates[0]! : Y.mergeUpdates(updates)
     return this.enqueue(async () => {
-      const count = await this.storage.appendUpdates(this.docId, [merged])
+      let count: number
+      try {
+        count = await this.storage.appendUpdates(this.docId, [merged])
+        this.persistFailures = 0
+      } catch (err) {
+        // Keep the edits and try again later; dropping them would lose them for good.
+        this.pending.unshift(merged)
+        this.persistFailures++
+        this.schedulePersist()
+        throw err
+      }
       if (count >= this.opts.compactEvery) await this.storage.compact(this.docId, Y.encodeStateAsUpdate(this.doc))
     })
   }
@@ -238,7 +302,20 @@ export class Room {
     this.dirtyShapes.clear()
     this.removedShapes.clear()
     this.dirtyPages = this.dirtyComments = false
-    return this.enqueue(() => this.storage.writeProjection(this.docId, { upsertShapes, removeShapes, pages, comments }))
+    return this.enqueue(async () => {
+      try {
+        await this.storage.writeProjection(this.docId, { upsertShapes, removeShapes, pages, comments })
+        this.projectionFailures = 0
+      } catch (err) {
+        for (const row of upsertShapes) if (!this.removedShapes.has(row.id)) this.dirtyShapes.add(row.id)
+        for (const id of removeShapes) if (!this.dirtyShapes.has(id)) this.removedShapes.add(id)
+        if (pages) this.dirtyPages = true
+        if (comments) this.dirtyComments = true
+        this.projectionFailures++
+        this.scheduleProjection()
+        throw err
+      }
+    })
   }
 
   /** Flush everything and compact (used before unloading). */
@@ -251,12 +328,30 @@ export class Room {
     await this.queue
   }
 
-  async destroy() {
+  /**
+   * Close the room. With `persist: false` (the document was deleted) nothing more is
+   * written: pending edits and timers are dropped, and clients are told the reason.
+   */
+  async destroy({ persist = true, code = 1001, reason = 'room closed' } = {}) {
     if (this.destroyed) return
-    await this.flush()
+    if (persist) await this.flush()
+    else {
+      if (this.persistTimer) clearTimeout(this.persistTimer)
+      if (this.projectionTimer) clearTimeout(this.projectionTimer)
+      this.persistTimer = this.projectionTimer = null
+      this.pending = []
+      this.dirtyShapes.clear()
+      this.removedShapes.clear()
+      this.dirtyPages = this.dirtyComments = false
+    }
     this.destroyed = true
+    if (this.persistTimer) clearTimeout(this.persistTimer)
+    if (this.projectionTimer) clearTimeout(this.projectionTimer)
     for (const name of [...this.agents.keys()]) this.clearAgent(name)
-    for (const conn of this.conns.keys()) conn.close(1001, 'room closed')
+    for (const conn of this.conns.keys()) {
+      if (code >= 4000) conn.send(encodeAuthDenied(reason))
+      conn.close(code, reason)
+    }
     this.conns.clear()
     this.awareness.destroy()
     this.store.destroy()

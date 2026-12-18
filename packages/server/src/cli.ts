@@ -8,21 +8,27 @@
  *   NAPKIN_DB_URL         postgres://… or a SQLite file path (default data/napkin.db)
  *   NAPKIN_CORS_ORIGINS   comma-separated origins allowed cross-origin ("*" for any)
  *   NAPKIN_STATIC_DIR     serve a built front-end from this directory
+ *   NAPKIN_ALLOWED_HOSTS  comma-separated host names to answer to (default: localhost,
+ *                         127.0.0.1, [::1]). This CLI has no access control, so it only
+ *                         answers loopback names unless you list your own ("*" for any).
  *   ANTHROPIC_API_KEY     enables the AI panel (proxied; never sent to browsers)
  *   NAPKIN_AI_MODEL       model for the AI panel (default claude-opus-5-5)
  */
 import { join, normalize, resolve, sep } from 'node:path'
 import { createMcpRoute } from '@napkin/mcp'
-import { aiConfigured, createAIRoute, createNapkinServer, storageFromUrl } from './index'
+import { aiConfigured, createAIRoute, createNapkinServer, LOCAL_HOSTS, storageFromUrl } from './index'
 
 const port = Number(process.env.PORT ?? 8787)
 const hostname = process.env.HOST ?? '127.0.0.1'
 const storage = storageFromUrl(process.env.NAPKIN_DB_URL)
 const corsEnv = process.env.NAPKIN_CORS_ORIGINS?.trim()
+const hostsEnv = process.env.NAPKIN_ALLOWED_HOSTS?.trim()
+const allowedHosts = !hostsEnv ? LOCAL_HOSTS : hostsEnv === '*' ? '*' : hostsEnv.split(',').map((h) => h.trim()).filter(Boolean)
 const staticDir = process.env.NAPKIN_STATIC_DIR ? resolve(process.env.NAPKIN_STATIC_DIR) : null
 
 const napkin = await createNapkinServer({
   storage,
+  allowedHosts,
   cors: corsEnv ? { origins: corsEnv === '*' ? '*' : corsEnv.split(',').map((s) => s.trim()) } : undefined,
   routes: [createAIRoute({ model: process.env.NAPKIN_AI_MODEL || undefined }), createMcpRoute(), ...(staticDir ? [serveStatic(staticDir)] : [])],
 })

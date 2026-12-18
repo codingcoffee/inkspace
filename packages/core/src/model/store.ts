@@ -242,14 +242,18 @@ export class NapkinStore extends Emitter<StoreEvents> {
   }
 
   getDescendants(id: string): string[] {
+    // Iterative with a visited set: a corrupt parent cycle must never hang or overflow.
     const out: string[] = []
-    const walk = (pid: string) => {
-      for (const c of this.getChildren(pid)) {
+    const seen = new Set([id])
+    const stack = [id]
+    while (stack.length) {
+      for (const c of this.getChildren(stack.pop()!)) {
+        if (seen.has(c)) continue
+        seen.add(c)
         out.push(c)
-        walk(c)
+        stack.push(c)
       }
     }
-    walk(id)
     return out
   }
 

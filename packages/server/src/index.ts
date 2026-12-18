@@ -7,7 +7,8 @@
  *   Bun.serve({ port: 8787, fetch: napkin.fetch, websocket: napkin.websocket })
  */
 import type { Server, ServerWebSocket, WebSocketHandler } from 'bun'
-import { corsHeaders, errorResponse, HttpError, isOriginAllowed, json, type CorsOptions } from './http'
+import { corsHeaders, errorResponse, HttpError, isHostAllowed, isOriginAllowed, json, type CorsOptions } from './http'
+import { encodeAuthDenied } from '@napkin/core/sync'
 import { handleRest } from './rest'
 import { Room, type RoomOptions } from './room'
 import { PostgresStorage } from './storage/postgres'
@@ -37,6 +38,12 @@ export interface NapkinServerOptions {
   authorize?: (req: Request, docId: string | null) => AuthResult | null | Promise<AuthResult | null>
   /** Cross-origin access for REST and WebSocket. Same-origin and non-browser clients are always allowed. */
   cors?: CorsOptions
+  /**
+   * Host names this server answers to (port ignored; '.example.com' matches subdomains).
+   * Set it whenever the server has no `authorize` hook, so a web page can't reach it
+   * by DNS rebinding. Default: any host.
+   */
+  allowedHosts?: string[] | '*'
   /** Create documents on first connection or REST write. Default true. */
   autoCreate?: boolean
   /** Max WebSocket frame size in bytes. Default 8 MiB. */
@@ -62,12 +69,17 @@ export interface RouteContext {
 interface SocketData {
   docId: string
   auth: AuthResult
+  /** Set when the connection is refused: told why, then closed with a permanent 44xx code. */
+  denied?: { code: number; reason: string }
   room?: Room
   /** Messages received before the room finished loading. */
   backlog: Uint8Array[]
 }
 
 const DEV_USER: AuthResult = { user: { id: 'anonymous', name: 'Anonymous' }, canRead: true, canWrite: true }
+const NO_ACCESS: AuthResult = { user: { id: 'anonymous', name: 'Anonymous' }, canRead: false, canWrite: false }
+
+const isWebSocketUpgrade = (req: Request) => req.headers.get('upgrade')?.toLowerCase() === 'websocket'
 
 export class NapkinServer {
   readonly storage: StorageAdapter
@@ -93,15 +105,27 @@ export class NapkinServer {
   fetch = async (req: Request, server: Server<SocketData>): Promise<Response | undefined> => {
     const cors = corsHeaders(req, this.options.cors)
     try {
+      if (!isHostAllowed(req, this.options.allowedHosts)) throw new HttpError(403, 'host not allowed')
       const url = new URL(req.url)
       const syncPrefix = this.options.syncPrefix ?? '/sync'
       if (url.pathname.startsWith(`${syncPrefix}/`)) {
         const docId = decodeURIComponent(url.pathname.slice(syncPrefix.length + 1))
         if (!DOC_ID_RE.test(docId)) throw new HttpError(400, 'invalid document id')
         if (!isOriginAllowed(req, this.options.cors)) throw new HttpError(403, 'origin not allowed')
-        const auth = await this.authorize(req, docId, 'read')
-        if (this.options.autoCreate !== false && auth.canWrite) await this.ensureDocument(docId)
-        else if (!(await this.storage.getDocument(docId))) throw new HttpError(404, 'document not found')
+        let auth: AuthResult
+        try {
+          auth = await this.authorize(req, docId, 'read')
+          if (this.options.autoCreate !== false && auth.canWrite) await this.ensureDocument(docId)
+          else if (!(await this.storage.getDocument(docId))) throw new HttpError(404, 'document not found')
+        } catch (err) {
+          // Browsers can't read the status of a refused handshake (they only see close 1006 and
+          // retry forever), so accept the socket just to say why, then close it for good.
+          if (err instanceof HttpError && [401, 403, 404].includes(err.status) && isWebSocketUpgrade(req)) {
+            const denied = { code: 4000 + err.status, reason: err.message }
+            if (server.upgrade(req, { data: { docId, auth: NO_ACCESS, backlog: [], denied } })) return undefined
+          }
+          throw err
+        }
         if (server.upgrade(req, { data: { docId, auth, backlog: [] } })) return undefined
         throw new HttpError(426, 'expected a WebSocket upgrade')
       }
@@ -167,10 +191,7 @@ export class NapkinServer {
     this.rooms.delete(docId)
     this.cancelIdle(docId)
     const room = await p
-    if (persist) await room.destroy()
-    else {
-      for (const conn of room.conns.keys()) conn.close(4404, 'document deleted')
-    }
+    await (persist ? room.destroy() : room.destroy({ persist: false, code: 4404, reason: 'document deleted' }))
   }
 
   get loadedRooms() {
@@ -194,7 +215,12 @@ export class NapkinServer {
   }
 
   private async onOpen(ws: ServerWebSocket<SocketData>) {
-    const { docId, auth } = ws.data
+    const { docId, auth, denied } = ws.data
+    if (denied) {
+      ws.send(encodeAuthDenied(denied.reason))
+      ws.close(denied.code, denied.reason)
+      return
+    }
     try {
       const room = await this.getRoom(docId)
       if (ws.readyState !== 1) return
@@ -212,6 +238,7 @@ export class NapkinServer {
     if (typeof message === 'string') return
     const data = new Uint8Array(message.buffer, message.byteOffset, message.byteLength)
     const room = ws.data.room
+    if (ws.data.denied) return
     if (!room) {
       if (ws.data.backlog.length < 256) ws.data.backlog.push(data.slice())
       return
@@ -258,6 +285,7 @@ export function storageFromUrl(url: string | undefined): StorageAdapter {
 }
 
 export { Room, PostgresStorage, SqliteStorage, HttpError }
+export { isHostAllowed, LOCAL_HOSTS } from './http'
 export type { RoomOptions, Connection } from './room'
 export type * from './storage/types'
 export { DOC_ID_RE } from './storage/types'

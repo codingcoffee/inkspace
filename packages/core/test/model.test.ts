@@ -244,3 +244,71 @@ describe('markdown export', () => {
     expect(md).toContain('Loose idea')
   })
 })
+
+describe('applyOps batch integrity', () => {
+  const setup = () => {
+    const store = new NapkinStore()
+    store.ensureDefaultPage()
+    const r = applyOps(store, [
+      { op: 'create', shape: { id: 'shape:a', type: 'rect', x: 0, y: 0 } },
+      { op: 'create', shape: { id: 'shape:b', type: 'rect', x: 300, y: 0 } },
+    ])
+    expect(r.ok).toBe(true)
+    return store
+  }
+  const snapshot = (store: NapkinStore) => JSON.stringify(store.toJSON())
+
+  test('referring to a shape deleted earlier in the batch rejects the whole batch', () => {
+    const store = setup()
+    const before = snapshot(store)
+    for (const second of [
+      { op: 'connect', from: 'shape:a', to: 'shape:b' },
+      { op: 'move', ids: ['shape:a'], x: 10, y: 10 },
+      { op: 'group', ids: ['shape:a', 'shape:b'] },
+      { op: 'reorder', ids: ['shape:a'], to: 'front' },
+      { op: 'setText', id: 'shape:a', text: 'x' },
+    ] as const) {
+      const r = applyOps(store, [{ op: 'delete', ids: ['shape:a'] }, second as any])
+      expect(r.ok).toBe(false)
+      expect(snapshot(store)).toBe(before)
+    }
+  })
+
+  test('explicit ids never overwrite existing shapes or pages', () => {
+    const store = setup()
+    const before = snapshot(store)
+    expect(applyOps(store, [{ op: 'connect', from: 'shape:a', to: 'shape:b', id: 'shape:a' }]).ok).toBe(false)
+    expect(applyOps(store, [{ op: 'group', ids: ['shape:b'], id: 'shape:a' }]).ok).toBe(false)
+    const page = store.getPages()[0]!.id
+    expect(applyOps(store, [{ op: 'createPage', name: 'Again', id: page }]).ok).toBe(false)
+    expect(snapshot(store)).toBe(before)
+  })
+
+  test('parent cycles are rejected', () => {
+    const store = setup()
+    expect(applyOps(store, [{ op: 'update', id: 'shape:a', parentId: 'shape:a' }]).ok).toBe(false)
+    const g = applyOps(store, [{ op: 'group', id: '$g', ids: ['shape:a', 'shape:b'] }])
+    expect(g.ok).toBe(true)
+    expect(applyOps(store, [{ op: 'update', id: g.ids.$g!, parentId: 'shape:a' }]).ok).toBe(false)
+  })
+
+  test('moving a shape to another page checks the page and brings children along', () => {
+    const store = setup()
+    expect(applyOps(store, [{ op: 'update', id: 'shape:a', pageId: 'page:nope' }]).ok).toBe(false)
+    const r = applyOps(store, [
+      { op: 'createPage', name: 'Two', id: 'page:two' },
+      { op: 'group', id: '$g', ids: ['shape:a', 'shape:b'] },
+    ])
+    expect(r.ok).toBe(true)
+    expect(applyOps(store, [{ op: 'update', id: r.ids.$g!, pageId: 'page:two' }]).ok).toBe(true)
+    expect(store.getShape('shape:a')!.pageId).toBe('page:two')
+    expect(store.getShape('shape:b')!.pageId).toBe('page:two')
+  })
+
+  test('ungroup then reuse of the group id is rejected', () => {
+    const store = setup()
+    const g = applyOps(store, [{ op: 'group', id: '$g', ids: ['shape:a'] }])
+    expect(applyOps(store, [{ op: 'ungroup', id: g.ids.$g! }, { op: 'setText', id: g.ids.$g!, text: 'x' }]).ok).toBe(false)
+    expect(store.getShape('shape:a')!.parentId).toBe(g.ids.$g!)
+  })
+})

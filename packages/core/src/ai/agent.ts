@@ -61,7 +61,11 @@ export class AIAgent {
   async run(prompt: string, onEvent: (e: AgentEvent) => void, signal?: AbortSignal): Promise<void> {
     const ed = this.editor
     const ctx = this.describeContext()
-    this.messages.push({ role: 'user', content: [{ type: 'text', text: `<canvas scope="${ctx.label}">\n${ctx.text}\n</canvas>\n\n${prompt}` }] })
+    const turn: AIContentBlock = { type: 'text', text: `<canvas scope="${ctx.label}">\n${ctx.text}\n</canvas>\n\n${prompt}` }
+    const last = this.messages[this.messages.length - 1]
+    // After an interrupted run the history may end in tool results; add the new prompt to that turn.
+    if (last?.role === 'user' && Array.isArray(last.content)) last.content.push(turn)
+    else this.messages.push({ role: 'user', content: [turn] })
     const endGroup = ed.beginUndoGroup()
     const changed = new Set<string>()
     try {
@@ -85,13 +89,17 @@ export class AIAgent {
         }
         // Keep the assistant turn exactly as returned (thinking blocks included).
         this.messages.push({ role: 'assistant', content: final.content })
-        if (final.stopReason === 'refusal') {
-          onEvent({ type: 'error', error: 'Claude declined this request.' })
-          break
-        }
         const calls = final.content.filter((b) => b.type === 'tool_use')
         if (final.stopReason !== 'tool_use' || !calls.length) {
-          if (final.stopReason === 'max_tokens') onEvent({ type: 'error', error: 'The response was cut off (too long).' })
+          if (final.stopReason === 'refusal') onEvent({ type: 'error', error: 'Claude declined this request.' })
+          else if (final.stopReason === 'max_tokens') onEvent({ type: 'error', error: 'The response was cut off (too long).' })
+          // A tool call cut off mid-way must still be answered, or every later request is rejected.
+          if (calls.length) {
+            this.messages.push({
+              role: 'user',
+              content: calls.map((c) => ({ type: 'tool_result', tool_use_id: c.id, content: 'Not run: the response ended before this tool call was complete.', is_error: true })),
+            })
+          }
           break
         }
         const results: AIContentBlock[] = []
@@ -120,7 +128,11 @@ export class AIAgent {
   /** After a failed turn, remove the unanswered user message so the history stays valid. */
   private dropDanglingUserTurn() {
     const last = this.messages[this.messages.length - 1]
-    if (last?.role === 'user' && !(Array.isArray(last.content) && last.content.some((b) => b.type === 'tool_result'))) this.messages.pop()
+    if (last?.role !== 'user') return
+    const blocks = Array.isArray(last.content) ? last.content : []
+    const kept = blocks.filter((b) => b.type === 'tool_result')
+    if (!kept.length) this.messages.pop()
+    else if (kept.length !== blocks.length) last.content = kept
   }
 
   private execute(name: string, input: unknown, prompt: string, changed: Set<string>): { ok: boolean; summary: string; content: string } {

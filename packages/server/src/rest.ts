@@ -23,7 +23,7 @@ import {
   applyOps, exportMarkdown, exportMermaid, importMermaid, layoutShapes, opsSchema, shapeSchema, toAgentContext, toAgentJSON,
   SHAPE_TYPE_DESCRIPTIONS, validate, anchorSchema, type BuiltinShapeType, type CommentAnchor, type ContextOptions, type Op,
 } from '@napkin/core/model'
-import type { RouteContext } from './index'
+import type { AuthUser, RouteContext } from './index'
 import { HttpError, json, readJson, text } from './http'
 import { DOC_ID_RE } from './storage/types'
 
@@ -89,6 +89,16 @@ function pageFor(room: Awaited<ReturnType<RouteContext['server']['getRoom']>>, p
 function agentName(req: Request, body: { agent?: unknown }, fallback: string) {
   const raw = typeof body.agent === 'string' ? body.agent : req.headers.get('x-napkin-agent') ?? fallback
   return raw.slice(0, 64)
+}
+
+/**
+ * The name shown as a comment's author. An agent label is the caller's own claim, so it
+ * never replaces the signed-in user's name: "Claude (via Ada)". Anonymous dev setups
+ * have no identity to protect and show the label alone.
+ */
+function authorName(agent: string, user: AuthUser) {
+  if (agent === user.name || user.id === 'anonymous') return agent
+  return `${agent} (via ${user.name})`.slice(0, 120)
 }
 
 route('GET', '/health', async (_req, _p, ctx) => json({ ok: true, storage: ctx.server.storage.kind, rooms: ctx.server.loadedRooms.length }))
@@ -192,7 +202,7 @@ route('POST', '/docs/:id/ops', async (req, { id }, ctx) => {
   const result = applyOps(room.store, body.ops as Op[], {
     origin: `agent:${agent}`,
     pageId: pageFor(room, body.page),
-    author: { id: auth.user.id, name: agent },
+    author: { id: auth.user.id, name: authorName(agent, auth.user) },
     meta: { source: { agent } },
   })
   if (result.ok) room.agentPresence({ name: agent }, [...result.created, ...result.updated])
@@ -255,7 +265,7 @@ route('POST', '/docs/:id/comments', async (req, { id }, ctx) => {
   const anchor = body.anchor as CommentAnchor
   if (anchor.kind === 'shape' && !room.store.getShape(anchor.shapeId)) throw new HttpError(404, 'shape not found')
   const name = agentName(req, body, auth.user.name)
-  const thread = room.store.createThread(anchor, { authorId: auth.user.id, authorName: name, body: body.body.slice(0, 20_000) }, `agent:${name}`)
+  const thread = room.store.createThread(anchor, { authorId: auth.user.id, authorName: authorName(name, auth.user), body: body.body.slice(0, 20_000) }, `agent:${name}`)
   return json(thread, 201)
 })
 
@@ -266,7 +276,7 @@ route('POST', '/docs/:id/comments/:tid', async (req, { id, tid }, ctx) => {
   const room = await writableRoom(ctx, id!)
   if (!room.store.getThread(tid!)) throw new HttpError(404, 'thread not found')
   const name = agentName(req, body, auth.user.name)
-  const msg = room.store.addReply(tid!, { authorId: auth.user.id, authorName: name, body: body.body.slice(0, 20_000) }, `agent:${name}`)
+  const msg = room.store.addReply(tid!, { authorId: auth.user.id, authorName: authorName(name, auth.user), body: body.body.slice(0, 20_000) }, `agent:${name}`)
   return json(msg, 201)
 })
 

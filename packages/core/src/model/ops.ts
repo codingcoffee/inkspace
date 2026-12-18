@@ -228,57 +228,105 @@ export function applyOps(store: NapkinStore, ops: Op[], options: ApplyOptions = 
     for (const e of validateOp(op)) result.errors.push({ op: i, ...e })
   })
 
-  // 2. Pre-assign ids and check references.
-  const known = new Set(store.allShapes().map((s) => s.id))
+  // 2. Pre-assign ids and check references against a simulation of the batch's
+  //    structure (which shapes exist, their parents, which pages exist), so every
+  //    op sees the state it will actually run against. Nothing is applied unless
+  //    the whole batch is valid.
+  const parentOf = new Map<string, string | null>(store.allShapes().map((s) => [s.id, s.parentId ?? null]))
+  const pages = new Set(store.getPages().map((p) => p.id))
   const knownThreads = new Set(store.getThreads().map((t) => t.id))
   const resolve = (id: string) => result.ids[id] ?? id
+  const err = (i: number, path: string, message: string) => result.errors.push({ op: i, path, message })
   const checkRef = (i: number, path: string, id: string) => {
-    if (!known.has(resolve(id))) result.errors.push({ op: i, path, message: `unknown shape "${id}"` })
+    if (!parentOf.has(resolve(id))) err(i, path, `unknown shape "${id}"`)
+  }
+  const assignId = (i: number, path: string, id: string | undefined) => {
+    const real = !id || id.startsWith('$') ? newShapeId() : id
+    if (id?.startsWith('$')) {
+      if (result.ids[id]) err(i, path, `temporary id "${id}" is used twice`)
+      result.ids[id] = real
+    }
+    if (parentOf.has(real)) err(i, path, `shape "${real}" already exists`)
+    return real
+  }
+  const descendants = (id: string) => {
+    const out = new Set<string>()
+    const stack = [id]
+    while (stack.length) {
+      const cur = stack.pop()!
+      for (const [child, parent] of parentOf) if (parent === cur && !out.has(child)) (out.add(child), stack.push(child))
+    }
+    return out
+  }
+  const remove = (id: string) => {
+    for (const d of descendants(id)) parentOf.delete(d)
+    parentOf.delete(id)
+  }
+  const checkPage = (i: number, path: string, id: string | undefined) => {
+    if (id !== undefined && !pages.has(id)) err(i, path, `unknown page "${id}"`)
   }
   if (!result.errors.length) {
     ops.forEach((op, i) => {
       switch (op.op) {
         case 'create': {
-          const id = op.shape.id
-          const real = !id || id.startsWith('$') ? newShapeId() : id
-          if (id?.startsWith('$')) result.ids[id] = real
-          if (known.has(real)) result.errors.push({ op: i, path: '/shape/id', message: `shape "${real}" already exists` })
+          checkPage(i, '/shape/pageId', op.shape.pageId)
           if (op.shape.parentId) checkRef(i, '/shape/parentId', op.shape.parentId)
           for (const end of ['start', 'end'] as const) {
             const t = op.shape.props?.[end] as Terminal | undefined
             if (t && 'shapeId' in t) checkRef(i, `/shape/props/${end}/shapeId`, t.shapeId)
           }
-          known.add(real)
+          parentOf.set(assignId(i, '/shape/id', op.shape.id), op.shape.parentId ? resolve(op.shape.parentId) : null)
           break
         }
-        case 'update':
+        case 'update': {
           checkRef(i, '/id', op.id)
-          if (op.parentId) checkRef(i, '/parentId', op.parentId)
+          checkPage(i, '/pageId', op.pageId)
+          for (const end of ['start', 'end'] as const) {
+            const t = op.props?.[end] as Terminal | undefined
+            if (t && 'shapeId' in t) checkRef(i, `/props/${end}/shapeId`, t.shapeId)
+          }
+          if (op.parentId !== undefined) {
+            const id = resolve(op.id)
+            const parent = op.parentId ? resolve(op.parentId) : null
+            if (parent) {
+              checkRef(i, '/parentId', op.parentId!)
+              if (parent === id || descendants(id).has(parent)) err(i, '/parentId', 'a shape cannot be placed inside itself')
+            }
+            if (parentOf.has(id)) parentOf.set(id, parent)
+          }
           break
+        }
         case 'setText':
           checkRef(i, '/id', op.id)
           break
-        case 'ungroup':
+        case 'ungroup': {
           checkRef(i, '/id', op.id)
+          const id = resolve(op.id)
+          const parent = parentOf.get(id) ?? null
+          for (const [child, p] of parentOf) if (p === id) parentOf.set(child, parent)
+          parentOf.delete(id)
           break
+        }
         case 'connect': {
           checkRef(i, '/from', op.from)
           checkRef(i, '/to', op.to)
-          const real = !op.id || op.id.startsWith('$') ? newShapeId() : op.id
-          if (op.id?.startsWith('$')) result.ids[op.id] = real
-          known.add(real)
+          parentOf.set(assignId(i, '/id', op.id), null)
           break
         }
         case 'delete':
+          op.ids.forEach((id, k) => checkRef(i, `/ids/${k}`, id))
+          op.ids.forEach((id) => remove(resolve(id)))
+          break
         case 'move':
         case 'reorder':
           op.ids.forEach((id, k) => checkRef(i, `/ids/${k}`, id))
           break
         case 'group': {
           op.ids.forEach((id, k) => checkRef(i, `/ids/${k}`, id))
-          const real = !op.id || op.id.startsWith('$') ? newShapeId() : op.id
-          if (op.id?.startsWith('$')) result.ids[op.id] = real
-          known.add(real)
+          const first = parentOf.get(resolve(op.ids[0]!)) ?? null
+          const id = assignId(i, '/id', op.id)
+          parentOf.set(id, first)
+          for (const member of op.ids) if (parentOf.has(resolve(member))) parentOf.set(resolve(member), id)
           break
         }
         case 'layout':
@@ -286,10 +334,17 @@ export function applyOps(store: NapkinStore, ops: Op[], options: ApplyOptions = 
           break
         case 'comment':
           if (op.anchor.kind === 'shape') checkRef(i, '/anchor/shapeId', op.anchor.shapeId)
+          else checkPage(i, '/anchor/pageId', (op.anchor as { pageId?: string }).pageId)
           break
         case 'reply':
         case 'resolve':
-          if (!knownThreads.has(op.threadId)) result.errors.push({ op: i, path: '/threadId', message: `unknown thread "${op.threadId}"` })
+          if (!knownThreads.has(op.threadId)) err(i, '/threadId', `unknown thread "${op.threadId}"`)
+          break
+        case 'createPage':
+          if (op.id !== undefined) {
+            if (pages.has(op.id)) err(i, '/id', `page "${op.id}" already exists`)
+            pages.add(op.id)
+          }
           break
       }
     })
@@ -342,7 +397,16 @@ export function applyOps(store: NapkinStore, ops: Op[], options: ApplyOptions = 
           if (patch.parentId) patch.parentId = resolve(patch.parentId)
           if (patch.props?.start) patch.props.start = mapTerminal(patch.props.start as Terminal)
           if (patch.props?.end) patch.props.end = mapTerminal(patch.props.end as Terminal)
+          const current = store.getShape(resolve(id))
+          if (patch.pageId && patch.parentId === undefined && current?.parentId && store.getShape(current.parentId)?.pageId !== patch.pageId) {
+            patch.parentId = null // leave a parent that stays on the old page
+          }
           store.updateShape(resolve(id), patch)
+          if (patch.pageId) {
+            // Children travel with their parent to the other page.
+            const kids = store.getDescendants(resolve(id))
+            store.updateShapes(kids.map((k) => [k, { pageId: patch.pageId }]))
+          }
           result.updated.push(resolve(id))
           break
         }

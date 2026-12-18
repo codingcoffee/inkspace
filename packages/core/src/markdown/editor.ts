@@ -46,6 +46,9 @@ export class MarkdownEditor {
   private mirror: HTMLDivElement
   private composing = false
   private pendingRemote = false
+  /** Text when an IME composition began, and the remote changes that arrived during it. */
+  private compositionBase = ''
+  private remoteDuringComposition: RemoteDelta[] = []
   private relSel: [Y.RelativePosition, Y.RelativePosition] | null = null
   private remoteCarets: RemoteCaret[] = []
   private disposed = false
@@ -142,12 +145,32 @@ export class MarkdownEditor {
 
   private onCompositionStart = () => {
     this.composing = true
+    this.compositionBase = this.textarea.value
+    this.remoteDuringComposition = []
   }
 
   private onCompositionEnd = () => {
     this.composing = false
-    this.commit()
-    if (this.pendingRemote) this.applyRemote()
+    const deltas = this.remoteDuringComposition
+    this.remoteDuringComposition = []
+    if (!this.pendingRemote) {
+      this.commit()
+      return
+    }
+    // Others edited while we composed: the textarea lacks their text, so diffing it
+    // against the Y.Text would delete it. Rebase our edit through their changes instead.
+    const { ytext, origin } = this.opts
+    const { index, remove, insert } = simpleDiff(this.compositionBase, this.textarea.value)
+    if (remove || insert) {
+      const start = deltas.reduce((pos, d) => transformIndex(pos, d, false), index)
+      const end = Math.max(start, deltas.reduce((pos, d) => transformIndex(pos, d, true), index + remove))
+      ytext.doc!.transact(() => {
+        if (end > start) ytext.delete(start, end - start)
+        if (insert) ytext.insert(start, insert)
+      }, origin)
+    }
+    this.applyRemote()
+    this.captureSelection()
   }
 
   private onRemote = (_e: Y.YTextEvent, tr: Y.Transaction) => {
@@ -157,6 +180,7 @@ export class MarkdownEditor {
     }
     if (this.composing) {
       this.pendingRemote = true
+      this.remoteDuringComposition.push(_e.delta as RemoteDelta)
       return
     }
     this.applyRemote()
@@ -350,4 +374,28 @@ const stop = (e: Event) => e.stopPropagation()
 function stopIfScrollable(e: WheelEvent) {
   const el = e.currentTarget as HTMLElement
   if (el.scrollHeight > el.clientHeight && !e.ctrlKey) e.stopPropagation()
+}
+
+type RemoteDelta = { insert?: string | object; delete?: number; retain?: number }[]
+
+/**
+ * Where a position in the old text ends up after a change. Text inserted exactly at
+ * the position goes before it, except for the end of a range being replaced (`isEnd`),
+ * which must not swallow it.
+ */
+export function transformIndex(pos: number, delta: RemoteDelta, isEnd: boolean): number {
+  let cursor = 0 // position in the old text
+  let shift = 0
+  for (const op of delta) {
+    if (cursor > pos) break
+    if (op.retain) cursor += op.retain
+    else if (op.insert !== undefined) {
+      const len = typeof op.insert === 'string' ? op.insert.length : 1
+      if (cursor < pos || (cursor === pos && !isEnd)) shift += len
+    } else if (op.delete) {
+      if (cursor < pos) shift -= Math.min(op.delete, pos - cursor)
+      cursor += op.delete
+    }
+  }
+  return pos + shift
 }

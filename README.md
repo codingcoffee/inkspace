@@ -158,6 +158,7 @@ Or use the CLI, which is configured with these environment variables:
 | `NAPKIN_DB_URL` | `data/napkin.db` | SQLite file path or `postgres://…` |
 | `NAPKIN_CORS_ORIGINS` | none | comma-separated origins allowed cross-origin |
 | `NAPKIN_STATIC_DIR` | none | serve a built front-end too |
+| `NAPKIN_ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` | host names the server answers to; list your domain when serving it publicly |
 | `ANTHROPIC_API_KEY` | none | turns on the AI panel; the key never reaches browsers |
 | `NAPKIN_AI_MODEL` | `claude-opus-5-5` | |
 
@@ -172,6 +173,11 @@ the demo, sync, REST and MCP on port 8000:
 docker build -t napkin -f Containerfile .
 docker run -p 127.0.0.1:8000:8000 -v napkin-data:/data napkin
 ```
+
+The CLI server has no access control of its own. That's why it only answers requests
+addressed to `localhost` by default, which also blocks DNS-rebinding attacks from web
+pages. To serve it under a domain, put it behind your own auth and set
+`NAPKIN_ALLOWED_HOSTS=napkin.example.com`.
 
 ## AI
 

@@ -50,7 +50,12 @@ export function createNapkin(container: HTMLElement, options: NapkinOptions = {}
       p.on('synced', (synced) => {
         if (synced) editor.store.ensureDefaultPage('sync')
       }),
-      p.on('auth-denied', (reason) => ui?.toast(`Access denied: ${reason}`, { kind: 'error', duration: 8000 })),
+      p.on('auth-denied', (reason) => {
+        // Edits made now could never be saved, so stop accepting them.
+        editor.readOnly.set(true)
+        const message = reason === 'document deleted' ? 'This board was deleted. Changes are no longer saved.' : `You can't open this board: ${reason}.`
+        ui?.toast(message, { kind: 'error', duration: 10_000 })
+      }),
     )
     if (ui) ui.setConnection(p)
   }

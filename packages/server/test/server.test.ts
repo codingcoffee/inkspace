@@ -219,6 +219,106 @@ describe('authorization', () => {
   })
 })
 
+describe('refused and deleted documents', () => {
+  test('a client without access is told why and stops reconnecting', async () => {
+    const srv = await start({ storage: new SqliteStorage(':memory:'), authorize: () => null })
+    const c = client(srv.wsUrl, 'secret')
+    const reasons: string[] = []
+    c.provider.on('auth-denied', (r) => reasons.push(r))
+    await until(() => reasons.length > 0)
+    expect(reasons[0]).toBe('unauthorized')
+    await Bun.sleep(700)
+    expect(reasons.length).toBe(1)
+    expect(c.provider.status.peek()).not.toBe('connected')
+    c.provider.destroy()
+    await srv.stop()
+  })
+
+  test('deleting a document disconnects editors without resurrecting it', async () => {
+    const srv = await start({ storage: new SqliteStorage(':memory:') })
+    const c = client(srv.wsUrl, 'doomed')
+    await c.provider.whenSynced()
+    c.store.createShape({ type: 'rect', x: 0, y: 0 })
+    await Bun.sleep(50)
+    const reasons: string[] = []
+    c.provider.on('auth-denied', (r) => reasons.push(r))
+    expect((await fetch(`${srv.base}/api/docs/doomed`, { method: 'DELETE' })).status).toBe(204)
+    await until(() => reasons.length > 0)
+    expect(reasons[0]).toBe('document deleted')
+    await Bun.sleep(700)
+    expect((await fetch(`${srv.base}/api/docs/doomed`)).status).toBe(404)
+    c.provider.destroy()
+    await srv.stop()
+  })
+
+  test('a failed write is retried instead of lost', async () => {
+    const storage = new SqliteStorage(':memory:')
+    const append = storage.appendUpdates.bind(storage)
+    let failures = 1
+    storage.appendUpdates = async (...args) => {
+      if (failures-- > 0) throw new Error('database unavailable')
+      return append(...args)
+    }
+    const srv = await start({ storage, room: { persistDelay: 10, projectionDelay: 10, onError: () => {} } })
+    const c = client(srv.wsUrl, 'flaky')
+    await c.provider.whenSynced()
+    const shape = c.store.createShape({ type: 'rect', x: 0, y: 0 })
+    await Bun.sleep(300)
+    c.provider.destroy()
+    await srv.napkin.unloadRoom('flaky')
+    const state = await storage.loadState('flaky')
+    const doc = new Y.Doc()
+    for (const u of [state.snapshot, ...state.updates].filter(Boolean)) Y.applyUpdate(doc, u!)
+    expect(new NapkinStore(doc).getShape(shape.id)).toBeTruthy()
+    await srv.stop()
+  })
+})
+
+describe('presence integrity', () => {
+  test('a connection cannot remove or rename someone else\'s presence', async () => {
+    const srv = await start({
+      storage: new SqliteStorage(':memory:'),
+      authorize: (req) => {
+        const who = new URL(req.url).searchParams.get('who')
+        return who ? { user: { id: who, name: who.toUpperCase() }, canRead: true, canWrite: who === 'ada' } : null
+      },
+    })
+    const ada = client(srv.wsUrl, 'p', { who: 'ada' })
+    const eve = client(srv.wsUrl, 'p', { who: 'eve' })
+    const { Awareness, encodeAwarenessUpdate } = await import('y-protocols/awareness')
+    await Promise.all([ada.provider.whenSynced(), eve.provider.whenSynced()])
+    ada.provider.awareness.setLocalState({ user: { name: 'claims to be someone else' } })
+    const adaId = ada.doc.clientID
+    await until(() => !!eve.provider.awareness.getStates().get(adaId))
+    // The server pins the signed-in name.
+    expect((eve.provider.awareness.getStates().get(adaId) as any).user.name).toBe('ADA')
+    // Eve forges an update that clears Ada's presence.
+    const forged = new Awareness(new Y.Doc())
+    forged.clientID = adaId
+    ;(forged as any).meta.set(adaId, { clock: 999, lastUpdated: Date.now() })
+    ;(forged as any).states.delete(adaId)
+    const update = encodeAwarenessUpdate(forged, [adaId])
+    ;(eve.provider as any).send(rawAwareness(update))
+    await Bun.sleep(150)
+    expect(eve.provider.awareness.getStates().has(adaId)).toBe(true)
+    ada.provider.destroy()
+    eve.provider.destroy()
+    await srv.stop()
+  })
+})
+
+function rawAwareness(update: Uint8Array) {
+  // MSG_AWARENESS (1) followed by the update as a var-length byte array.
+  const out = [1]
+  let n = update.length
+  while (n > 127) {
+    out.push((n & 127) | 128)
+    n >>>= 7
+  }
+  out.push(n)
+  return new Uint8Array([...out, ...update])
+}
+
 const pgUrl = process.env.NAPKIN_TEST_PG_URL
 describe.skipIf(!pgUrl)('postgres storage', () => {
   test('round trip', async () => {

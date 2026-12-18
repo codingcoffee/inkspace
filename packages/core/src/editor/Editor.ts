@@ -944,6 +944,8 @@ export class Editor extends Emitter<EditorEvents> {
     this.editingId.set(id)
     this.editingCreated = !!opts.created
     this.emit('edit-start', id)
+    // A shape created this frame has no element yet; render now so editing can start.
+    if (!this.renderer.getElement(id)) this.renderNow()
     if (s.type === 'embed') {
       this.renderer.update(id)
       return

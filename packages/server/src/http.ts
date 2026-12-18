@@ -52,6 +52,27 @@ export interface CorsOptions {
   origins: string[] | '*'
 }
 
+/**
+ * Host names a request may be addressed to (the Host header, port ignored). Guards
+ * against DNS rebinding, where a hostile page re-points its own domain at a local
+ * server: the browser then treats that server as same-origin with the attacker.
+ */
+export function isHostAllowed(req: Request, allowedHosts: string[] | '*' | undefined): boolean {
+  if (!allowedHosts || allowedHosts === '*') return true
+  const host = req.headers.get('host')
+  if (!host) return true
+  let name: string
+  try {
+    name = new URL(`http://${host}`).hostname.toLowerCase()
+  } catch {
+    return false
+  }
+  return allowedHosts.some((h) => h.toLowerCase() === name || (h.startsWith('.') && name.endsWith(h.toLowerCase())))
+}
+
+/** The loopback names, for servers that should only answer on this machine. */
+export const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
+
 export function isOriginAllowed(req: Request, cors: CorsOptions | undefined): boolean {
   const origin = req.headers.get('origin')
   // Non-browser clients (agents, curl, MCP) send no Origin.

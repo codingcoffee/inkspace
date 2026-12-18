@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { highlightMarkdown } from '../src/markdown/highlight'
-import { markdownToPlain, renderInline, renderMarkdown, toggleTask } from '../src/markdown/render'
+import { transformIndex } from '../src/markdown/editor'
+import { markdownToPlain, renderInline, renderMarkdown, safeUrl, toggleTask } from '../src/markdown/render'
 
 const textOf = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
 
@@ -104,5 +105,39 @@ describe('highlight', () => {
 describe('plain', () => {
   test('strips markers', () => {
     expect(markdownToPlain('# Hi **there**\n- [x] done\n- item\n[link](https://a.b)')).toBe('Hi there\n☑ done\n• item\nlink')
+  })
+})
+
+describe('review regressions', () => {
+  test('safeUrl rejects javascript: hidden by tabs, newlines or control characters', () => {
+    for (const evil of ['java\tscript:alert(1)', 'java\nscript:alert(1)', '\u0001javascript:alert(1)', ' \u0000javascript:alert(1)', 'javascript\u0000:alert(1)', 'JaVaScRiPt:alert(1)']) {
+      expect(safeUrl(evil)).toBe('#')
+    }
+    const html = renderMarkdown('[x](java\tscript:alert(1))')
+    expect(html).not.toContain('script:')
+    expect(safeUrl('https://example.com/a b')).toBe('https://example.com/a b')
+  })
+
+  test('task checkboxes inside blockquotes toggle their own line', () => {
+    const src = '- [ ] a\n> - [ ] b'
+    const html = renderMarkdown(src, { interactiveTasks: true })
+    expect(html).toContain('data-line="1"')
+    expect(toggleTask(src, 1)).toBe('- [ ] a\n> - [x] b')
+  })
+})
+
+describe('IME rebase', () => {
+  test('transformIndex maps positions through remote inserts and deletes', () => {
+    // "hello world": remote inserts "big " at 6.
+    const ins = [{ retain: 6 }, { insert: 'big ' }]
+    expect(transformIndex(11, ins, false)).toBe(15)
+    expect(transformIndex(3, ins, false)).toBe(3)
+    expect(transformIndex(6, ins, false)).toBe(10)
+    expect(transformIndex(6, ins, true)).toBe(6)
+    // Remote deletes "lo w" (3..7).
+    const del = [{ retain: 3 }, { delete: 4 }]
+    expect(transformIndex(9, del, false)).toBe(5)
+    expect(transformIndex(5, del, false)).toBe(3)
+    expect(transformIndex(2, del, false)).toBe(2)
   })
 })
