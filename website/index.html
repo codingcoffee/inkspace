@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>napkin: an infinite canvas you can embed anywhere</title>
+    <meta name="description" content="napkin is an open-source, MIT-licensed infinite canvas SDK. Embed it in React, Vue, Svelte or plain HTML; sketch, diagram and write docs together, and let AI agents edit the same board." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='3' y='3' width='26' height='26' rx='3' fill='%23F6F7F4' stroke='%232340B0' stroke-width='2'/><path d='M9 21c3-7 7-10 14-11' stroke='%232340B0' stroke-width='2.5' fill='none' stroke-linecap='round'/></svg>" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <a class="logo" href="#" aria-label="napkin home">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="3"/><path d="M9 21c3-7 7-10 14-11"/></svg>
+        napkin
+      </a>
+      <nav aria-label="Sections">
+        <a href="#frameworks">Frameworks</a>
+        <a href="#agents">Agents</a>
+        <a href="#inside">What’s inside</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <div class="hero-text">
+          <h1>Think it through on a napkin. Then ship the napkin.</h1>
+          <div class="hero-side">
+          <p class="lede">
+            An open-source infinite canvas you embed in your own web app. People sketch, draw architecture and write docs on it together, and AI agents edit the same board with plain JSON.
+          </p>
+          <div class="actions">
+            <button class="install" type="button" data-copy="bun add @napkin/core">
+              <code>bun add @napkin/core</code><span class="copy-state" aria-live="polite">Copy</span>
+            </button>
+            <a class="ghost" id="playground" href="http://localhost:8000">Open the playground</a>
+          </div>
+          </div>
+        </div>
+
+        <figure class="napkin napkin-hero" data-board="hero">
+          <div class="board" id="hero-board" aria-label="A live napkin canvas you can edit"></div>
+          <figcaption class="wake">Click to draw, drag and zoom. Nothing you do here leaves your browser.</figcaption>
+        </figure>
+      </section>
+
+      <section id="frameworks" class="split">
+        <div class="prose">
+          <h2>Mount it in whatever you already use</h2>
+          <p>
+            The canvas, toolbar and panels are plain DOM with no framework underneath. The React, Vue and Svelte packages are thin wrappers that add a component and a way to read editor state reactively.
+          </p>
+          <p>
+            Custom shapes can be components in your framework too: napkin handles geometry, selection and sync, and your component draws the inside.
+          </p>
+        </div>
+        <div class="code-tabs">
+          <div class="tabs" role="tablist" aria-label="Framework">
+            <button role="tab" aria-selected="true" aria-controls="code-html" id="tab-html">HTML</button>
+            <button role="tab" aria-selected="false" aria-controls="code-react" id="tab-react" tabindex="-1">React</button>
+            <button role="tab" aria-selected="false" aria-controls="code-vue" id="tab-vue" tabindex="-1">Vue</button>
+            <button role="tab" aria-selected="false" aria-controls="code-svelte" id="tab-svelte" tabindex="-1">Svelte</button>
+            <button role="tab" aria-selected="false" aria-controls="code-element" id="tab-element" tabindex="-1">Web component</button>
+          </div>
+<pre role="tabpanel" id="code-html" aria-labelledby="tab-html"><code>import { createNapkin } from '@napkin/core'
+
+const napkin = createNapkin(document.getElementById('board'), {
+  user: { name: 'Ada' },
+  sync: { url: 'wss://your-app.com/sync', docId: 'roadmap' },
+})
+
+napkin.editor.createShape({ type: 'sticky', x: 0, y: 0, text: 'Hello' })</code></pre>
+<pre role="tabpanel" id="code-react" aria-labelledby="tab-react" hidden><code>import { Napkin, useEditor, useValue } from '@napkin/react'
+
+function SelectionCount() {
+  const editor = useEditor()
+  const ids = useValue(editor.selectedIds)
+  return &lt;span&gt;{ids.length} selected&lt;/span&gt;
+}
+
+export function Board() {
+  return (
+    &lt;Napkin sync={{ url: '/sync', docId: 'roadmap' }}&gt;
+      &lt;SelectionCount /&gt;
+    &lt;/Napkin&gt;
+  )
+}</code></pre>
+<pre role="tabpanel" id="code-vue" aria-labelledby="tab-vue" hidden><code>&lt;script setup lang="ts"&gt;
+import { Napkin } from '@napkin/vue'
+
+const options = { sync: { url: '/sync', docId: 'roadmap' } }
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;Napkin :options="options" @mount="(n) =&gt; console.log(n.editor)" /&gt;
+&lt;/template&gt;</code></pre>
+<pre role="tabpanel" id="code-svelte" aria-labelledby="tab-svelte" hidden><code>&lt;script lang="ts"&gt;
+  import { Napkin, fromSignal } from '@napkin/svelte'
+
+  let tool = $state()
+&lt;/script&gt;
+
+&lt;Napkin
+  options={{ sync: { url: '/sync', docId: 'roadmap' } }}
+  onmount={(n) =&gt; (tool = fromSignal(n.editor.tool))}
+/&gt;
+&lt;p&gt;Tool: {tool?.current}&lt;/p&gt;</code></pre>
+<pre role="tabpanel" id="code-element" aria-labelledby="tab-element" hidden><code>&lt;script src="napkin.iife.js"&gt;&lt;/script&gt;
+
+&lt;napkin-canvas
+  server="/sync"
+  doc="roadmap"
+  user-name="Ada"
+  theme="system"
+&gt;&lt;/napkin-canvas&gt;</code></pre>
+        </div>
+      </section>
+
+      <section id="agents" class="agents">
+        <div class="prose">
+          <h2>Agents draw on the same board</h2>
+          <p>
+            A board is a list of plain records: shapes with a type, position and markdown text. Agents change it with small JSON operations that apply all at once or not at all, and everyone watching sees the result arrive live, with the agent’s own cursor.
+          </p>
+          <p>
+            They don’t need to pick coordinates. New shapes can use temporary ids like <code>$api</code>, and a <code>layout</code> step arranges them.
+          </p>
+          <ul class="ways">
+            <li><strong>MCP server.</strong> Point Claude or any MCP client at <code>/mcp</code> to list, read and edit boards.</li>
+            <li><strong>REST.</strong> <code>POST /api/docs/:id/ops</code> with the same operations.</li>
+            <li><strong>AI panel.</strong> A built-in chat that works from what the person has selected. Your server holds the API key.</li>
+          </ul>
+        </div>
+        <div class="ops-demo">
+          <div class="ops-head">
+            <span>POST /api/docs/roadmap/ops</span>
+            <button type="button" id="apply-ops" class="apply">Apply these ops</button>
+          </div>
+<pre class="ops-json"><code id="ops-json"></code></pre>
+          <figure class="napkin napkin-small" data-board="agent">
+            <div class="board" id="agent-board" aria-label="Canvas that the operations are applied to"></div>
+            <figcaption class="empty-note" id="agent-empty">The board is empty. Apply the ops to watch it fill in.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="inside" class="inside">
+        <h2>What’s inside</h2>
+        <dl>
+          <div>
+            <dt>Familiar tools</dt>
+            <dd>Shapes, arrows that stay attached, freehand drawing, stickies, frames and infrastructure icons. V, R, A, T and ⌘Z do what you expect.</dd>
+          </div>
+          <div>
+            <dt>Live together</dt>
+            <dd>Edits merge through a CRDT, so people can work offline and catch up later. Cursors, selections and text carets are shared, and each person’s undo only undoes their own changes.</dd>
+          </div>
+          <div>
+            <dt>Comments where the work is</dt>
+            <dd>Pin a thread to a shape or a spot on the board. Pins follow the shape when it moves, threads resolve, and @mentions reach your app through a hook.</dd>
+          </div>
+          <div>
+            <dt>Docs written in markdown</dt>
+            <dd>Doc cards are edited as markdown and stored as markdown, so what agents read is exactly what people wrote. Checklists stay clickable.</dd>
+          </div>
+          <div>
+            <dt>Storage you can query</dt>
+            <dd>
+              Run it on SQLite or Postgres. Next to the sync log, every shape and comment is kept as a readable row.
+<pre><code>select type, text from napkin_shapes
+where doc_id = 'roadmap' and text ilike '%postgres%';</code></pre>
+            </dd>
+          </div>
+          <div>
+            <dt>Out the door</dt>
+            <dd>Export a page as SVG, PNG, Markdown, Mermaid or JSON, paste Mermaid to get an editable diagram, and present frames as slides.</dd>
+          </div>
+        </dl>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>napkin is MIT licensed. The SDK, server, MCP server and adapters live in one repository.</p>
+      <button class="install small" type="button" data-copy="bun add @napkin/core">
+        <code>bun add @napkin/core</code><span class="copy-state" aria-live="polite">Copy</span>
+      </button>
+    </footer>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

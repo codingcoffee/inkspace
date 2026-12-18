@@ -137,7 +137,8 @@ export const NAPKIN_CSS = /* css */ `
 .napkin-arrow-label {
   position: absolute; transform: translate(-50%, -50%);
   padding: 2px 6px; border-radius: 4px;
-  background: var(--napkin-background);
+  /* Hosts with a transparent canvas can set --napkin-label-bg to keep labels legible. */
+  background: var(--napkin-label-bg, var(--napkin-background));
   white-space: pre; text-align: center; line-height: 1.3;
   max-width: 320px;
 }

@@ -1,0 +1,20 @@
+{
+  "name": "@napkin/website",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --bun x vite",
+    "build": "bun --bun x vite build",
+    "preview": "bun --bun x vite preview"
+  },
+  "dependencies": {
+    "@napkin/core": "workspace:*",
+    "@fontsource-variable/bricolage-grotesque": "5.3.2",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource/caveat": "5.3.1"
+  },
+  "devDependencies": {
+    "vite": "8.4.4"
+  }
+}
