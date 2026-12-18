@@ -10,3 +10,6 @@ dist/
 coverage/
 *.tsbuildinfo
 test-results/
+data/
+*.db
+*.db-*

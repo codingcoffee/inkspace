@@ -1,0 +1,93 @@
+# Development setup: `docker compose up` (or `podman compose up`), then open
+# http://localhost:8000. Source is mounted, so edits to packages/* and apps/*
+# reload live. Set ANTHROPIC_API_KEY (e.g. in .env) to enable the AI panel.
+#
+#   docker compose --profile postgres up    # Postgres instead of SQLite
+#                                           # (set NAPKIN_DB_URL, see .env.example)
+name: napkin
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Containerfile
+      target: dev
+    # Localhost only; change to "8000:8000" to share on your network.
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DEMO_HOST: 0.0.0.0
+      NAPKIN_DB_URL: ${NAPKIN_DB_URL:-/data/napkin.db}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      NAPKIN_AI_MODEL: ${NAPKIN_AI_MODEL:-}
+      CHOKIDAR_USEPOLLING: ${CHOKIDAR_USEPOLLING:-}
+    volumes:
+      - .:/app
+      - data:/data
+      # Container-installed dependencies shadow the host's node_modules.
+      - /app/node_modules
+      - /app/packages/core/node_modules
+      - /app/packages/server/node_modules
+      - /app/packages/mcp/node_modules
+      - /app/packages/react/node_modules
+      - /app/packages/vue/node_modules
+      - /app/packages/svelte/node_modules
+      - /app/packages/element/node_modules
+      - /app/apps/demo/node_modules
+      - /app/website/node_modules
+    # Refresh dependencies if the lockfile changed since the image was built.
+    command: ["sh", "-c", "bun install --frozen-lockfile && exec bun run dev"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+    init: true
+
+  # The landing page (website/), live-reloading on http://localhost:8001.
+  website:
+    build:
+      context: .
+      dockerfile: Containerfile
+      target: dev
+    ports:
+      - "127.0.0.1:8001:8001"
+    environment:
+      WEBSITE_HOST: 0.0.0.0
+      WEBSITE_PORT: "8001"
+      VITE_PLAYGROUND_URL: http://localhost:8000
+      CHOKIDAR_USEPOLLING: ${CHOKIDAR_USEPOLLING:-}
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/packages/core/node_modules
+      - /app/packages/server/node_modules
+      - /app/packages/mcp/node_modules
+      - /app/packages/react/node_modules
+      - /app/packages/vue/node_modules
+      - /app/packages/svelte/node_modules
+      - /app/packages/element/node_modules
+      - /app/apps/demo/node_modules
+      - /app/website/node_modules
+    working_dir: /app/website
+    command: ["sh", "-c", "cd /app && bun install --frozen-lockfile && cd website && exec bun run dev"]
+    init: true
+
+  postgres:
+    image: docker.io/library/postgres:17-alpine
+    profiles: [postgres]
+    environment:
+      POSTGRES_USER: napkin
+      # Dev-only placeholder; override via .env. Not published on the host.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-napkin_dev_only}
+      POSTGRES_DB: napkin
+    volumes:
+      - pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U napkin -d napkin"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  data:
+  pg:

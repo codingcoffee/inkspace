@@ -27,8 +27,9 @@ export default defineConfig({
   optimizeDeps: { exclude: ['yjs', 'y-protocols', 'lib0'] },
   plugins: [react({ include: /\.tsx$/ }), vue(), svelte()],
   server: {
-    host: '0.0.0.0',
-    port: 8000,
+    // Local only by default; containers set DEMO_HOST=0.0.0.0.
+    host: process.env.DEMO_HOST ?? '127.0.0.1',
+    port: Number(process.env.DEMO_PORT ?? 8000),
     strictPort: true,
     watch: { usePolling: !!process.env.CHOKIDAR_USEPOLLING },
     fs: { allow: [resolve(root, '../..')] },
@@ -39,6 +40,8 @@ export default defineConfig({
     },
   },
   build: {
+    outDir: 'dist',
+    emptyOutDir: true,
     rollupOptions: {
       input: {
         index: resolve(root, 'index.html'),
