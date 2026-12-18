@@ -288,6 +288,60 @@ export const NAPKIN_UI_CSS = /* css */ `
 .napkin-comment-foot { margin-left: 30px; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11.5px; color: var(--napkin-muted); }
 .napkin-empty { margin: 24px 16px; color: var(--napkin-muted); text-align: center; line-height: 1.5; }
 
+/* AI panel ------------------------------------------------------------------ */
+.napkin-ai { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.napkin-ai-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 16px; font-size: 12px; color: var(--napkin-muted); }
+.napkin-ai-context::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--napkin-violet); vertical-align: 1px; }
+.napkin-ai-notice { margin: 0 12px 8px; padding: 10px 12px; border-radius: 9px; font-size: 12.5px; line-height: 1.45; background: color-mix(in srgb, var(--napkin-orange) 12%, transparent); color: var(--napkin-text); }
+.napkin-ai-log { flex: 1; overflow-y: auto; padding: 4px 14px 12px; display: flex; flex-direction: column; gap: 12px; }
+.napkin-ai-empty { margin: auto 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; color: var(--napkin-muted); line-height: 1.5; }
+.napkin-ai-empty p { margin: 0 8px; }
+.napkin-ai-glyph { width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(135deg, var(--napkin-violet), var(--napkin-blue)); }
+.napkin-ai-glyph svg { width: 24px; height: 24px; }
+.napkin-ai-suggestions { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.napkin-ai-chip { all: unset; box-sizing: border-box; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--napkin-panel-border); color: var(--napkin-text); font-size: 12.5px; text-align: left; cursor: pointer; transition: background .12s ease, border-color .12s ease; }
+.napkin-ai-chip:hover, .napkin-ai-chip:focus-visible { background: var(--napkin-hover); border-color: color-mix(in srgb, var(--napkin-violet) 50%, transparent); }
+.napkin-ai-msg { font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.napkin-ai-msg.is-user { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: 14px 14px 4px 14px; background: var(--napkin-accent); color: var(--napkin-accent-text); white-space: pre-wrap; }
+.napkin-ai-msg.is-ai { display: flex; flex-direction: column; gap: 6px; }
+.napkin-ai-steps { display: flex; flex-direction: column; gap: 4px; }
+.napkin-ai-steps:empty { display: none; }
+.napkin-ai-step { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--napkin-violet); background: color-mix(in srgb, var(--napkin-violet) 12%, transparent); }
+.napkin-ai-step::before { content: '✓'; }
+.napkin-ai-step.is-running::before { content: ''; width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: napkin-spin .7s linear infinite; }
+.napkin-ai-step.is-error { color: var(--napkin-red); background: color-mix(in srgb, var(--napkin-red) 10%, transparent); }
+.napkin-ai-step.is-error::before { content: '!'; }
+@keyframes napkin-spin { to { transform: rotate(360deg); } }
+.napkin-ai-text:empty { display: none; }
+.napkin-ai-typing { display: flex; gap: 4px; padding: 4px 0; }
+.napkin-ai-typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--napkin-muted); animation: napkin-bounce 1s ease-in-out infinite; }
+.napkin-ai-typing span:nth-child(2) { animation-delay: .15s; }
+.napkin-ai-typing span:nth-child(3) { animation-delay: .3s; }
+@keyframes napkin-bounce { 0%, 80%, 100% { opacity: .3; transform: none; } 40% { opacity: 1; transform: translateY(-3px); } }
+.napkin-ai-error { font-size: 12.5px; color: var(--napkin-red); }
+.napkin-ai-done { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--napkin-muted); }
+.napkin-ai-done .napkin-btn { height: 24px; padding: 0 6px; }
+.napkin-ai-composer { display: flex; align-items: flex-end; gap: 6px; padding: 10px 10px 12px; border-top: 1px solid var(--napkin-panel-border); }
+.napkin-ai-composer textarea {
+  flex: 1; resize: none; min-height: 40px; max-height: 200px; padding: 9px 12px; border-radius: 10px; box-sizing: border-box;
+  font: inherit; font-size: 13px; line-height: 1.45; color: var(--napkin-text); background: var(--napkin-hover); border: 1px solid transparent; outline: none;
+}
+.napkin-ai-composer textarea:focus { border-color: var(--napkin-violet); background: var(--napkin-panel); }
+.napkin-ai-send { width: 40px; height: 40px; border-radius: 10px; color: #fff; background: linear-gradient(135deg, var(--napkin-violet), var(--napkin-blue)); }
+.napkin-ai-send:hover:not(:disabled) { background: linear-gradient(135deg, var(--napkin-violet), var(--napkin-blue)); filter: brightness(1.08); }
+.napkin-ai-send.is-stop { background: var(--napkin-text); color: var(--napkin-panel); }
+
+/* Presentation ---------------------------------------------------------------- */
+.napkin.is-presenting .napkin-ui > :not(.napkin-present-bar):not(.napkin-toasts) { display: none !important; }
+.napkin.is-presenting .napkin-overlay, .napkin.is-presenting .napkin-grid { opacity: 0; }
+.napkin.is-presenting .napkin-frame-title { opacity: 0; }
+.napkin-present-bar {
+  position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px;
+  opacity: .25; transition: opacity .2s ease;
+}
+.napkin-present-bar:hover, .napkin-present-bar:focus-within { opacity: 1; }
+.napkin-present-label { min-width: 72px; padding: 0 8px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+
 /* Read-only & reduced motion --------------------------------------------- */
 .napkin.is-readonly .napkin-toolbar { display: none; }
 @media (prefers-reduced-motion: reduce) {

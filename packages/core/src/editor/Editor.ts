@@ -129,6 +129,8 @@ export class Editor extends Emitter<EditorEvents> {
   readonly erasingIds = atom<string[]>([], arrayEqual)
   readonly laser = atom<Vec[]>([])
   readonly viewportSize = atom({ w: 0, h: 0 })
+  /** Screen pixels at each edge covered by host UI (e.g. a side panel); camera fitting avoids them. */
+  readonly insets = atom({ top: 0, right: 0, bottom: 0, left: 0 }, (a, b) => a.top === b.top && a.right === b.right && a.bottom === b.bottom && a.left === b.left)
   readonly isPanning = atom(false)
   readonly gesture = atom<string | null>(null)
   readonly readOnly: Atom<boolean>
@@ -454,6 +456,14 @@ export class Editor extends Emitter<EditorEvents> {
     return { x: -c.x, y: -c.y, w: w / c.z, h: h / c.z }
   }
 
+  /** The part of the viewport not covered by host UI (see `insets`), in page space. */
+  getVisiblePageBounds(): Box {
+    const vp = this.getViewportPageBounds()
+    const i = this.insets.peek()
+    const z = this.camera.peek().z
+    return { x: vp.x + i.left / z, y: vp.y + i.top / z, w: Math.max(1, vp.w - (i.left + i.right) / z), h: Math.max(1, vp.h - (i.top + i.bottom) / z) }
+  }
+
   setCamera(c: Camera) {
     this.stopCameraAnimation()
     this.camera.set({ x: c.x, y: c.y, z: clamp(c.z, MIN_ZOOM, MAX_ZOOM) })
@@ -495,9 +505,13 @@ export class Editor extends Emitter<EditorEvents> {
     const { w, h } = this.viewportSize.peek()
     if (!w || !h) return
     const pad = opts.padding ?? 64
-    const z = clamp(Math.min((w - pad * 2) / Math.max(box.w, 1), (h - pad * 2) / Math.max(box.h, 1)), MIN_ZOOM, opts.maxZoom ?? 1)
+    const i = this.insets.peek()
+    const aw = Math.max(120, w - i.left - i.right)
+    const ah = Math.max(120, h - i.top - i.bottom)
+    const z = clamp(Math.min((aw - pad * 2) / Math.max(box.w, 1), (ah - pad * 2) / Math.max(box.h, 1)), MIN_ZOOM, opts.maxZoom ?? 1)
     const c = boxCenter(box)
-    const next = { x: w / 2 / z - c.x, y: h / 2 / z - c.y, z }
+    // Center the box in the uncovered part of the viewport.
+    const next = { x: (Math.min(i.left, w - aw) + aw / 2) / z - c.x, y: (Math.min(i.top, h - ah) + ah / 2) / z - c.y, z }
     if (opts.animate !== false) this.animateCamera(next)
     else this.setCamera(next)
   }
@@ -1017,6 +1031,24 @@ export class Editor extends Emitter<EditorEvents> {
   // ---------------------------------------------------------------------------
   // Undo / redo
   // ---------------------------------------------------------------------------
+
+  /**
+   * Merge every local edit until the returned function is called into a single
+   * undo step (used for multi-step AI runs).
+   */
+  beginUndoGroup(): () => void {
+    const um = this.undoManager
+    um.stopCapturing()
+    const prev = um.captureTimeout
+    um.captureTimeout = 1e12
+    let ended = false
+    return () => {
+      if (ended) return
+      ended = true
+      um.captureTimeout = prev
+      um.stopCapturing()
+    }
+  }
 
   undo() {
     this.undoManager.undo()

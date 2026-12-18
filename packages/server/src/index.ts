@@ -123,6 +123,12 @@ export class NapkinServer {
     }
   }
 
+  /** Handle an HTTP request in-process (no WebSocket upgrades), e.g. from an embedded MCP server. */
+  async handle(req: Request): Promise<Response> {
+    const noUpgrade = { upgrade: () => false } as unknown as Server<SocketData>
+    return (await this.fetch(req, noUpgrade)) ?? json({ error: 'not found' }, 404)
+  }
+
   private async authorize(req: Request, docId: string | null, need: 'read' | 'write'): Promise<AuthResult> {
     const result = this.options.authorize ? await this.options.authorize(req, docId) : DEV_USER
     if (!result) throw new HttpError(401, 'unauthorized')
@@ -255,3 +261,4 @@ export { Room, PostgresStorage, SqliteStorage, HttpError }
 export type { RoomOptions, Connection } from './room'
 export type * from './storage/types'
 export { DOC_ID_RE } from './storage/types'
+export { createAIRoute, aiConfigured, type AIRouteOptions, type AIStreamEvent } from './ai'

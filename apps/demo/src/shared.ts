@@ -1,4 +1,4 @@
-import type { NapkinOptions } from '@napkin/core'
+import { httpAdapter, mockAdapter, type NapkinOptions } from '@napkin/core'
 
 const ADJECTIVES = ['Curious', 'Brave', 'Calm', 'Clever', 'Swift', 'Gentle', 'Bright', 'Bold', 'Witty', 'Merry']
 const ANIMALS = ['Otter', 'Falcon', 'Panda', 'Fox', 'Heron', 'Lynx', 'Koala', 'Orca', 'Raven', 'Gecko']
@@ -16,7 +16,8 @@ function demoUserName(): string {
 /**
  * Options shared by every framework demo. All demos join the same document
  * (?doc=…, default "welcome"), so tabs running different frameworks edit
- * together live. Add ?offline to run without the server.
+ * together live. Add ?offline to run without the server, and ?ai=mock to try
+ * the AI panel without a model (no ANTHROPIC_API_KEY needed).
  */
 export function demoOptions(framework: string): NapkinOptions {
   const params = new URLSearchParams(location.search)
@@ -26,6 +27,9 @@ export function demoOptions(framework: string): NapkinOptions {
     theme: params.get('theme') ?? 'system',
     user: { name: params.get('name') ?? demoUserName() },
     sync: params.has('offline') ? undefined : { url: `${wsProtocol}//${location.host}/sync`, docId },
-    ui: { menuItems: () => [{ label: `Running: ${framework}`, disabled: true }] },
+    ui: {
+      menuItems: () => [{ label: `Running: ${framework}`, disabled: true }],
+      ai: { adapter: params.get('ai') === 'mock' || params.has('offline') ? mockAdapter() : httpAdapter(), docId },
+    },
   }
 }

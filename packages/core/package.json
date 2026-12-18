@@ -25,6 +25,12 @@
       "source": "./src/sync/index.ts",
       "default": "./dist/sync.js"
     },
+    "./ai": {
+      "types": "./dist/ai.d.ts",
+      "bun": "./src/ai/index.ts",
+      "source": "./src/ai/index.ts",
+      "default": "./dist/ai.js"
+    },
     "./style.css": "./dist/napkin.css"
   },
   "files": [

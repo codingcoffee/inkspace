@@ -4,19 +4,29 @@
   "description": "napkin sync, REST and storage server for Bun (SQLite or Postgres)",
   "license": "MIT",
   "type": "module",
-  "bin": { "napkin-server": "./src/cli.ts" },
-  "exports": {
-    ".": { "types": "./src/index.ts", "bun": "./src/index.ts", "default": "./src/index.ts" }
+  "bin": {
+    "napkin-server": "./src/cli.ts"
   },
-  "files": ["src"],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "bun": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "files": [
+    "src"
+  ],
   "scripts": {
     "dev": "bun --watch src/cli.ts",
     "start": "bun src/cli.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.22.0",
     "@napkin/core": "workspace:*",
     "lib0": "0.2.121",
     "y-protocols": "1.0.7",
-    "yjs": "13.6.33"
+    "yjs": "13.6.33",
+    "@napkin/mcp": "workspace:*"
   }
 }

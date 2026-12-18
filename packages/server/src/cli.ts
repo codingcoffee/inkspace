@@ -8,9 +8,12 @@
  *   NAPKIN_DB_URL         postgres://… or a SQLite file path (default data/napkin.db)
  *   NAPKIN_CORS_ORIGINS   comma-separated origins allowed cross-origin ("*" for any)
  *   NAPKIN_STATIC_DIR     serve a built front-end from this directory
+ *   ANTHROPIC_API_KEY     enables the AI panel (proxied; never sent to browsers)
+ *   NAPKIN_AI_MODEL       model for the AI panel (default claude-opus-5-5)
  */
 import { join, normalize, resolve, sep } from 'node:path'
-import { createNapkinServer, storageFromUrl } from './index'
+import { createMcpRoute } from '@napkin/mcp'
+import { aiConfigured, createAIRoute, createNapkinServer, storageFromUrl } from './index'
 
 const port = Number(process.env.PORT ?? 8787)
 const hostname = process.env.HOST ?? '127.0.0.1'
@@ -21,11 +24,11 @@ const staticDir = process.env.NAPKIN_STATIC_DIR ? resolve(process.env.NAPKIN_STA
 const napkin = await createNapkinServer({
   storage,
   cors: corsEnv ? { origins: corsEnv === '*' ? '*' : corsEnv.split(',').map((s) => s.trim()) } : undefined,
-  routes: staticDir ? [serveStatic(staticDir)] : [],
+  routes: [createAIRoute({ model: process.env.NAPKIN_AI_MODEL || undefined }), createMcpRoute(), ...(staticDir ? [serveStatic(staticDir)] : [])],
 })
 
 const server = Bun.serve({ port, hostname, fetch: napkin.fetch, websocket: napkin.websocket })
-console.log(`[napkin] server on http://${server.hostname}:${server.port} (storage: ${storage.kind})`)
+console.log(`[napkin] server on http://${server.hostname}:${server.port} (storage: ${storage.kind}, ai: ${aiConfigured() ? 'on' : 'off: set ANTHROPIC_API_KEY'})`)
 
 let closing = false
 async function shutdown() {

@@ -6,6 +6,9 @@
 import type { Editor } from '../editor/Editor'
 import { atom, effect } from '../signals'
 import type { NapkinProvider } from '../sync/provider'
+import { AIPanel, type AIPanelOptions } from './ai-panel'
+import { Presenter } from './present'
+import { canMapIt, mapIt } from './transforms'
 import { CommentsUI, type CommentsOptions } from './comments'
 import { ContextMenu, type ContextMenuExtender } from './context-menu'
 import { h, iconButton } from './dom'
@@ -32,6 +35,8 @@ export interface UIOptions {
   menuItems?: () => MenuEntry[]
   /** Comment pins, threads and sidebar. Default true. */
   comments?: boolean | CommentsOptions
+  /** The AI panel (needs an adapter, e.g. httpAdapter() against @napkin/server). */
+  ai?: AIPanelOptions
 }
 
 export interface SidePanel {
@@ -46,6 +51,8 @@ export class NapkinUI {
   readonly toolbar: Toolbar | null = null
   readonly toasts = new Toasts()
   readonly comments: CommentsUI | null = null
+  readonly ai: AIPanel | null = null
+  readonly presenter: Presenter
   private parts: { destroy(): void }[] = []
   private actionsEl: HTMLElement
   private sideEl: HTMLElement
@@ -126,6 +133,9 @@ export class NapkinUI {
       const { w } = editor.viewportSize.get()
       this.sideOpen.get()
       const avail = w - (this.panel && w > 720 ? 368 : 0)
+      // The side panel overlays the canvas on wide screens; keep camera fits clear of it.
+      const panelW = this.sideOpen.get() && w > 720 ? 368 + 12 : 0
+      editor.insets.set({ ...editor.insets.peek(), right: panelW })
       editor.root.classList.toggle('napkin-compact', avail < 900)
       editor.root.classList.toggle('napkin-narrow', avail < 560)
     }))
@@ -134,6 +144,34 @@ export class NapkinUI {
       ;(this as { comments: CommentsUI | null }).comments = comments
       this.parts.push(comments)
     }
+    if (o.ai) {
+      const ai = new AIPanel(editor, this, o.ai)
+      ;(this as { ai: AIPanel | null }).ai = ai
+      this.parts.push(ai)
+    }
+    this.presenter = new Presenter(editor, this)
+    this.parts.push(this.presenter)
+    this.addAction({ id: 'present', label: 'Present', icon: ICONS.present, order: 30, onClick: () => this.presenter.start() })
+    this.extendContextMenu((ed, ids) => {
+      const items: MenuEntry[] = []
+      const ro = ed.readOnly.peek()
+      if (ids.length && canMapIt(ed, ids)) items.push({ label: 'Map it', icon: ICONS.map, disabled: ro, run: () => mapIt(ed, ids) })
+      if (ids.length === 1 && ed.getShape(ids[0]!)?.type === 'frame') items.push({ label: 'Present from here', icon: ICONS.present, run: () => this.presenter.start(ids[0]) })
+      const ai = this.ai
+      if (ai && ids.length && !ro) {
+        items.push({
+          label: 'Ask AI',
+          icon: ICONS.sparkles,
+          submenu: () => [
+            { label: 'Summarize into a doc', run: () => ai.ask('Summarize the selected shapes into a concise doc card placed beside them.') },
+            { label: 'Turn into a diagram', run: () => ai.ask('Turn the selected content into a clear diagram beside it.') },
+            { label: 'Explain this', run: () => ai.ask('Explain what the selected shapes show, briefly, and point out anything missing or inconsistent.') },
+            { label: 'Ask about selection…', run: () => ai.toggle(true) },
+          ],
+        })
+      }
+      return items
+    })
     editor.shortcuts.push({
       id: 'ui.help', label: 'Keyboard shortcuts', group: 'View', keys: ['?'],
       match: (e) => e.key === '?' && !e.metaKey && !e.ctrlKey,
