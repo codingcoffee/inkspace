@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>napkin · Web Component</title>
+    <link rel="stylesheet" href="../src/demo.css" />
+  </head>
+  <body>
+    <!-- Attributes are filled in from the URL below; this is all a page needs: -->
+    <napkin-canvas id="canvas" class="demo-canvas" server="/sync" doc="welcome" ai="server"></napkin-canvas>
+    <div class="demo-badge" data-framework="element"><span class="demo-badge-logo">&lt;napkin-canvas&gt;</span><span id="count">Ready</span></div>
+    <script type="module">
+      import { demoOptions } from '../src/shared.ts'
+
+      const el = document.getElementById('canvas')
+      const params = new URLSearchParams(location.search)
+      const opts = demoOptions('Web Component')
+      el.setAttribute('doc', params.get('doc') ?? 'welcome')
+      el.setAttribute('user-name', opts.user.name)
+      if (params.get('theme')) el.setAttribute('theme', params.get('theme'))
+      if (params.has('offline')) el.removeAttribute('server')
+      if (params.get('ai') === 'mock' || params.has('offline')) el.setAttribute('ai', 'mock')
+      el.addEventListener('napkin-ready', (e) => {
+        window.napkin = e.detail
+        const count = document.getElementById('count')
+        e.detail.editor.selectedIds.subscribe((ids) => (count.textContent = ids.length ? `${ids.length} selected` : 'Ready'))
+      })
+      // Register the element last, so it connects with the final attributes.
+      await import('@napkin/element')
+    </script>
+  </body>
+</html>

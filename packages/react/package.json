@@ -1,0 +1,27 @@
+{
+  "name": "@napkin/react",
+  "version": "0.1.0",
+  "description": "React bindings for napkin: <Napkin/>, hooks, and React-rendered custom shapes.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.tsx",
+      "bun": "./src/index.tsx",
+      "default": "./src/index.tsx"
+    }
+  },
+  "dependencies": {
+    "@napkin/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
+  "devDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0"
+  }
+}

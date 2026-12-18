@@ -20,7 +20,11 @@ export default defineConfig({
       { find: /^@napkin\/svelte$/, replacement: pkg('svelte/src/index.ts') },
       { find: /^@napkin\/element$/, replacement: pkg('element/src/index.ts') },
     ],
+    dedupe: ['react', 'react-dom', 'vue', 'svelte', 'yjs'],
   },
+  // Yjs must be a single module instance: serve it and its protocol helpers
+  // as-is rather than pre-bundling a second copy into y-protocols.
+  optimizeDeps: { exclude: ['yjs', 'y-protocols', 'lib0'] },
   plugins: [react({ include: /\.tsx$/ }), vue(), svelte()],
   server: {
     host: '0.0.0.0',

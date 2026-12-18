@@ -1,0 +1,29 @@
+{
+  "name": "@napkin/svelte",
+  "version": "0.1.0",
+  "description": "Svelte 5 bindings for napkin: <Napkin>, signal helpers, and Svelte-rendered custom shapes.",
+  "license": "MIT",
+  "type": "module",
+  "svelte": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "svelte": "./src/index.ts",
+      "bun": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./Napkin.svelte": {
+      "svelte": "./src/Napkin.svelte",
+      "default": "./src/Napkin.svelte"
+    }
+  },
+  "dependencies": {
+    "@napkin/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "svelte": ">=5.7"
+  },
+  "devDependencies": {
+    "svelte": "5.61.1"
+  }
+}

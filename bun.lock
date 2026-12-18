@@ -36,6 +36,13 @@
         "yjs": "13.6.33",
       },
     },
+    "packages/element": {
+      "name": "@napkin/element",
+      "version": "0.1.0",
+      "dependencies": {
+        "@napkin/core": "workspace:*",
+      },
+    },
     "packages/mcp": {
       "name": "@napkin/mcp",
       "version": "0.1.0",
@@ -48,6 +55,23 @@
       },
       "devDependencies": {
         "@napkin/server": "workspace:*",
+      },
+    },
+    "packages/react": {
+      "name": "@napkin/react",
+      "version": "0.1.0",
+      "dependencies": {
+        "@napkin/core": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/react": "19.3.4",
+        "@types/react-dom": "19.3.0",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+      },
+      "peerDependencies": {
+        "react": ">=18",
+        "react-dom": ">=18",
       },
     },
     "packages/server": {
@@ -63,6 +87,32 @@
         "lib0": "0.2.121",
         "y-protocols": "1.0.7",
         "yjs": "13.6.33",
+      },
+    },
+    "packages/svelte": {
+      "name": "@napkin/svelte",
+      "version": "0.1.0",
+      "dependencies": {
+        "@napkin/core": "workspace:*",
+      },
+      "devDependencies": {
+        "svelte": "5.61.1",
+      },
+      "peerDependencies": {
+        "svelte": ">=5.7",
+      },
+    },
+    "packages/vue": {
+      "name": "@napkin/vue",
+      "version": "0.1.0",
+      "dependencies": {
+        "@napkin/core": "workspace:*",
+      },
+      "devDependencies": {
+        "vue": "3.5.48",
+      },
+      "peerDependencies": {
+        "vue": ">=3.3",
       },
     },
   },
@@ -97,9 +147,17 @@
 
     "@napkin/demo": ["@napkin/demo@workspace:apps/demo"],
 
+    "@napkin/element": ["@napkin/element@workspace:packages/element"],
+
     "@napkin/mcp": ["@napkin/mcp@workspace:packages/mcp"],
 
+    "@napkin/react": ["@napkin/react@workspace:packages/react"],
+
     "@napkin/server": ["@napkin/server@workspace:packages/server"],
+
+    "@napkin/svelte": ["@napkin/svelte@workspace:packages/svelte"],
+
+    "@napkin/vue": ["@napkin/vue@workspace:packages/vue"],
 
     "@opentelemetry/api": ["@opentelemetry/api@1.10.0", "", {}, "sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ=="],
 

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>napkin · demos</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23f5c84c'/><path d='M8 22c4-8 8-12 16-12' stroke='%23222' stroke-width='3' fill='none' stroke-linecap='round'/></svg>" />
+    <link rel="stylesheet" href="./src/hub.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1><span class="mark"></span>napkin <small>dev playground</small></h1>
+        <p>One SDK, five ways to mount it. Every demo below opens the <strong>same board</strong>, so open two of them side by side and edit together across frameworks.</p>
+      </header>
+
+      <form id="board" autocomplete="off">
+        <label for="doc">Board</label>
+        <input id="doc" name="doc" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,63}" required spellcheck="false" />
+        <button type="button" id="fresh" title="Start a new, empty board">New board</button>
+      </form>
+
+      <ul class="demos">
+        <li><a data-path="/html/"><b>Plain HTML</b><span>createNapkin(el, options): no framework, one import.</span><code>@napkin/core</code></a></li>
+        <li><a data-path="/react/"><b>React</b><span>&lt;Napkin/&gt; with useEditor() and useValue() hooks.</span><code>@napkin/react</code></a></li>
+        <li><a data-path="/vue/"><b>Vue</b><span>&lt;Napkin&gt; component and composables.</span><code>@napkin/vue</code></a></li>
+        <li><a data-path="/svelte/"><b>Svelte</b><span>Svelte 5 component with rune-friendly signals.</span><code>@napkin/svelte</code></a></li>
+        <li><a data-path="/element/"><b>Web Component</b><span>&lt;napkin-canvas doc="…"&gt; for any page or framework.</span><code>@napkin/element</code></a></li>
+      </ul>
+
+      <section class="status">
+        <div><i id="s-server"></i> Sync server <span id="t-server">checking…</span></div>
+        <div><i id="s-ai"></i> AI panel <span id="t-ai">checking…</span></div>
+        <div><i class="ok"></i> MCP endpoint <code id="mcp"></code></div>
+      </section>
+
+      <footer>
+        Tips: add <code>?ai=mock</code> to try the AI panel without a key, <code>?offline</code> to run without the server,
+        <code>?theme=dark</code> for dark mode. Agents can edit boards over REST (<code>/api/docs/:id/ops</code>) or MCP.
+      </footer>
+    </main>
+    <script type="module" src="./src/hub.ts"></script>
+  </body>
+</html>
