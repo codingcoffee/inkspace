@@ -31,6 +31,8 @@ export default defineConfig({
     host: process.env.DEMO_HOST ?? '127.0.0.1',
     port: Number(process.env.DEMO_PORT ?? 8000),
     strictPort: true,
+    // Extra host names to answer to, e.g. behind a reverse proxy: DEMO_ALLOWED_HOSTS=napkin.example.com
+    allowedHosts: process.env.DEMO_ALLOWED_HOSTS?.split(',').map((h) => h.trim()).filter(Boolean),
     watch: { usePolling: !!process.env.CHOKIDAR_USEPOLLING },
     fs: { allow: [resolve(root, '../..')] },
     proxy: {
