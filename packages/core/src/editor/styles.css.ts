@@ -1,0 +1,250 @@
+/**
+ * Canvas stylesheet, shipped as a string so it can be injected into the
+ * document or a shadow root without any bundler configuration.
+ * Everything is scoped under `.napkin` and themed via `--napkin-*` variables.
+ */
+export const NAPKIN_CSS = /* css */ `
+.napkin {
+  --napkin-cursor-rotate: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M19 12a7 7 0 1 1-2.05-4.95' fill='none' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M19 12a7 7 0 1 1-2.05-4.95' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M17.5 3.5v4h-4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, grab;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  outline: none;
+  background: var(--napkin-background);
+  color: var(--napkin-text);
+  font-family: var(--napkin-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  contain: strict;
+  isolation: isolate;
+}
+.napkin *, .napkin *::before, .napkin *::after { box-sizing: border-box; }
+.napkin-canvas { position: absolute; inset: 0; touch-action: none; overflow: hidden; }
+.napkin[data-tool="hand"] .napkin-canvas { cursor: grab; }
+.napkin.is-grabbing .napkin-canvas, .napkin.is-grabbing .napkin-canvas * { cursor: grabbing !important; }
+.napkin[data-tool="draw"] .napkin-canvas, .napkin[data-tool="highlighter"] .napkin-canvas,
+.napkin[data-tool="rect"] .napkin-canvas, .napkin[data-tool="ellipse"] .napkin-canvas, .napkin[data-tool="diamond"] .napkin-canvas,
+.napkin[data-tool="triangle"] .napkin-canvas, .napkin[data-tool="hexagon"] .napkin-canvas, .napkin[data-tool="cylinder"] .napkin-canvas,
+.napkin[data-tool="arrow"] .napkin-canvas, .napkin[data-tool="line"] .napkin-canvas, .napkin[data-tool="frame"] .napkin-canvas,
+.napkin[data-tool="sticky"] .napkin-canvas, .napkin[data-tool="doc"] .napkin-canvas, .napkin[data-tool="node"] .napkin-canvas { cursor: crosshair; }
+.napkin[data-tool="text"] .napkin-canvas { cursor: text; }
+.napkin[data-tool="eraser"] .napkin-canvas { cursor: cell; }
+.napkin[data-tool="laser"] .napkin-canvas, .napkin[data-tool="comment"] .napkin-canvas { cursor: crosshair; }
+
+.napkin-grid {
+  position: absolute; inset: 0; pointer-events: none;
+  background-image: radial-gradient(circle, var(--napkin-grid) 1px, transparent 1.2px);
+}
+.napkin-world {
+  position: absolute; left: 0; top: 0; width: 0; height: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.napkin-shape {
+  position: absolute; left: 0; top: 0;
+  pointer-events: none;
+}
+.napkin.is-readonly .napkin-shape { pointer-events: none; }
+.napkin-shape svg { position: absolute; left: 0; top: 0; overflow: visible; }
+
+/* Labels and text ------------------------------------------------------- */
+.napkin-label {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  padding: 10px 14px;
+  line-height: 1.32;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.napkin-label > * { pointer-events: auto; }
+.napkin-label p, .napkin-label h1, .napkin-label h2, .napkin-label h3 { margin: 0; }
+.napkin-label ul, .napkin-label ol { margin: 0; padding-left: 1.2em; text-align: left; }
+.napkin-label.is-editing { pointer-events: auto; }
+
+.napkin-text { position: absolute; left: 0; top: 0; width: 100%; line-height: 1.4; overflow-wrap: anywhere; }
+.napkin-shape[data-autosize] .napkin-text { width: max-content; min-width: 100%; white-space: pre; }
+.napkin-shape[data-autosize] .napkin-text .napkin-md-surface { white-space: pre; }
+
+.napkin-sticky {
+  position: absolute; inset: 0;
+  border-radius: 3px 3px 10px 3px;
+  box-shadow: 0 1px 1px rgba(0,0,0,.06), 0 6px 14px -6px rgba(0,0,0,.22);
+  overflow: hidden;
+}
+.napkin.is-dark .napkin-sticky { box-shadow: 0 1px 1px rgba(0,0,0,.3), 0 8px 18px -8px rgba(0,0,0,.6); }
+.napkin-sticky::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 5px;
+  background: var(--sticky-accent); opacity: .55;
+}
+.napkin-sticky-text { position: absolute; inset: 0; padding: 18px 18px 14px; line-height: 1.35; overflow: hidden; overflow-wrap: anywhere; color: var(--napkin-text); }
+
+.napkin-doc {
+  position: absolute; inset: 0;
+  border-radius: 12px;
+  background: var(--napkin-doc-fill);
+  border: 1px solid var(--napkin-panel-border);
+  box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 12px 32px -16px rgba(0,0,0,.18);
+  overflow: hidden;
+}
+.napkin-doc::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--doc-accent); }
+.napkin-doc-body {
+  position: absolute; inset: 0; padding: 20px 26px 24px;
+  font-size: 15px; line-height: 1.6; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+          mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+.napkin-doc-body.is-editing { overflow: auto; -webkit-mask-image: none; mask-image: none; }
+.napkin-doc-body.is-empty::before { content: 'Empty doc — double-click to write'; color: var(--napkin-muted); }
+.napkin-shape.is-editing .napkin-doc { box-shadow: 0 0 0 1.5px var(--napkin-selection), 0 12px 32px -16px rgba(0,0,0,.25); }
+
+.napkin-frame {
+  position: absolute; inset: 0; border-radius: 8px;
+  background: var(--napkin-frame-fill);
+  border: 1px solid var(--frame-color, var(--napkin-panel-border));
+}
+.napkin-frame-title {
+  position: absolute; left: 0; top: 0;
+  color: var(--napkin-muted); font-weight: 500; white-space: nowrap;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  transform-origin: 0 100%;
+}
+.napkin-frame-name-input {
+  position: absolute; z-index: 20; font: 500 12.5px var(--napkin-font-sans);
+  padding: 3px 6px; border-radius: 6px; border: 1px solid var(--napkin-selection);
+  background: var(--napkin-panel); color: var(--napkin-text); outline: none; min-width: 160px;
+}
+
+.napkin-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 4px; user-select: none; -webkit-user-drag: none; }
+
+.napkin-node { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.napkin-node-icon {
+  display: flex; align-items: center; justify-content: center; flex: none;
+  border-radius: 22%; border: 1.5px solid;
+}
+.napkin-node-icon svg { position: static; width: 55%; height: 55%; }
+.napkin-node-icon.is-sketch { border-radius: 26% 20% 24% 18% / 20% 26% 18% 24%; border-width: 2px; }
+.napkin-node-label { position: static; padding: 0; text-align: center; width: 160%; margin: 0 -30%; align-items: center; color: var(--napkin-text); }
+
+.napkin-embed { position: absolute; inset: 0; border-radius: 8px; overflow: hidden; background: var(--napkin-panel); border: 1px solid var(--napkin-panel-border); }
+.napkin-embed iframe { width: 100%; height: 100%; border: 0; display: block; }
+.napkin-embed-shield { position: absolute; inset: 0; }
+.napkin-shape.is-interactive .napkin-embed-shield { display: none; }
+.napkin-shape.is-interactive { pointer-events: auto; }
+
+.napkin-arrow-label {
+  position: absolute; transform: translate(-50%, -50%);
+  padding: 2px 6px; border-radius: 4px;
+  background: var(--napkin-background);
+  white-space: pre; text-align: center; line-height: 1.3;
+  max-width: 320px;
+}
+.napkin-arrow-label.is-empty { display: none; }
+.napkin-arrow-label p { margin: 0; }
+.napkin-arrow-label.is-editing { min-width: 60px; white-space: normal; }
+
+/* Prose (rendered markdown) -------------------------------------------- */
+.napkin-prose { color: inherit; }
+.napkin-prose > :first-child { margin-top: 0; }
+.napkin-prose > :last-child { margin-bottom: 0; }
+.napkin-prose p { margin: .35em 0; }
+.napkin-prose h1 { font-size: 1.65em; line-height: 1.2; margin: .1em 0 .45em; letter-spacing: -.015em; font-weight: 700; }
+.napkin-prose h2 { font-size: 1.3em; line-height: 1.25; margin: .9em 0 .35em; letter-spacing: -.01em; font-weight: 650; }
+.napkin-prose h3 { font-size: 1.1em; margin: .8em 0 .3em; font-weight: 650; }
+.napkin-prose h4, .napkin-prose h5, .napkin-prose h6 { font-size: 1em; margin: .7em 0 .25em; font-weight: 650; }
+.napkin-prose ul, .napkin-prose ol { margin: .35em 0; padding-left: 1.35em; }
+.napkin-prose li { margin: .12em 0; }
+.napkin-prose li::marker { color: var(--napkin-muted); }
+.napkin-prose ul.task-list { list-style: none; padding-left: .2em; }
+.napkin-prose li.task { display: block; }
+.napkin-prose li.task > input { margin: 0 .45em 0 0; vertical-align: -.1em; width: .95em; height: .95em; accent-color: var(--napkin-accent); pointer-events: auto; cursor: pointer; }
+.napkin-prose li.task.done { color: var(--napkin-muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--napkin-muted) 60%, transparent); }
+.napkin-prose code { font-family: var(--napkin-font-mono); font-size: .88em; padding: .08em .32em; border-radius: 4px; background: var(--napkin-code-bg); }
+.napkin-prose pre { margin: .6em 0; padding: .7em .85em; border-radius: 8px; background: var(--napkin-code-bg); overflow: hidden; font-size: .9em; line-height: 1.45; }
+.napkin-prose pre code { padding: 0; background: none; font-size: 1em; }
+.napkin-prose blockquote { margin: .5em 0; padding: .1em 0 .1em .9em; border-left: 3px solid var(--napkin-panel-border); color: var(--napkin-muted); }
+.napkin-prose hr { border: 0; border-top: 1px solid var(--napkin-panel-border); margin: 1em 0; }
+.napkin-prose a { color: var(--napkin-accent); text-decoration: underline; text-underline-offset: 2px; pointer-events: auto; }
+.napkin-prose mark { background: color-mix(in srgb, var(--napkin-yellow) 35%, transparent); color: inherit; border-radius: 2px; padding: 0 .1em; }
+.napkin-prose img { max-width: 100%; border-radius: 6px; display: block; margin: .5em 0; }
+.napkin-prose table { border-collapse: collapse; margin: .6em 0; font-size: .92em; }
+.napkin-prose th, .napkin-prose td { border: 1px solid var(--napkin-panel-border); padding: .25em .6em; }
+.napkin-prose th { background: var(--napkin-code-bg); font-weight: 600; }
+
+/* Markdown editor --------------------------------------------------------
+   The highlight layer and the textarea must have identical metrics:
+   same font, size, padding, wrapping. Highlighting never changes glyph
+   widths (no bold weights or size changes) so the caret stays aligned. */
+.napkin-md-editor { position: relative; width: 100%; min-height: 1.4em; pointer-events: auto; user-select: text; -webkit-user-select: text; }
+.napkin-md-surface {
+  margin: 0; padding: 0; border: 0;
+  font: inherit; letter-spacing: inherit; line-height: inherit; text-align: inherit;
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal;
+  tab-size: 2;
+}
+.napkin-md-highlight { position: relative; color: inherit; pointer-events: none; min-height: 1.4em; }
+.napkin-md-mirror { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+.napkin-md-input {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  resize: none; overflow: hidden; outline: none; background: transparent;
+  color: transparent; caret-color: var(--napkin-accent);
+  -webkit-text-fill-color: transparent;
+}
+.napkin-md-input::selection { background: color-mix(in srgb, var(--napkin-accent) 28%, transparent); -webkit-text-fill-color: transparent; }
+.napkin-md-input::placeholder { color: var(--napkin-muted); -webkit-text-fill-color: var(--napkin-muted); opacity: .8; }
+.napkin-md-doc .napkin-md-surface { font-family: var(--napkin-font-mono); font-size: 13.5px; line-height: 1.65; }
+.napkin-md-carets { position: absolute; inset: 0; pointer-events: none; }
+.napkin-md-remote-caret { position: absolute; left: 0; top: 0; width: 2px; background: var(--caret-color); border-radius: 1px; }
+.napkin-md-remote-caret::after {
+  content: attr(data-name); position: absolute; left: -1px; bottom: 100%;
+  font: 600 10px/1 var(--napkin-font-sans); color: #fff; background: var(--caret-color);
+  padding: 2px 4px; border-radius: 3px 3px 3px 0; white-space: nowrap;
+}
+.md-mark { color: var(--napkin-muted); opacity: .75; }
+.md-h { color: var(--napkin-text); -webkit-text-stroke: .045em currentColor; }
+.md-h1 { color: var(--napkin-accent); }
+.md-strong { -webkit-text-stroke: .045em currentColor; }
+.md-em { color: color-mix(in srgb, var(--napkin-text) 70%, var(--napkin-violet)); }
+.md-del { text-decoration: line-through; color: var(--napkin-muted); }
+.md-hl { background: color-mix(in srgb, var(--napkin-yellow) 35%, transparent); }
+.md-code, .md-code-block { color: var(--napkin-red); background: var(--napkin-code-bg); border-radius: 3px; }
+.md-code-block { color: color-mix(in srgb, var(--napkin-text) 80%, var(--napkin-teal)); }
+.md-link { color: var(--napkin-accent); }
+.md-url { color: var(--napkin-muted); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--napkin-muted) 50%, transparent); }
+.md-quote { color: var(--napkin-muted); }
+.md-task { color: var(--napkin-accent); }
+.md-done-text { color: var(--napkin-muted); text-decoration: line-through; }
+
+/* Overlay ------------------------------------------------------------- */
+.napkin-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.napkin-overlay .napkin-selection { fill: none; stroke: var(--napkin-selection); stroke-width: 1.5; }
+.napkin-overlay .napkin-selection.is-editing { stroke-opacity: .5; }
+.napkin-overlay .napkin-selection.is-locked { stroke-dasharray: 4 3; }
+.napkin-overlay .napkin-selection-shape { fill: none; stroke: var(--napkin-selection); stroke-width: 1; stroke-opacity: .55; }
+.napkin-overlay .napkin-hover { fill: none; stroke: var(--napkin-selection); stroke-width: 1.5; stroke-opacity: .5; }
+.napkin-overlay .napkin-handle { fill: var(--napkin-panel); stroke: var(--napkin-selection); stroke-width: 1.5; }
+.napkin-overlay .napkin-handle-rotate { fill: var(--napkin-panel); }
+.napkin-overlay .napkin-handle-arrow-mid { fill: var(--napkin-selection); stroke: var(--napkin-panel); }
+.napkin-overlay .napkin-brush { fill: var(--napkin-selection-fill); stroke: var(--napkin-selection); stroke-width: 1; stroke-opacity: .6; }
+.napkin-overlay .napkin-snap { stroke: var(--napkin-red); stroke-width: 1; stroke-dasharray: 3 3; }
+.napkin-overlay .napkin-binding { fill: var(--napkin-selection-fill); stroke: var(--napkin-selection); stroke-width: 2; }
+.napkin-overlay .napkin-erasing { fill: rgba(128,128,128,.18); stroke: var(--napkin-muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.napkin-overlay .napkin-remote-selection { fill: none; stroke: var(--peer); stroke-width: 1.5; stroke-opacity: .85; }
+.napkin-overlay .napkin-remote-editing { fill: none; stroke: var(--peer); stroke-width: 2; stroke-dasharray: 5 4; }
+.napkin-overlay .napkin-laser { fill: none; stroke: var(--peer, #ff3b47); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 4px var(--peer, #ff3b47)); opacity: .9; }
+
+.napkin-cursors { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.napkin-cursor { position: absolute; left: 0; top: 0; transition: transform 90ms linear; will-change: transform; }
+.napkin-cursor svg { display: block; filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
+.napkin-cursor path { fill: var(--peer); stroke: #fff; stroke-width: 1.25; stroke-linejoin: round; }
+.napkin-cursor span {
+  position: absolute; left: 14px; top: 16px; white-space: nowrap;
+  font: 600 11px/1 var(--napkin-font-sans); color: #fff; background: var(--peer);
+  padding: 4px 6px; border-radius: 4px 9px 9px 9px;
+}
+.napkin-cursor.is-agent span { background: linear-gradient(120deg, var(--peer), color-mix(in srgb, var(--peer) 55%, #7b4fe0)); }
+
+@media (prefers-reduced-motion: reduce) { .napkin-cursor { transition: none; } }
+`

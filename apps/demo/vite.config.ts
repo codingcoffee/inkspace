@@ -1,0 +1,49 @@
+import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import vue from '@vitejs/plugin-vue'
+import { svelte } from '@sveltejs/vite-plugin-svelte'
+
+const root = fileURLToPath(new URL('.', import.meta.url))
+const pkg = (p: string) => resolve(root, '../../packages', p)
+const server = process.env.NAPKIN_SERVER_URL ?? 'http://127.0.0.1:8787'
+
+export default defineConfig({
+  root,
+  // The SDK is imported from source so edits to packages/* reload live.
+  resolve: {
+    alias: [
+      { find: /^@napkin\/core$/, replacement: pkg('core/src/index.ts') },
+      { find: /^@napkin\/react$/, replacement: pkg('react/src/index.tsx') },
+      { find: /^@napkin\/vue$/, replacement: pkg('vue/src/index.ts') },
+      { find: /^@napkin\/svelte$/, replacement: pkg('svelte/src/index.ts') },
+      { find: /^@napkin\/element$/, replacement: pkg('element/src/index.ts') },
+    ],
+  },
+  plugins: [react({ include: /\.tsx$/ }), vue(), svelte()],
+  server: {
+    host: '0.0.0.0',
+    port: 8000,
+    strictPort: true,
+    watch: { usePolling: !!process.env.CHOKIDAR_USEPOLLING },
+    fs: { allow: [resolve(root, '../..')] },
+    proxy: {
+      '/api': { target: server, changeOrigin: false },
+      '/mcp': { target: server, changeOrigin: false },
+      '/sync': { target: server.replace(/^http/, 'ws'), ws: true },
+    },
+  },
+  build: {
+    rollupOptions: {
+      input: {
+        index: resolve(root, 'index.html'),
+        html: resolve(root, 'html/index.html'),
+        react: resolve(root, 'react/index.html'),
+        vue: resolve(root, 'vue/index.html'),
+        svelte: resolve(root, 'svelte/index.html'),
+        element: resolve(root, 'element/index.html'),
+      },
+    },
+  },
+})
