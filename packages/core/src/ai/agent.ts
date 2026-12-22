@@ -17,7 +17,7 @@ export type AgentEvent =
   | { type: 'error'; error: string }
 
 export interface AIAgentOptions {
-  /** Shown as the author of AI-made shapes and comments. Default 'Claude'. */
+  /** Shown as the author of AI-made shapes and comments. Default 'AI'. */
   name?: string
   /** Max model turns per prompt. Default 16. */
   maxTurns?: number
@@ -33,7 +33,7 @@ export class AIAgent {
   private maxTurns: number
 
   constructor(private editor: Editor, private adapter: AIAdapter, private options: AIAgentOptions = {}) {
-    this.name = options.name ?? 'Claude'
+    this.name = options.name ?? 'AI'
     this.maxTurns = options.maxTurns ?? 16
   }
 
@@ -91,7 +91,7 @@ export class AIAgent {
         this.messages.push({ role: 'assistant', content: final.content })
         const calls = final.content.filter((b) => b.type === 'tool_use')
         if (final.stopReason !== 'tool_use' || !calls.length) {
-          if (final.stopReason === 'refusal') onEvent({ type: 'error', error: 'Claude declined this request.' })
+          if (final.stopReason === 'refusal') onEvent({ type: 'error', error: 'The model declined this request.' })
           else if (final.stopReason === 'max_tokens') onEvent({ type: 'error', error: 'The response was cut off (too long).' })
           // A tool call cut off mid-way must still be answered, or every later request is rejected.
           if (calls.length) {

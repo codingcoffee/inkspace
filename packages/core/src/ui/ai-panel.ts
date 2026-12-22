@@ -12,7 +12,7 @@ import type { NapkinUI, SidePanel } from './index'
 
 export interface AIPanelOptions {
   adapter: AIAdapter
-  /** Name shown for the assistant and on its shapes. Default 'Claude'. */
+  /** Name shown for the assistant and on its shapes. Default 'AI'. */
   name?: string
   docId?: string
   /** Prompt suggestions shown on an empty conversation. */

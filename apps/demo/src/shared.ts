@@ -17,7 +17,7 @@ function demoUserName(): string {
  * Options shared by every framework demo. All demos join the same document
  * (?doc=…, default "welcome"), so tabs running different frameworks edit
  * together live. Add ?offline to run without the server, and ?ai=mock to try
- * the AI panel without a model (no ANTHROPIC_API_KEY needed).
+ * the AI panel without a model (no API key needed).
  */
 export function demoOptions(framework: string): NapkinOptions {
   const params = new URLSearchParams(location.search)

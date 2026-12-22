@@ -22,7 +22,7 @@ MIT licensed.
 ## Try it
 
 ```sh
-cp .env.example .env    # optional: add ANTHROPIC_API_KEY for the AI panel
+cp .env.example .env    # optional: configure an AI provider for the AI panel
 docker compose up
 ```
 
@@ -160,8 +160,11 @@ Or use the CLI, which is configured with these environment variables:
 | `NAPKIN_CORS_ORIGINS` | none | comma-separated origins allowed cross-origin |
 | `NAPKIN_STATIC_DIR` | none | serve a built front-end too |
 | `NAPKIN_ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` | host names the server answers to; list your domain when serving it publicly |
-| `ANTHROPIC_API_KEY` | none | turns on the AI panel; the key never reaches browsers |
-| `NAPKIN_AI_MODEL` | `claude-opus-5-5` | |
+| `NAPKIN_AI_PROVIDER` | `openai` if `OPENAI_BASE_URL`/`OPENAI_API_KEY` is set, else `anthropic` | AI panel provider: `openai` means any OpenAI-compatible API |
+| `NAPKIN_AI_MODEL` | `claude-opus-5-5` for `anthropic`; required for `openai` | |
+| `OPENAI_BASE_URL` / `OPENAI_API_KEY` | `https://api.openai.com/v1` / none | for `openai`, e.g. OpenRouter, Groq, vLLM, Ollama |
+| `ANTHROPIC_API_KEY` | none | for `anthropic` |
+| `NAPKIN_AI_MAX_TOKENS` | provider default | output cap per model turn |
 
 ```sh
 bun packages/server/src/cli.ts
@@ -182,11 +185,14 @@ pages. To serve it under a domain, put it behind your own auth and set
 
 ## AI
 
-- **The AI panel** opens with `⌘J` or from **Ask AI** in the context menu. Claude reads
+- **The AI panel** opens with `⌘J` or from **Ask AI** in the context menu. The model reads
   your selection or the visible area, then draws, writes and lays out real shapes. A
   whole run undoes in one step.
 
-  To enable it on your own machine, run `ant auth login`, or set `ANTHROPIC_API_KEY`.
+  It works with any OpenAI-compatible API whose model supports tool calling. Set
+  `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `NAPKIN_AI_MODEL` in `.env`.
+
+  For Claude instead, run `ant auth login`, or set `ANTHROPIC_API_KEY`.
   With `ant auth login`, also set `NAPKIN_AI_ENABLED=1` so the server turns the panel on.
   In Docker, put `ANTHROPIC_API_KEY` in `.env`.
 

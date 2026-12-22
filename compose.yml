@@ -1,6 +1,6 @@
 # Development setup: `docker compose up` (or `podman compose up`), then open
 # http://localhost:8000. Source is mounted, so edits to packages/* and apps/*
-# reload live. Set ANTHROPIC_API_KEY (e.g. in .env) to enable the AI panel.
+# reload live. Configure an AI provider in .env (see .env.example) to enable the AI panel.
 #
 #   docker compose --profile postgres up    # Postgres instead of SQLite
 #                                           # (set NAPKIN_DB_URL, see .env.example)
@@ -18,8 +18,12 @@ services:
     environment:
       DEMO_HOST: 0.0.0.0
       NAPKIN_DB_URL: ${NAPKIN_DB_URL:-/data/napkin.db}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      NAPKIN_AI_PROVIDER: ${NAPKIN_AI_PROVIDER:-}
       NAPKIN_AI_MODEL: ${NAPKIN_AI_MODEL:-}
+      NAPKIN_AI_MAX_TOKENS: ${NAPKIN_AI_MAX_TOKENS:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       CHOKIDAR_USEPOLLING: ${CHOKIDAR_USEPOLLING:-}
     volumes:
       - .:/app

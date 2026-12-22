@@ -11,16 +11,20 @@
  *   NAPKIN_ALLOWED_HOSTS  comma-separated host names to answer to (default: localhost,
  *                         127.0.0.1, [::1]). This CLI has no access control, so it only
  *                         answers loopback names unless you list your own ("*" for any).
- *   ANTHROPIC_API_KEY     enables the AI panel (proxied; never sent to browsers)
- *   NAPKIN_AI_MODEL       model for the AI panel (default claude-opus-5-5)
+ *   NAPKIN_AI_PROVIDER    'anthropic' or 'openai' (any OpenAI-compatible API); see providerFromEnv in ai.ts
+ *   NAPKIN_AI_MODEL       model for the AI panel (required for 'openai'; default claude-opus-5-5)
+ *   OPENAI_BASE_URL       OpenAI-compatible API base, e.g. https://openrouter.ai/api/v1
+ *   OPENAI_API_KEY        key for that API
+ *   ANTHROPIC_API_KEY     key for Claude (keys stay on the server, never sent to browsers)
  */
 import { join, normalize, resolve, sep } from 'node:path'
 import { createMcpRoute } from '@napkin/mcp'
-import { aiConfigured, createAIRoute, createNapkinServer, LOCAL_HOSTS, storageFromUrl } from './index'
+import { createAIRoute, providerFromEnv, createNapkinServer, LOCAL_HOSTS, storageFromUrl } from './index'
 
 const port = Number(process.env.PORT ?? 8787)
 const hostname = process.env.HOST ?? '127.0.0.1'
 const storage = storageFromUrl(process.env.NAPKIN_DB_URL)
+const ai = providerFromEnv()
 const corsEnv = process.env.NAPKIN_CORS_ORIGINS?.trim()
 const hostsEnv = process.env.NAPKIN_ALLOWED_HOSTS?.trim()
 const allowedHosts = !hostsEnv ? LOCAL_HOSTS : hostsEnv === '*' ? '*' : hostsEnv.split(',').map((h) => h.trim()).filter(Boolean)
@@ -30,11 +34,11 @@ const napkin = await createNapkinServer({
   storage,
   allowedHosts,
   cors: corsEnv ? { origins: corsEnv === '*' ? '*' : corsEnv.split(',').map((s) => s.trim()) } : undefined,
-  routes: [createAIRoute({ model: process.env.NAPKIN_AI_MODEL || undefined }), createMcpRoute(), ...(staticDir ? [serveStatic(staticDir)] : [])],
+  routes: [createAIRoute({ provider: ai }), createMcpRoute(), ...(staticDir ? [serveStatic(staticDir)] : [])],
 })
 
 const server = Bun.serve({ port, hostname, fetch: napkin.fetch, websocket: napkin.websocket })
-console.log(`[napkin] server on http://${server.hostname}:${server.port} (storage: ${storage.kind}, ai: ${aiConfigured() ? 'on' : 'off: set ANTHROPIC_API_KEY'})`)
+console.log(`[napkin] server on http://${server.hostname}:${server.port} (storage: ${storage.kind}, ai: ${ai.configured() ? `${ai.name} ${ai.model}` : 'off (see NAPKIN_AI_PROVIDER in .env.example)'})`)
 
 let closing = false
 async function shutdown() {

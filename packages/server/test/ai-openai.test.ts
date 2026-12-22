@@ -1,0 +1,101 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createAIRoute, createNapkinServer, openAICompatibleProvider, providerFromEnv, SqliteStorage } from '../src'
+
+// A stand-in for an OpenAI-compatible /chat/completions endpoint that streams text and a tool call in pieces.
+let upstreamReq: { auth: string | null; path: string; body: any } | null = null
+const upstream = Bun.serve({
+  port: 0,
+  hostname: '127.0.0.1',
+  async fetch(req) {
+    upstreamReq = { auth: req.headers.get('authorization'), path: new URL(req.url).pathname, body: await req.json() }
+    const chunks = [
+      { model: 'test-model-1', choices: [{ index: 0, delta: { role: 'assistant', content: 'Drawing ' } }] },
+      { choices: [{ index: 0, delta: { content: 'it.' } }] },
+      { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_abc', type: 'function', function: { name: 'import_mermaid', arguments: '' } }] } }] },
+      { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: '{"source":"flowchart LR' } }] } }] },
+      { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: '\\n a-->b"}' } }] } }] },
+      { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] },
+    ]
+    const body = chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n'
+    return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
+  },
+})
+
+let base = ''
+let http: ReturnType<typeof Bun.serve>
+beforeAll(async () => {
+  const provider = openAICompatibleProvider({ baseUrl: `http://127.0.0.1:${upstream.port}/v1/`, apiKey: 'test-key-not-real', model: 'test-model' })
+  const napkin = await createNapkinServer({ storage: new SqliteStorage(), routes: [createAIRoute({ provider })] })
+  http = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: napkin.fetch, websocket: napkin.websocket })
+  base = `http://127.0.0.1:${http.port}`
+})
+afterAll(() => {
+  http.stop(true)
+  upstream.stop(true)
+})
+
+const post = (messages: unknown) =>
+  fetch(`${base}/api/ai`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages, docId: 'welcome' }) })
+
+async function readEvents(res: Response) {
+  const text = await res.text()
+  return text.split('\n\n').filter(Boolean).map((f) => JSON.parse(f.replace(/^data: /, '')))
+}
+
+describe('OpenAI-compatible provider', () => {
+  test('streams text and tool calls back in napkin block format', async () => {
+    const events = await readEvents(await post([{ role: 'user', content: 'draw a to b' }]))
+    expect(events.filter((e) => e.type === 'text').map((e) => e.text).join('')).toBe('Drawing it.')
+    expect(events).toContainEqual({ type: 'tool', id: 'call_abc', name: 'import_mermaid' })
+    const final = events.at(-1)
+    expect(final).toMatchObject({ type: 'message', stopReason: 'tool_use', model: 'test-model-1' })
+    expect(final.message.content).toEqual([
+      { type: 'text', text: 'Drawing it.' },
+      { type: 'tool_use', id: 'call_abc', name: 'import_mermaid', input: { source: 'flowchart LR\n a-->b' } },
+    ])
+    // Request: bearer key, chat completions path, system prompt first, tools as functions.
+    expect(upstreamReq!.auth).toBe('Bearer test-key-not-real')
+    expect(upstreamReq!.path).toBe('/v1/chat/completions')
+    expect(upstreamReq!.body).toMatchObject({ model: 'test-model', stream: true, tool_choice: 'auto' })
+    expect(upstreamReq!.body.messages[0].role).toBe('system')
+    expect(upstreamReq!.body.tools.map((t: any) => t.function.name)).toContain('apply_ops')
+    expect(upstreamReq!.body.tools[0].function.parameters.type).toBe('object')
+  })
+
+  test('translates tool calls and results in the conversation', async () => {
+    await readEvents(
+      await post([
+        { role: 'user', content: 'draw a to b' },
+        { role: 'assistant', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'On it.' }, { type: 'tool_use', id: 'call_1', name: 'apply_ops', input: { ops: [] } }] },
+        { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_1', content: 'bad op', is_error: true }, { type: 'text', text: 'also add c' }] },
+      ]),
+    )
+    expect(upstreamReq!.body.messages.slice(1)).toEqual([
+      { role: 'user', content: 'draw a to b' },
+      { role: 'assistant', content: 'On it.', tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'apply_ops', arguments: '{"ops":[]}' } }] },
+      { role: 'tool', tool_call_id: 'call_1', content: 'Error: bad op' },
+      { role: 'user', content: 'also add c' },
+    ])
+  })
+
+  test('status reports the provider and model', async () => {
+    expect(await (await fetch(`${base}/api/ai/status`)).json()).toEqual({ enabled: true, provider: 'openai-compatible', model: 'test-model' })
+  })
+})
+
+describe('providerFromEnv', () => {
+  test('picks the OpenAI-compatible provider when OPENAI_BASE_URL is set', () => {
+    const p = providerFromEnv({ OPENAI_BASE_URL: 'https://llm.example.com/v1', NAPKIN_AI_MODEL: 'my-model' })
+    expect([p.name, p.model, p.configured()]).toEqual(['openai-compatible', 'my-model', true])
+  })
+  test('the OpenAI-compatible provider needs a model', () => {
+    expect(providerFromEnv({ NAPKIN_AI_PROVIDER: 'openai' }).configured()).toBe(false)
+  })
+  test('defaults to Claude, off without credentials', () => {
+    const p = providerFromEnv({})
+    expect([p.name, p.model]).toEqual(['anthropic', 'claude-opus-5-5'])
+  })
+  test('rejects unknown providers', () => {
+    expect(() => providerFromEnv({ NAPKIN_AI_PROVIDER: 'nope' })).toThrow()
+  })
+})

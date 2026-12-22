@@ -9,7 +9,7 @@ There are four ways in, all of which use the same operations:
 | --- | --- |
 | [MCP](#mcp) | Claude Code, Claude Desktop or any MCP client should read and edit boards |
 | [REST](#rest) | Your own backend jobs, scripts, CI |
-| [AI panel](#ai-panel) | People on the board ask Claude from inside the canvas |
+| [AI panel](#ai-panel) | People on the board ask an AI model from inside the canvas |
 | [`applyOps` in the browser](#in-the-browser) | Your front-end code edits the board |
 
 ## Operations
@@ -168,13 +168,23 @@ curl -s localhost:8000/api/docs/roadmap/ops \
 
 ## AI panel
 
-The built-in panel (`Mod+J`, or **Ask AI** in the context menu) runs a Claude agent loop
+The built-in panel (`Mod+J`, or **Ask AI** in the context menu) runs an agent loop
 in the browser. Each model turn goes through your server, which holds the API key. The
 agent reads the selection, or what's on screen, before it acts. Its shapes appear as they
 are made, and the whole run is a single undo step.
 
-On the server, set `ANTHROPIC_API_KEY` (and optionally `NAPKIN_AI_MODEL`, default
-`claude-opus-5-5`). `napkin-server` then enables `POST /api/ai`. If you build your
+On the server, pick a provider with environment variables. `napkin-server` then enables `POST /api/ai`.
+
+- **Any OpenAI-compatible API**, such as OpenAI, OpenRouter, Groq, Together, vLLM, Ollama or LiteLLM.
+  The model has to support tool (function) calling:
+  ```sh
+  OPENAI_BASE_URL=https://openrouter.ai/api/v1
+  OPENAI_API_KEY=...
+  NAPKIN_AI_MODEL=provider/model-name
+  ```
+- **Claude:** `ANTHROPIC_API_KEY`, and optionally `NAPKIN_AI_MODEL` (default `claude-opus-5-5`).
+
+`NAPKIN_AI_PROVIDER=openai|anthropic` makes the choice explicit. If you build your
 own server, add the route yourself:
 
 ```ts
@@ -183,9 +193,13 @@ import { createAIRoute, createNapkinServer, storageFromUrl } from '@napkin/serve
 const napkin = await createNapkinServer({
   storage: storageFromUrl(process.env.NAPKIN_DB_URL),
   authorize, // your own: who can read and write which document
-  routes: [createAIRoute()],
+  routes: [createAIRoute()], // provider from the environment, or:
+  // routes: [createAIRoute({ provider: openAICompatibleProvider({ baseUrl, apiKey, model }) })],
 })
 ```
+
+A provider is a small object with `streamTurn()`. See `AIProvider` in
+`packages/server/src/ai.ts` to plug in anything else.
 
 In the browser:
 

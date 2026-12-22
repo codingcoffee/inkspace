@@ -34,7 +34,7 @@ export function httpAdapter(opts: { url?: string; headers?: Record<string, strin
         const res = await fetch(`${url}/status`, { headers: opts.headers })
         if (!res.ok) return { enabled: false, message: `AI unavailable (${res.status})` }
         const body = (await res.json()) as { enabled: boolean }
-        return body.enabled ? { enabled: true } : { enabled: false, message: 'Set ANTHROPIC_API_KEY on the napkin server to enable the AI panel.' }
+        return body.enabled ? { enabled: true } : { enabled: false, message: 'Configure an AI provider on the napkin server (see .env.example) to enable the AI panel.' }
       } catch {
         return { enabled: false, message: 'The napkin server is not reachable.' }
       }
