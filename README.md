@@ -187,7 +187,8 @@ pages. To serve it under a domain, put it behind your own auth and set
 
 - **The AI panel** opens with `⌘J` or from **Ask AI** in the context menu. The model reads
   your selection or the visible area, then draws, writes and lays out real shapes. A
-  whole run undoes in one step.
+  whole run undoes in one step. You can attach images, PDFs and text files, and reopen
+  earlier conversations from the switcher at the top of the panel.
 
   It works with any OpenAI-compatible API whose model supports tool calling. Set
   `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `NAPKIN_AI_MODEL` in `.env`.

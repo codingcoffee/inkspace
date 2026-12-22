@@ -78,6 +78,31 @@ describe('OpenAI-compatible provider', () => {
     ])
   })
 
+  test('sends attached images and PDFs as image_url and file parts', async () => {
+    await readEvents(
+      await post([
+        {
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } },
+            { type: 'document', title: 'spec.pdf', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERi0=' } },
+            { type: 'text', text: '<file name="notes.md">\n# Notes\n</file>' },
+            { type: 'text', text: 'draw this' },
+          ],
+        },
+      ]),
+    )
+    expect(upstreamReq!.body.messages[1]).toEqual({
+      role: 'user',
+      content: [
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } },
+        { type: 'file', file: { filename: 'spec.pdf', file_data: 'data:application/pdf;base64,JVBERi0=' } },
+        { type: 'text', text: '<file name="notes.md">\n# Notes\n</file>' },
+        { type: 'text', text: 'draw this' },
+      ],
+    })
+  })
+
   test('status reports the provider and model', async () => {
     expect(await (await fetch(`${base}/api/ai/status`)).json()).toEqual({ enabled: true, provider: 'openai-compatible', model: 'test-model' })
   })

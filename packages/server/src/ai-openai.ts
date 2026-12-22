@@ -24,8 +24,13 @@ export interface OpenAICompatibleOptions {
 }
 
 type Block = { type: string; [k: string]: unknown }
+type ContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } }
+  | { type: 'file'; file: { filename: string; file_data: string } }
 type ChatMessage =
-  | { role: 'system' | 'user'; content: string }
+  | { role: 'system'; content: string }
+  | { role: 'user'; content: string | ContentPart[] }
   | { role: 'assistant'; content: string | null; tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[] }
   | { role: 'tool'; tool_call_id: string; content: string }
 
@@ -182,8 +187,18 @@ export function toChatMessages(system: string, messages: { role: string; content
         const body = blockText(b.content)
         out.push({ role: 'tool', tool_call_id: String(b.tool_use_id), content: b.is_error ? `Error: ${body}` : body })
       }
-      const text = blockText(blocks.filter((b) => b.type === 'text'))
-      if (text) out.push({ role: 'user', content: text })
+      // Attachments: images as image_url parts, PDFs as file parts (both as data URLs).
+      const parts: ContentPart[] = []
+      for (const b of blocks) {
+        const src = b.source as { type?: string; media_type?: string; data?: string } | undefined
+        if (b.type === 'text' && typeof b.text === 'string' && b.text) parts.push({ type: 'text', text: b.text })
+        else if (b.type === 'image' && src?.type === 'base64') parts.push({ type: 'image_url', image_url: { url: `data:${src.media_type};base64,${src.data}` } })
+        else if (b.type === 'document' && src?.type === 'base64') {
+          parts.push({ type: 'file', file: { filename: String(b.title ?? 'document.pdf'), file_data: `data:${src.media_type};base64,${src.data}` } })
+        }
+      }
+      if (parts.length && parts.every((p) => p.type === 'text')) out.push({ role: 'user', content: parts.map((p) => (p as { text: string }).text).join('\n') })
+      else if (parts.length) out.push({ role: 'user', content: parts })
     }
   }
   return out

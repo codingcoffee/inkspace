@@ -198,6 +198,22 @@ const napkin = await createNapkinServer({
 })
 ```
 
+**Attachments.** People can attach images, PDFs and text or code files with the paperclip,
+by dropping them on the panel, or by pasting (for example, a screenshot):
+
+- Images are scaled down in the browser to a 1568 px long side.
+- Text files are inlined.
+- For OpenAI-compatible providers, images become `image_url` parts and PDFs become `file`
+  parts. The model has to support them: text-only models still get text files.
+- `ui: { ai: { attachments: false } }` turns attachments off.
+
+**Conversation history.** Every conversation is saved per board and can be reopened from the
+switcher at the top of the panel. It has search, groups by date, full keyboard control and
+delete. By default conversations live in the browser's IndexedDB: they can hold uploaded
+files, so they stay with the person rather than syncing to everyone on the board. Pass
+`ui: { ai: { history: myStore } }` (a `ConversationStore`) to keep them elsewhere, or
+`history: false` to keep none.
+
 A provider is a small object with `streamTurn()`. See `AIProvider` in
 `packages/server/src/ai.ts` to plug in anything else.
 

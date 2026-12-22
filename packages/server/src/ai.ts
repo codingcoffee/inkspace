@@ -32,6 +32,8 @@ export interface AIRouteOptions {
   apiPrefix?: string
   /** Max messages in one request (the conversation so far). Default 200. */
   maxMessages?: number
+  /** Max request size; conversations carry attached files (base64). Default 48 MB. */
+  maxBodyBytes?: number
 }
 
 /** One model turn: stream text and tool-call starts, then the complete assistant message. */
@@ -156,7 +158,7 @@ export function createAIRoute(options: AIRouteOptions = {}) {
     }
     if (url.pathname !== `${prefix}/ai`) return null
     if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405, { allow: 'POST' })
-    const body = await readJson<{ messages?: unknown; docId?: unknown }>(req, ctx.server.options.maxBodyBytes ?? 4 * 1024 * 1024)
+    const body = await readJson<{ messages?: unknown; docId?: unknown }>(req, options.maxBodyBytes ?? 48 * 1024 * 1024)
     const docId = typeof body.docId === 'string' && DOC_ID_RE.test(body.docId) ? body.docId : null
     await ctx.auth(docId, 'write')
     const messages = validateMessages(body.messages, options.maxMessages ?? 200)

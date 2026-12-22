@@ -58,14 +58,19 @@ export class AIAgent {
     return { label: 'visible area', text: ed.agent.context({ region: visible, maxText: 2500 }) }
   }
 
-  async run(prompt: string, onEvent: (e: AgentEvent) => void, signal?: AbortSignal): Promise<void> {
+  /**
+   * Run one prompt to completion. `files` are content blocks for attachments
+   * (see attachmentBlocks); they go before the prompt in the same user turn.
+   */
+  async run(prompt: string, onEvent: (e: AgentEvent) => void, signal?: AbortSignal, files: AIContentBlock[] = []): Promise<void> {
     const ed = this.editor
     const ctx = this.describeContext()
-    const turn: AIContentBlock = { type: 'text', text: `<canvas scope="${ctx.label}">\n${ctx.text}\n</canvas>\n\n${prompt}` }
+    const ask = prompt || (files.length ? 'See the attached files.' : '')
+    const turn: AIContentBlock[] = [...files, { type: 'text', text: `<canvas scope="${ctx.label}">\n${ctx.text}\n</canvas>\n\n${ask}` }]
     const last = this.messages[this.messages.length - 1]
     // After an interrupted run the history may end in tool results; add the new prompt to that turn.
-    if (last?.role === 'user' && Array.isArray(last.content)) last.content.push(turn)
-    else this.messages.push({ role: 'user', content: [turn] })
+    if (last?.role === 'user' && Array.isArray(last.content)) last.content.push(...turn)
+    else this.messages.push({ role: 'user', content: turn })
     const endGroup = ed.beginUndoGroup()
     const changed = new Set<string>()
     try {

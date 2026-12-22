@@ -1,11 +1,16 @@
 /**
  * The AI side panel. Results land on the canvas as ordinary, editable shapes;
- * the panel only holds the conversation and what changed.
+ * the panel holds the conversation, attached files and what changed.
+ * Conversations are saved (by default in this browser, per board) and can be
+ * reopened from the conversation switcher.
  */
 import type { AIAdapter } from '../ai/adapter'
 import { AIAgent, type AgentEvent } from '../ai/agent'
+import { ATTACHMENT_LIMITS, AttachmentError, attachmentBlocks, attachmentsSize, readAttachment, type AIAttachment } from '../ai/attachments'
+import { conversationTitle, defaultConversationStore, type Conversation, type ConversationStore, type TranscriptEntry } from '../ai/history'
 import type { Editor } from '../editor/Editor'
 import { renderMarkdown } from '../markdown/render'
+import { openCommand, type CommandItem } from './command'
 import { h } from './dom'
 import { ICONS } from './icons'
 import type { NapkinUI, SidePanel } from './index'
@@ -17,6 +22,10 @@ export interface AIPanelOptions {
   docId?: string
   /** Prompt suggestions shown on an empty conversation. */
   suggestions?: string[]
+  /** Where conversations are saved. Default: this browser (IndexedDB). `false` keeps none. */
+  history?: ConversationStore | false
+  /** Allow attaching files (images, PDFs, text). Default true. */
+  attachments?: boolean
 }
 
 const DEFAULT_SUGGESTIONS = [
@@ -26,31 +35,72 @@ const DEFAULT_SUGGESTIONS = [
   'Explain this diagram and flag anything missing',
 ]
 
+type AIEntry = Extract<TranscriptEntry, { role: 'ai' }>
+
 export class AIPanel {
   readonly agent: AIAgent
   private log: HTMLElement
   private input: HTMLTextAreaElement
   private sendBtn: HTMLButtonElement
+  private attachBtn: HTMLButtonElement | null = null
+  private fileInput: HTMLInputElement | null = null
+  private filesEl: HTMLElement
   private contextEl: HTMLElement
   private notice: HTMLElement
+  private switcher: HTMLButtonElement
+  private switcherLabel: HTMLElement
+  private dropHint: HTMLElement
   private el: HTMLElement
   private abort: AbortController | null = null
+  /** Settles when the current run has finished and been saved. */
+  private running: Promise<void> | null = null
   private offs: (() => void)[] = []
   private removeAction: () => void
+  private pending: AIAttachment[] = []
+  private store: ConversationStore | null
+  private conversation: Conversation | null = null
+  private enabled = true
 
   constructor(private editor: Editor, private ui: NapkinUI, private options: AIPanelOptions) {
     this.agent = new AIAgent(editor, options.adapter, { name: options.name, docId: options.docId })
+    this.store = options.history === false ? null : (options.history ?? defaultConversationStore())
     this.log = h('div', { class: 'napkin-ai-log', role: 'log', 'aria-live': 'polite' })
     this.input = h('textarea', { rows: 2, placeholder: 'Ask AI to draw, edit or explain…', 'aria-label': 'Message the AI' }) as HTMLTextAreaElement
     this.sendBtn = h('button', { class: 'napkin-btn napkin-ai-send', type: 'button', 'aria-label': 'Send', html: ICONS.send }) as HTMLButtonElement
     this.contextEl = h('div', { class: 'napkin-ai-context' })
     this.notice = h('div', { class: 'napkin-ai-notice', hidden: true })
+    this.filesEl = h('div', { class: 'napkin-ai-files', hidden: true })
+    this.dropHint = h('div', { class: 'napkin-ai-drop', hidden: true }, h('span', { html: ICONS.paperclip }), 'Drop files to attach')
+
+    this.switcherLabel = h('span', { class: 'napkin-ai-switcher-label' }, 'New conversation')
+    this.switcher = h('button', {
+      class: 'napkin-ai-switcher', type: 'button', 'aria-haspopup': 'listbox', 'aria-label': 'Conversations',
+      on: { click: () => this.openSwitcher() },
+    }, h('span', { class: 'napkin-ai-switcher-icon', html: ICONS.history }), this.switcherLabel, h('span', { class: 'napkin-ai-switcher-chevron', html: ICONS.chevronDown })) as HTMLButtonElement
+    if (!this.store) this.switcher.disabled = true
     const newChat = h('button', { class: 'napkin-btn napkin-btn-sm', type: 'button', 'aria-label': 'New conversation', 'data-tip': 'New conversation', html: ICONS.plus, on: { click: () => this.reset() } })
+
+    const composerRow = h('div', { class: 'napkin-ai-composer-row' })
+    if (options.attachments !== false) {
+      this.fileInput = h('input', { type: 'file', multiple: true, hidden: true, tabindex: '-1', 'aria-hidden': 'true' }) as HTMLInputElement
+      this.fileInput.addEventListener('change', () => {
+        void this.addFiles([...(this.fileInput!.files ?? [])])
+        this.fileInput!.value = ''
+      })
+      this.attachBtn = h('button', {
+        class: 'napkin-btn napkin-ai-attach', type: 'button', 'aria-label': 'Attach files', 'data-tip': 'Attach images, PDFs or text files', html: ICONS.paperclip,
+        on: { click: () => this.fileInput!.click() },
+      }) as HTMLButtonElement
+      composerRow.append(this.attachBtn, this.fileInput)
+    }
+    composerRow.append(this.input, this.sendBtn)
+
     this.el = h('div', { class: 'napkin-ai' },
-      h('div', { class: 'napkin-ai-bar' }, this.contextEl, newChat),
+      h('div', { class: 'napkin-ai-bar' }, this.switcher, newChat),
       this.notice,
       this.log,
-      h('div', { class: 'napkin-ai-composer' }, this.input, this.sendBtn),
+      h('div', { class: 'napkin-ai-composer' }, this.contextEl, this.filesEl, composerRow),
+      this.dropHint,
     )
     this.input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -59,6 +109,7 @@ export class AIPanel {
       }
     })
     this.input.addEventListener('input', () => this.grow())
+    if (options.attachments !== false) this.listenForFiles()
     this.sendBtn.onclick = () => (this.abort ? this.stop() : void this.send())
     this.offs.push(editor.on('selection-change', () => this.updateContext()))
     this.removeAction = ui.addAction({ id: 'ai', label: 'AI', icon: ICONS.sparkles, order: 20, onClick: () => this.toggle() })
@@ -69,6 +120,10 @@ export class AIPanel {
     })
     this.renderEmpty()
     void this.checkStatus()
+  }
+
+  private get docKey() {
+    return this.options.docId ?? 'local'
   }
 
   private panel(): SidePanel {
@@ -93,10 +148,12 @@ export class AIPanel {
   private async checkStatus() {
     const s = await this.options.adapter.status?.()
     if (s && !s.enabled) {
+      this.enabled = false
       this.notice.hidden = false
       this.notice.textContent = s.message ?? 'AI is not available.'
       this.input.disabled = true
       this.sendBtn.disabled = true
+      if (this.attachBtn) this.attachBtn.disabled = true
     } else if (s?.message) {
       this.notice.hidden = false
       this.notice.textContent = s.message
@@ -114,22 +171,203 @@ export class AIPanel {
     this.input.style.height = `${Math.min(this.input.scrollHeight, 200)}px`
   }
 
+  // ---------------------------------------------------------------------------
+  // Attachments
+  // ---------------------------------------------------------------------------
+
+  private listenForFiles() {
+    let depth = 0
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files')
+    this.el.addEventListener('dragenter', (e) => {
+      if (!hasFiles(e) || !this.enabled) return
+      e.preventDefault()
+      depth++
+      this.dropHint.hidden = false
+    })
+    this.el.addEventListener('dragover', (e) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      e.dataTransfer!.dropEffect = this.enabled ? 'copy' : 'none'
+    })
+    this.el.addEventListener('dragleave', () => {
+      if (--depth <= 0) {
+        depth = 0
+        this.dropHint.hidden = true
+      }
+    })
+    this.el.addEventListener('drop', (e) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+      depth = 0
+      this.dropHint.hidden = true
+      if (this.enabled) void this.addFiles([...e.dataTransfer!.files])
+    })
+    // Pasting files (e.g. a screenshot) into the message box attaches them.
+    this.input.addEventListener('paste', (e) => {
+      const files = [...(e.clipboardData?.files ?? [])]
+      if (!files.length) return
+      e.preventDefault()
+      void this.addFiles(files)
+    })
+  }
+
+  /** Attach files to the next message. Returns the ones that couldn't be attached, with reasons. */
+  async addFiles(files: File[]): Promise<string[]> {
+    const problems: string[] = []
+    for (const file of files) {
+      if (this.pending.length >= ATTACHMENT_LIMITS.maxFiles) {
+        problems.push(`Up to ${ATTACHMENT_LIMITS.maxFiles} files per message.`)
+        break
+      }
+      try {
+        const a = await readAttachment(file)
+        if (attachmentsSize([...this.pending, a]) > ATTACHMENT_LIMITS.totalMaxBytes) {
+          problems.push(`${file.name}: the attachments would be too large together (up to ${Math.round(ATTACHMENT_LIMITS.totalMaxBytes / 1_000_000)} MB per message).`)
+          continue
+        }
+        this.pending.push(a)
+      } catch (err) {
+        problems.push(err instanceof AttachmentError ? err.message : `Couldn't read ${file.name}.`)
+      }
+    }
+    this.renderPending()
+    for (const p of problems) this.ui.toast(p, { kind: 'error' })
+    this.input.focus()
+    return problems
+  }
+
+  private renderPending() {
+    this.filesEl.hidden = !this.pending.length
+    this.filesEl.replaceChildren(
+      ...this.pending.map((a) =>
+        fileChip(a, () => {
+          this.pending = this.pending.filter((x) => x !== a)
+          this.renderPending()
+          this.input.focus()
+        }),
+      ),
+    )
+  }
+
+  // ---------------------------------------------------------------------------
+  // Conversations
+  // ---------------------------------------------------------------------------
+
   private renderEmpty() {
     const suggestions = this.options.suggestions ?? DEFAULT_SUGGESTIONS
     this.log.replaceChildren(
       h('div', { class: 'napkin-ai-empty' },
         h('div', { class: 'napkin-ai-glyph', html: ICONS.sparkles }),
-        h('p', null, 'Results appear on the canvas as shapes you can edit. Select shapes first to focus the AI on them.'),
+        h('p', null, 'Results appear on the canvas as shapes you can edit. Select shapes first to focus the AI on them, or attach files to work from.'),
         h('div', { class: 'napkin-ai-suggestions' }, suggestions.map((s) => h('button', { class: 'napkin-ai-chip', type: 'button', on: { click: () => this.ask(s) } }, s))),
       ),
     )
   }
 
-  reset() {
+  /** Stop any run and wait until it has been saved, so it can't land in the next conversation. */
+  private async settle() {
     this.stop()
+    await this.running
+  }
+
+  /** Start a new conversation (the current one stays in the history). */
+  reset() {
+    void this.settle().then(() => this.clear())
+  }
+
+  private clear() {
     this.agent.reset()
+    this.conversation = null
+    this.switcherLabel.textContent = 'New conversation'
+    this.pending = []
+    this.renderPending()
     this.renderEmpty()
     this.input.focus()
+  }
+
+  /** Reopen a saved conversation and continue it. */
+  async open(id: string) {
+    if (!this.store) return
+    await this.settle()
+    const c = await this.store.get(id)
+    if (!c) {
+      this.ui.toast('That conversation is no longer available.', { kind: 'error' })
+      return
+    }
+    this.conversation = c
+    this.agent.messages = structuredClone(c.messages)
+    this.switcherLabel.textContent = c.title
+    this.log.replaceChildren(...c.transcript.map((e) => (e.role === 'user' ? userBubble(e) : aiReply(e).el)))
+    if (!c.transcript.length) this.renderEmpty()
+    this.scroll()
+    this.input.focus()
+  }
+
+  private openSwitcher() {
+    if (!this.store) return
+    const store = this.store
+    const root = this.editor.root
+    this.switcher.setAttribute('aria-expanded', 'true')
+    openCommand(root, this.switcher, {
+      onClose: () => this.switcher.setAttribute('aria-expanded', 'false'),
+      placeholder: 'Search conversations…',
+      empty: 'No conversations found.',
+      label: 'Conversations',
+      items: async () => {
+        const list = await store.list(this.docKey)
+        const items: CommandItem[] = [
+          { id: 'new', label: 'New conversation', icon: ICONS.plus, group: 'Actions', onSelect: () => this.reset() },
+        ]
+        for (const c of list) {
+          items.push({
+            id: c.id,
+            label: c.title,
+            hint: shortTime(c.updatedAt),
+            group: dayGroup(c.updatedAt),
+            icon: ICONS.chat,
+            current: c.id === this.conversation?.id,
+            onSelect: () => void this.open(c.id),
+            deleteLabel: 'Delete conversation',
+            onDelete: async () => {
+              await store.delete(c.id)
+              if (c.id === this.conversation?.id) this.reset()
+            },
+          })
+        }
+        return items
+      },
+    })
+  }
+
+  /** The current conversation; a new one gets its title from its first message. */
+  private ensureConversation(firstPrompt: string, files: AIAttachment[]): Conversation {
+    if (this.conversation) return this.conversation
+    const now = Date.now()
+    this.conversation = {
+      id: `conv_${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+      docId: this.docKey,
+      title: conversationTitle(firstPrompt, files),
+      createdAt: now,
+      updatedAt: now,
+      messages: [],
+      transcript: [],
+    }
+    this.switcherLabel.textContent = this.conversation.title
+    return this.conversation
+  }
+
+  private async save(c: Conversation, entries: TranscriptEntry[]) {
+    const now = Date.now()
+    c.transcript.push(...entries)
+    c.messages = this.agent.messages
+    c.updatedAt = now
+    if (!this.store) return
+    try {
+      await this.store.put(structuredClone(c))
+    } catch (err) {
+      console.warn('[napkin] could not save the AI conversation', err)
+    }
   }
 
   stop() {
@@ -138,67 +376,86 @@ export class AIPanel {
 
   private async send() {
     const prompt = this.input.value.trim()
-    if (!prompt || this.abort) return
+    const files = this.pending
+    if ((!prompt && !files.length) || this.abort || this.running || !this.enabled) return
+    let finished!: () => void
+    this.running = new Promise<void>((resolve) => (finished = resolve))
+    const conversation = this.ensureConversation(prompt, files)
     this.input.value = ''
+    this.pending = []
+    this.renderPending()
     this.grow()
     if (this.log.querySelector('.napkin-ai-empty')) this.log.replaceChildren()
-    this.log.append(h('div', { class: 'napkin-ai-msg is-user' }, prompt))
-    const reply = h('div', { class: 'napkin-ai-msg is-ai' })
-    const steps = h('div', { class: 'napkin-ai-steps' })
-    const text = h('div', { class: 'napkin-ai-text napkin-md' })
+    const userEntry: TranscriptEntry = { role: 'user', text: prompt, ...(files.length ? { files: files.map((f) => ({ name: f.name, kind: f.kind, ...(f.thumb ? { thumb: f.thumb } : {}) })) } : {}) }
+    this.log.append(userBubble(userEntry))
+    const entry: AIEntry = { role: 'ai', text: '', steps: [] }
+    const reply = aiReply(entry)
     const typing = h('div', { class: 'napkin-ai-typing', 'aria-label': 'Thinking' }, h('span'), h('span'), h('span'))
-    reply.append(steps, text, typing)
-    this.log.append(reply)
+    reply.el.append(typing)
+    this.log.append(reply.el)
     this.scroll()
-    let buffer = ''
-    this.abort = new AbortController()
+    const abort = (this.abort = new AbortController())
     this.sendBtn.innerHTML = ICONS.close
     this.sendBtn.setAttribute('aria-label', 'Stop')
     this.sendBtn.classList.add('is-stop')
+    const openSteps: { name: string; el: HTMLElement; index: number }[] = []
     const onEvent = (e: AgentEvent) => {
       switch (e.type) {
         case 'text':
-          buffer += e.text
-          text.innerHTML = renderMarkdown(buffer)
+          entry.text += e.text
+          reply.text.innerHTML = renderMarkdown(entry.text)
           break
-        case 'tool-start':
+        case 'tool-start': {
           // Text before a tool call is narration; start a fresh paragraph afterwards.
-          if (buffer && !buffer.endsWith('\n\n')) buffer += '\n\n'
-          steps.append(h('div', { class: 'napkin-ai-step is-running', 'data-tool': e.name }, toolLabel(e.name)))
+          if (entry.text && !entry.text.endsWith('\n\n')) entry.text += '\n\n'
+          const el = stepEl({ label: toolLabel(e.name), ok: true }, true)
+          reply.steps.append(el)
+          openSteps.push({ name: e.name, el, index: entry.steps.push({ label: toolLabel(e.name), ok: true }) - 1 })
           break
+        }
         case 'tool-result': {
-          const step = [...steps.querySelectorAll<HTMLElement>(`.napkin-ai-step.is-running[data-tool="${e.name}"]`)][0]
-          if (step) {
-            step.classList.remove('is-running')
-            step.classList.toggle('is-error', !e.ok)
-            step.textContent = `${toolLabel(e.name, true)} · ${e.summary}`
+          const i = openSteps.findIndex((r) => r.name === e.name)
+          if (i >= 0) {
+            const [r] = openSteps.splice(i, 1)
+            const step = { label: `${toolLabel(e.name, true)} · ${e.summary}`, ok: e.ok }
+            entry.steps[r!.index] = step
+            r!.el.replaceWith(stepEl(step))
           }
           break
         }
         case 'error':
-          reply.append(h('div', { class: 'napkin-ai-error' }, e.error))
+          entry.error = entry.error ? `${entry.error}\n${e.error}` : e.error
+          reply.el.append(h('div', { class: 'napkin-ai-error' }, e.error))
           break
         case 'done':
           if (e.changed.length) {
-            reply.append(h('div', { class: 'napkin-ai-done' },
-              h('span', null, `${e.changed.length} shape${e.changed.length === 1 ? '' : 's'} changed`),
-              h('button', { class: 'napkin-btn napkin-btn-text', type: 'button', on: { click: () => this.editor.undo() } }, 'Undo'),
-            ))
+            entry.changed = e.changed.length
+            reply.el.append(doneEl(e.changed.length, () => this.editor.undo()))
           }
           break
       }
       this.scroll()
     }
     try {
-      await this.agent.run(prompt, onEvent, this.abort.signal)
+      await this.agent.run(prompt, onEvent, abort.signal, files.flatMap(attachmentBlocks))
     } finally {
       typing.remove()
-      if (this.abort.signal.aborted) reply.append(h('div', { class: 'napkin-ai-error' }, 'Stopped.'))
-      this.abort = null
-      this.sendBtn.innerHTML = ICONS.send
-      this.sendBtn.setAttribute('aria-label', 'Send')
-      this.sendBtn.classList.remove('is-stop')
+      for (const r of openSteps) r.el.remove()
+      if (abort.signal.aborted) {
+        entry.error = entry.error ? `${entry.error}\nStopped.` : 'Stopped.'
+        reply.el.append(h('div', { class: 'napkin-ai-error' }, 'Stopped.'))
+      }
+      if (this.abort === abort) {
+        this.abort = null
+        this.sendBtn.innerHTML = ICONS.send
+        this.sendBtn.setAttribute('aria-label', 'Send')
+        this.sendBtn.classList.remove('is-stop')
+      }
       this.scroll()
+      entry.steps = entry.steps.filter((_s, i) => !openSteps.some((r) => r.index === i))
+      await this.save(conversation, [userEntry, entry])
+      this.running = null
+      finished()
     }
   }
 
@@ -215,6 +472,48 @@ export class AIPanel {
   }
 }
 
+// -----------------------------------------------------------------------------
+// Rendering helpers
+// -----------------------------------------------------------------------------
+
+function fileChip(a: { name: string; kind: string; thumb?: string; size?: number }, onRemove?: () => void) {
+  const icon = a.thumb
+    ? h('img', { class: 'napkin-ai-file-thumb', src: a.thumb, alt: '' })
+    : h('span', { class: 'napkin-ai-file-icon', html: a.kind === 'pdf' ? ICONS.filePdf : ICONS.file })
+  const chip = h('div', { class: 'napkin-ai-file', title: a.name }, icon, h('span', { class: 'napkin-ai-file-name' }, a.name))
+  if (a.size !== undefined) chip.append(h('span', { class: 'napkin-ai-file-size' }, formatSize(a.size)))
+  if (onRemove) chip.append(h('button', { class: 'napkin-ai-file-remove', type: 'button', 'aria-label': `Remove ${a.name}`, html: ICONS.close, on: { click: onRemove } }))
+  return chip
+}
+
+function userBubble(e: Extract<TranscriptEntry, { role: 'user' }>) {
+  return h('div', { class: 'napkin-ai-user' },
+    e.files?.length ? h('div', { class: 'napkin-ai-files is-sent' }, e.files.map((f) => fileChip(f))) : null,
+    e.text ? h('div', { class: 'napkin-ai-msg is-user' }, e.text) : null,
+  )
+}
+
+function stepEl(s: { label: string; ok: boolean }, running = false) {
+  return h('div', { class: `napkin-ai-step${running ? ' is-running' : ''}${!running && !s.ok ? ' is-error' : ''}` }, s.label)
+}
+
+function doneEl(n: number, onUndo?: () => void) {
+  return h('div', { class: 'napkin-ai-done' },
+    h('span', null, `${n} shape${n === 1 ? '' : 's'} changed`),
+    onUndo ? h('button', { class: 'napkin-btn napkin-btn-text', type: 'button', on: { click: onUndo } }, 'Undo') : null,
+  )
+}
+
+/** An assistant reply; a restored one (no live undo) shows its outcome without the Undo button. */
+function aiReply(e: AIEntry) {
+  const steps = h('div', { class: 'napkin-ai-steps' }, e.steps.map((s) => stepEl(s)))
+  const text = h('div', { class: 'napkin-ai-text napkin-md', html: e.text ? renderMarkdown(e.text) : '' })
+  const el = h('div', { class: 'napkin-ai-msg is-ai' }, steps, text)
+  if (e.error) for (const line of e.error.split('\n')) el.append(h('div', { class: 'napkin-ai-error' }, line))
+  if (e.changed) el.append(doneEl(e.changed))
+  return { el, steps, text }
+}
+
 function toolLabel(name: string, done = false) {
   switch (name) {
     case 'apply_ops':
@@ -227,3 +526,31 @@ function toolLabel(name: string, done = false) {
       return name
   }
 }
+
+function formatSize(n: number) {
+  if (n < 1000) return `${n} B`
+  if (n < 1_000_000) return `${Math.round(n / 1000)} KB`
+  return `${(n / 1_000_000).toFixed(1)} MB`
+}
+
+function dayGroup(t: number): string {
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const today = day(new Date())
+  const d = day(new Date(t))
+  const diff = Math.round((today - d) / 86_400_000)
+  if (diff <= 0) return 'Today'
+  if (diff === 1) return 'Yesterday'
+  if (diff < 7) return 'Previous 7 days'
+  if (diff < 30) return 'Previous 30 days'
+  return 'Older'
+}
+
+function shortTime(t: number): string {
+  const d = new Date(t)
+  const now = new Date()
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  if (now.getTime() - t < 7 * 86_400_000) return d.toLocaleDateString(undefined, { weekday: 'short' })
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) })
+}
+
+

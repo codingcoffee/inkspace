@@ -289,8 +289,19 @@ export const NAPKIN_UI_CSS = /* css */ `
 .napkin-empty { margin: 24px 16px; color: var(--napkin-muted); text-align: center; line-height: 1.5; }
 
 /* AI panel ------------------------------------------------------------------ */
-.napkin-ai { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.napkin-ai-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 16px; font-size: 12px; color: var(--napkin-muted); }
+.napkin-ai { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.napkin-ai-bar { display: flex; align-items: center; gap: 4px; padding: 8px 8px 6px 10px; }
+.napkin-ai-switcher {
+  all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px;
+  border-radius: 8px; border: 1px solid var(--napkin-panel-border); font-size: 12.5px; font-weight: 600; color: var(--napkin-text); cursor: pointer;
+}
+.napkin-ai-switcher:hover:not(:disabled), .napkin-ai-switcher[aria-expanded="true"] { background: var(--napkin-hover); }
+.napkin-ai-switcher:focus-visible { outline: 2px solid var(--napkin-accent); outline-offset: 1px; }
+.napkin-ai-switcher:disabled { cursor: default; opacity: .7; }
+.napkin-ai-switcher-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.napkin-ai-switcher-icon, .napkin-ai-switcher-chevron { display: flex; color: var(--napkin-muted); }
+.napkin-ai-switcher svg { width: 16px; height: 16px; }
+.napkin-ai-context { font-size: 11.5px; color: var(--napkin-muted); padding: 0 2px; }
 .napkin-ai-context::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--napkin-violet); vertical-align: 1px; }
 .napkin-ai-notice { margin: 0 12px 8px; padding: 10px 12px; border-radius: 9px; font-size: 12.5px; line-height: 1.45; background: color-mix(in srgb, var(--napkin-orange) 12%, transparent); color: var(--napkin-text); }
 .napkin-ai-log { flex: 1; overflow-y: auto; padding: 4px 14px 12px; display: flex; flex-direction: column; gap: 12px; }
@@ -321,7 +332,60 @@ export const NAPKIN_UI_CSS = /* css */ `
 .napkin-ai-error { font-size: 12.5px; color: var(--napkin-red); }
 .napkin-ai-done { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--napkin-muted); }
 .napkin-ai-done .napkin-btn { height: 24px; padding: 0 6px; }
-.napkin-ai-composer { display: flex; align-items: flex-end; gap: 6px; padding: 10px 10px 12px; border-top: 1px solid var(--napkin-panel-border); }
+.napkin-ai-composer { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 12px; border-top: 1px solid var(--napkin-panel-border); }
+.napkin-ai-composer-row { display: flex; align-items: flex-end; gap: 6px; }
+.napkin-ai-attach { width: 32px; height: 40px; flex: none; color: var(--napkin-muted); }
+.napkin-ai-attach:hover:not(:disabled) { color: var(--napkin-text); }
+.napkin-ai-files { display: flex; flex-wrap: wrap; gap: 6px; }
+.napkin-ai-files[hidden] { display: none; }
+.napkin-ai-files.is-sent { justify-content: flex-end; }
+.napkin-ai-file {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 30px; padding: 0 4px 0 4px; box-sizing: border-box;
+  border-radius: 8px; border: 1px solid var(--napkin-panel-border); background: var(--napkin-panel); font-size: 12px;
+}
+.napkin-ai-files.is-sent .napkin-ai-file { padding-right: 9px; }
+.napkin-ai-file-thumb { width: 22px; height: 22px; border-radius: 5px; object-fit: cover; flex: none; }
+.napkin-ai-file-icon { display: flex; flex: none; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: 5px; color: var(--napkin-violet); background: color-mix(in srgb, var(--napkin-violet) 12%, transparent); }
+.napkin-ai-file-icon svg { width: 15px; height: 15px; }
+.napkin-ai-file-name { min-width: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.napkin-ai-file-size { color: var(--napkin-muted); font-size: 11px; }
+.napkin-ai-file-remove { all: unset; display: flex; width: 20px; height: 20px; align-items: center; justify-content: center; border-radius: 5px; color: var(--napkin-muted); cursor: pointer; }
+.napkin-ai-file-remove:hover, .napkin-ai-file-remove:focus-visible { color: var(--napkin-text); background: var(--napkin-hover); }
+.napkin-ai-file-remove svg { width: 13px; height: 13px; }
+.napkin-ai-user { align-self: flex-end; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 85%; }
+.napkin-ai-user .napkin-ai-msg.is-user { max-width: none; }
+.napkin-ai-drop {
+  position: absolute; inset: 6px; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  border: 2px dashed var(--napkin-violet); border-radius: 12px; font-size: 13px; font-weight: 600; color: var(--napkin-violet);
+  background: color-mix(in srgb, var(--napkin-panel) 88%, transparent); pointer-events: none;
+}
+.napkin-ai-drop[hidden] { display: none; }
+
+/* Command list (search + grouped items) */
+.napkin-cmd { display: flex; flex-direction: column; width: 320px; max-width: calc(100vw - 32px); margin: -4px; }
+.napkin-cmd-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--napkin-panel-border); }
+.napkin-cmd-search-icon { display: flex; color: var(--napkin-muted); }
+.napkin-cmd-search-icon svg { width: 16px; height: 16px; }
+.napkin-cmd-input { all: unset; flex: 1; height: 42px; font-size: 13px; color: var(--napkin-text); }
+.napkin-cmd-input::placeholder { color: var(--napkin-muted); }
+.napkin-cmd-list { max-height: min(360px, 50vh); overflow-y: auto; overscroll-behavior: contain; padding: 4px; scroll-padding: 4px; }
+.napkin-cmd-group + .napkin-cmd-group { margin-top: 2px; padding-top: 2px; border-top: 1px solid var(--napkin-panel-border); }
+.napkin-cmd-heading { padding: 7px 8px 4px; font-size: 11px; font-weight: 600; color: var(--napkin-muted); }
+.napkin-cmd-item { position: relative; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 8px; border-radius: 7px; cursor: pointer; user-select: none; }
+.napkin-cmd-item[aria-selected="true"] { background: var(--napkin-hover); }
+.napkin-cmd-icon { display: flex; flex: none; color: var(--napkin-muted); }
+.napkin-cmd-icon svg { width: 16px; height: 16px; }
+.napkin-cmd-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.napkin-cmd-label mark { background: none; color: inherit; font-weight: 700; }
+.napkin-cmd-item.is-current .napkin-cmd-label { font-weight: 600; }
+.napkin-cmd-item.is-current .napkin-cmd-icon { color: var(--napkin-violet); }
+.napkin-cmd-hint { flex: none; font-size: 11.5px; color: var(--napkin-muted); }
+.napkin-cmd-delete { all: unset; display: none; flex: none; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 6px; color: var(--napkin-muted); cursor: pointer; }
+.napkin-cmd-delete svg { width: 15px; height: 15px; }
+.napkin-cmd-item[aria-selected="true"] .napkin-cmd-delete { display: flex; }
+.napkin-cmd-item[aria-selected="true"]:has(.napkin-cmd-delete) .napkin-cmd-hint { display: none; }
+.napkin-cmd-delete:hover { color: var(--napkin-red); background: color-mix(in srgb, var(--napkin-red) 12%, transparent); }
+.napkin-cmd-empty { padding: 22px 8px; text-align: center; font-size: 12.5px; color: var(--napkin-muted); }
 .napkin-ai-composer textarea {
   flex: 1; resize: none; min-height: 40px; max-height: 200px; padding: 9px 12px; border-radius: 10px; box-sizing: border-box;
   font: inherit; font-size: 13px; line-height: 1.45; color: var(--napkin-text); background: var(--napkin-hover); border: 1px solid transparent; outline: none;
