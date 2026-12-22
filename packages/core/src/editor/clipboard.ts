@@ -121,61 +121,90 @@ export class Clipboard {
 
   /** Paste or drop arbitrary data at a page point. */
   async pasteData(dt: DataTransfer, at: Vec) {
-    const ed = this.editor
-    const files = [...dt.files].filter((f) => f.type.startsWith('image/'))
-    if (files.length) {
-      const created: string[] = []
-      let offset = 0
-      for (const f of files) {
-        const id = await this.insertImage(f, { x: at.x + offset, y: at.y + offset })
-        if (id) created.push(id)
-        offset += 24
-      }
-      if (created.length) ed.select(created)
+    if (dt.files.length) {
+      await this.insertFiles([...dt.files], at)
       return
     }
     const text = dt.getData('text/plain')
     if (!text) return
-    const trimmed = text.trim()
+    const ed = this.editor
     ed.mark()
+    const ids = this.insertText(text, at)
+    if (ids.length) ed.select(ids)
+    ed.mark()
+  }
+
+  /**
+   * Insert files at a page point: images become image shapes; Markdown, Mermaid,
+   * napkin JSON, CSV and other text files go through the same rules as pasted
+   * text. Several files are fanned out so they don't land on top of each other.
+   * Returns the new top-level shape ids and the names of files that were skipped.
+   */
+  async insertFiles(files: File[], at: Vec): Promise<{ created: string[]; skipped: string[] }> {
+    const ed = this.editor
+    const created: string[] = []
+    const skipped: string[] = []
+    ed.mark()
+    let x = at.x
+    for (const f of files) {
+      const point = { x, y: at.y }
+      let ids: string[] = []
+      if (f.type.startsWith('image/') || IMAGE_EXT.test(f.name)) {
+        const id = await this.insertImage(f, point)
+        if (id) ids = [id]
+      } else if (isTextFile(f)) {
+        let text = await f.text()
+        if (/\.(csv|tsv)$/i.test(f.name) || f.type === 'text/csv' || f.type === 'text/tab-separated-values') text = csvToMarkdown(text, /\.tsv$/i.test(f.name) ? '\t' : ',')
+        ids = this.insertText(text, point, f.name)
+      }
+      if (!ids.length) {
+        skipped.push(f.name)
+        continue
+      }
+      created.push(...ids)
+      const box = unionBoxes(ids.map((id) => ed.getShapeBounds(id)!).filter(Boolean))
+      if (box) x = box.x + box.w + 60
+    }
+    if (created.length) ed.select(created)
+    ed.mark()
+    return { created, skipped }
+  }
+
+  /** Insert text by what it looks like (napkin JSON, Mermaid, a URL, Markdown or plain text). Returns new top-level ids. */
+  insertText(text: string, at: Vec, fileName?: string): string[] {
+    const ed = this.editor
+    const trimmed = text.trim()
+    if (!trimmed) return []
     try {
       const json = JSON.parse(trimmed)
-      if (json && json.napkin === 1 && Array.isArray(json.shapes)) {
-        const { roots } = this.insert(json, { at })
-        ed.select(roots)
-        ed.mark()
-        return
+      // A full document snapshot (napkin JSON export) is inserted as shapes; it never replaces the document.
+      const data = json && Array.isArray(json.shapes) ? (json.napkin === 1 ? json : !('napkin' in json) ? { napkin: 1, shapes: json.shapes } : null) : null
+      if (data) return this.insert(data, { at }).roots
+      if (fileName) {
+        // Other JSON files: show them as a code block.
+        const md = `**${fileName}**\n\n\`\`\`json\n${JSON.stringify(json, null, 2)}\n\`\`\``
+        return [ed.createShape({ type: 'doc', x: at.x, y: at.y, h: Math.min(900, 120 + md.split('\n').length * 22), text: md }).id]
       }
     } catch {
-      // Not napkin JSON.
+      // Not JSON.
     }
     if (isMermaid(trimmed)) {
       const res = ed.agent.importMermaid(trimmed, at)
-      ed.select(res.created.filter((id) => !ed.getShape(id)?.parentId))
-      return
+      return res.created.filter((id) => !ed.getShape(id)?.parentId)
     }
     if (/^https?:\/\/\S+$/.test(trimmed)) {
-      if (IMAGE_EXT.test(trimmed)) {
-        const s = ed.createShape({ type: 'image', x: at.x - 160, y: at.y - 120, props: { src: trimmed, alt: '' } })
-        ed.select([s.id])
-      } else {
-        const s = ed.createShape({ type: 'text', x: at.x, y: at.y, w: Math.min(480, trimmed.length * 10), h: 28, text: `[${trimmed.replace(/^https?:\/\//, '')}](${trimmed})`, props: { autoSize: true } })
-        ed.select([s.id])
-      }
-      ed.mark()
-      return
+      if (IMAGE_EXT.test(trimmed)) return [ed.createShape({ type: 'image', x: at.x - 160, y: at.y - 120, props: { src: trimmed, alt: '' } }).id]
+      return [ed.createShape({ type: 'text', x: at.x, y: at.y, w: Math.min(480, trimmed.length * 10), h: 28, text: `[${trimmed.replace(/^https?:\/\//, '')}](${trimmed})`, props: { autoSize: true } }).id]
     }
-    const looksLikeMarkdown = /^(#{1,6}\s|[-*+]\s|\d+\.\s|>\s|```|\|)/m.test(trimmed) || trimmed.split('\n').length > 3
+    const looksLikeMarkdown = !!fileName || /^(#{1,6}\s|[-*+]\s|\d+\.\s|>\s|```|\|)/m.test(trimmed) || trimmed.split('\n').length > 3
     if (looksLikeMarkdown) {
       const lines = trimmed.split('\n').length
-      const s = ed.createShape({ type: 'doc', x: at.x - 190, y: at.y - 40, h: Math.min(900, 80 + lines * 26), text: trimmed })
-      ed.select([s.id])
-    } else {
-      const longest = Math.max(...trimmed.split('\n').map((l) => l.length))
-      const s = ed.createShape({ type: 'text', x: at.x, y: at.y, w: Math.min(520, longest * 10 + 8), h: trimmed.split('\n').length * 28, text: trimmed, props: { autoSize: longest < 60 } })
-      ed.select([s.id])
+      // Files land with their top-left at the point; pastes are centred on it.
+      const pos = fileName ? { x: at.x, y: at.y } : { x: at.x - 190, y: at.y - 40 }
+      return [ed.createShape({ type: 'doc', ...pos, h: Math.min(900, 80 + lines * 26), text: trimmed }).id]
     }
-    ed.mark()
+    const longest = Math.max(...trimmed.split('\n').map((l) => l.length))
+    return [ed.createShape({ type: 'text', x: at.x, y: at.y, w: Math.min(520, longest * 10 + 8), h: trimmed.split('\n').length * 28, text: trimmed, props: { autoSize: longest < 60 } }).id]
   }
 
   private async insertImage(file: File, at: Vec): Promise<string | null> {
@@ -218,4 +247,48 @@ function imageSize(src: string): Promise<{ w: number; h: number }> {
     img.onerror = () => resolve({ w: 320, h: 240 })
     img.src = src
   })
+}
+
+const TEXT_FILE_EXT = /\.(md|markdown|mdx|mmd|mermaid|txt|text|json|csv|tsv|log|ya?ml)$/i
+
+/** Files the canvas can insert as text. */
+export function isTextFile(f: File) {
+  return TEXT_FILE_EXT.test(f.name) || f.type.startsWith('text/') || f.type === 'application/json'
+}
+
+/** A CSV/TSV file as a Markdown table (first row as the header). */
+export function csvToMarkdown(text: string, sep = ','): string {
+  const rows: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let quoted = false
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') {
+        cell += '"'
+        i++
+      } else if (c === '"') quoted = false
+      else cell += c
+    } else if (c === '"' && !cell) quoted = true
+    else if (c === sep) {
+      row.push(cell)
+      cell = ''
+    } else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++
+      row.push(cell)
+      rows.push(row)
+      row = []
+      cell = ''
+    } else cell += c
+  }
+  if (cell || row.length) {
+    row.push(cell)
+    rows.push(row)
+  }
+  const body = rows.filter((r) => r.some((c) => c.trim())).slice(0, 500)
+  if (!body.length) return ''
+  const width = Math.max(...body.map((r) => r.length))
+  const fmt = (r: string[]) => `| ${Array.from({ length: width }, (_, i) => (r[i] ?? '').trim().replace(/\|/g, '\\|').replace(/\n/g, ' ')).join(' | ')} |`
+  return [fmt(body[0]!), `|${' --- |'.repeat(width)}`, ...body.slice(1).map(fmt)].join('\n')
 }

@@ -7,6 +7,7 @@ import type { Editor } from '../editor/Editor'
 import { atom, effect } from '../signals'
 import type { NapkinProvider } from '../sync/provider'
 import { AIPanel, type AIPanelOptions } from './ai-panel'
+import { ImportExport } from './io'
 import { Presenter } from './present'
 import { canMapIt, mapIt } from './transforms'
 import { CommentsUI, type CommentsOptions } from './comments'
@@ -33,6 +34,8 @@ export interface UIOptions {
   contextMenu?: boolean
   /** Extra entries for the main menu. */
   menuItems?: () => MenuEntry[]
+  /** The import / export button on the canvas (and ⌘O, ⇧⌘E). Default true. */
+  importExport?: boolean
   /** Comment pins, threads and sidebar. Default true. */
   comments?: boolean | CommentsOptions
   /** The AI panel (needs an adapter, e.g. httpAdapter() against @napkin/server). */
@@ -50,6 +53,8 @@ export class NapkinUI {
   readonly el: HTMLElement
   readonly toolbar: Toolbar | null = null
   readonly toasts = new Toasts()
+  /** The import / export button, when enabled. */
+  io: ImportExport | null = null
   readonly comments: CommentsUI | null = null
   readonly ai: AIPanel | null = null
   readonly presenter: Presenter
@@ -91,6 +96,7 @@ export class NapkinUI {
         onHelp: () => this.openHelp(),
         onTheme: (t) => editor.setTheme(t),
         getTheme: () => editor.themeName.peek(),
+        notify: (message, kind) => this.toast(message, kind === 'error' ? { kind: 'error' } : {}),
         extraItems: o.menuItems,
       })
       topLeft.append(menu.el)
@@ -152,6 +158,10 @@ export class NapkinUI {
     this.presenter = new Presenter(editor, this)
     this.parts.push(this.presenter)
     this.addAction({ id: 'present', label: 'Present', icon: ICONS.present, order: 30, onClick: () => this.presenter.start() })
+    if (o.importExport !== false) {
+      this.io = new ImportExport(editor, this)
+      this.parts.push(this.io)
+    }
     this.extendContextMenu((ed, ids) => {
       const items: MenuEntry[] = []
       const ro = ed.readOnly.peek()

@@ -12,7 +12,9 @@ through plain JSON operations.
   It works offline and catches up later, and each person's undo covers only their own edits.
 - **Markdown-first docs.** Doc cards, stickies and labels are edited and stored as markdown.
 - **Comments** pinned to a point, a shape or a region, with replies and resolve.
-- **AI-native.** There is an MCP server, a REST ops API, a built-in Claude panel, Mermaid
+- **Import and export.** PNG, SVG, Markdown, Mermaid and napkin JSON, from the canvas
+  button or ⇧⌘E. Import (⌘O) or drop images, Markdown, Mermaid, CSV and JSON files.
+- **AI-native.** There is an MCP server, a REST ops API, a built-in AI panel, Mermaid
   import/export and auto-layout. Agents never need to choose coordinates.
 - **Storage you can query.** SQLite or Postgres. Every shape and comment is also kept as a
   readable row.

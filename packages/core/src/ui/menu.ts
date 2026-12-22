@@ -1,9 +1,9 @@
 /** Top-left cluster: main menu, page switcher, undo/redo. */
 import type { Editor } from '../editor/Editor'
-import { exportMermaid } from '../model/mermaid'
 import { THEMES } from '../shapes/styles'
 import { platformKeys } from '../editor/shortcuts'
-import { closePopover, download, h, pickFile, popover, Scope } from './dom'
+import { closePopover, h, popover, Scope } from './dom'
+import { exportItems, importItems } from './io'
 import { ICONS } from './icons'
 
 export interface MenuItem {
@@ -14,7 +14,7 @@ export interface MenuItem {
   disabled?: boolean
   danger?: boolean
   run?: () => void
-  submenu?: () => MenuItem[]
+  submenu?: () => MenuEntry[]
 }
 export type MenuEntry = MenuItem | 'separator'
 
@@ -81,6 +81,8 @@ export interface MainMenuHooks {
   onHelp: () => void
   onTheme: (name: string) => void
   getTheme: () => string
+  /** Short feedback for menu actions (exports, imports). */
+  notify?: (message: string, kind?: 'error' | 'success') => void
 }
 
 export class MainMenu {
@@ -113,26 +115,10 @@ export class MainMenu {
   private openMenu(anchor: HTMLElement) {
     const ed = this.editor
     const ro = ed.readOnly.peek()
-    const name = () => (ed.store.getPage(ed.pageId.peek())?.name ?? 'napkin').replace(/[^\w.-]+/g, '-').toLowerCase()
-    const selected = ed.selectedIds.peek()
-    const exportOpts = selected.length ? { ids: selected } : {}
+    const notify = this.hooks.notify ?? (() => {})
     const items: MenuEntry[] = [
-      {
-        label: 'Export', icon: ICONS.download, submenu: () => [
-          { label: selected.length ? 'SVG (selection)' : 'SVG', run: () => download(`${name()}.svg`, ed.exportSvg(exportOpts), 'image/svg+xml') },
-          { label: selected.length ? 'PNG (selection)' : 'PNG', run: async () => download(`${name()}.png`, await ed.exportPng({ ...exportOpts, scale: 2 })) },
-          { label: 'Markdown', run: () => download(`${name()}.md`, ed.agent.markdown(), 'text/markdown') },
-          { label: 'Mermaid', run: () => download(`${name()}.mmd`, exportMermaid(ed.store, ed.pageId.peek()), 'text/plain') },
-          { label: 'napkin JSON', run: () => download(`${name()}.napkin.json`, JSON.stringify(ed.store.toJSON(), null, 2), 'application/json') },
-        ],
-      },
-      {
-        label: 'Import', icon: ICONS.upload, disabled: ro, submenu: () => [
-          { label: 'Image…', run: () => this.importFile('image/*') },
-          { label: 'Markdown / Mermaid / text…', run: () => this.importFile('.md,.markdown,.mmd,.mermaid,.txt,text/plain,text/markdown') },
-          { label: 'napkin JSON…', run: () => this.importFile('.json,application/json') },
-        ],
-      },
+      { label: 'Export', icon: ICONS.download, submenu: () => exportItems(ed, notify) },
+      { label: 'Import', icon: ICONS.upload, disabled: ro, submenu: () => importItems(ed, notify) },
       { label: 'Embed URL…', icon: ICONS.embed, disabled: ro, run: () => this.embedUrl() },
       'separator',
       { label: 'Zoom to fit', icon: ICONS.fit, kbd: '⇧1', run: () => ed.zoomToFit() },
@@ -146,26 +132,6 @@ export class MainMenu {
       { label: 'Keyboard shortcuts', icon: ICONS.keyboard, kbd: '?', run: () => this.hooks.onHelp() },
     ]
     popover(this.root, anchor, menuList(items, closePopover), 'bottom')
-  }
-
-  private async importFile(accept: string) {
-    const ed = this.editor
-    const file = await pickFile(accept)
-    if (!file) return
-    const dt = new DataTransfer()
-    if (file.type.startsWith('image/')) dt.items.add(file)
-    else {
-      let text = await file.text()
-      try {
-        // A full document snapshot: insert its shapes as a paste (never replaces the document).
-        const json = JSON.parse(text)
-        if (json && Array.isArray(json.shapes) && !('napkin' in json)) text = JSON.stringify({ napkin: 1, shapes: json.shapes })
-      } catch {
-        // Not JSON; pasted as text/markdown/mermaid.
-      }
-      dt.setData('text/plain', text)
-    }
-    await ed.clipboard.pasteData(dt, ed.clipboard.pastePoint())
   }
 
   private embedUrl() {

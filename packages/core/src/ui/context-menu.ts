@@ -3,6 +3,7 @@ import type { Editor } from '../editor/Editor'
 import { exportMermaid } from '../model/mermaid'
 import { closePopover, h, popover } from './dom'
 import { ICONS } from './icons'
+import { exportItems } from './io'
 import { menuList, type MenuEntry } from './menu'
 
 export type ContextMenuExtender = (editor: Editor, ids: string[]) => MenuEntry[]
@@ -67,6 +68,7 @@ export class ContextMenu {
         'separator',
         { label: 'Zoom to selection', kbd: '⇧2', run: () => ed.zoomToSelection() },
         { label: 'Copy as PNG', icon: ICONS.image, run: () => this.copyPng(ids) },
+        { label: 'Export selection', icon: ICONS.download, submenu: () => exportItems(ed, () => {}) },
         ...this.extenders.flatMap((x) => x(ed, ids)),
         'separator',
         { label: 'Delete', icon: ICONS.trash, kbd: '⌫', danger: true, disabled: ro, run: edit(() => ed.deleteShapes(ids)) },

@@ -116,6 +116,23 @@ export function download(name: string, data: Blob | string, type = 'text/plain')
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+/** Let the user choose files; resolves with none if they cancel. */
+export function pickFiles(accept: string, multiple = true): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = h('input', { type: 'file', accept, multiple, style: 'display:none' }) as HTMLInputElement
+    input.addEventListener('change', () => {
+      resolve([...(input.files ?? [])])
+      input.remove()
+    })
+    input.addEventListener('cancel', () => {
+      resolve([])
+      input.remove()
+    })
+    document.body.append(input)
+    input.click()
+  })
+}
+
 export function pickFile(accept: string): Promise<File | null> {
   return new Promise((resolve) => {
     const input = h('input', { type: 'file', accept, style: 'display:none' })

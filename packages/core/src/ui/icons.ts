@@ -67,6 +67,7 @@ export const ICONS = {
   file: svg('<path d="M5.5 2.75h6l3.75 3.75v10.75H5.5z"/><path d="M11.5 2.75V6.5h3.75"/>'),
   filePdf: svg('<path d="M5.5 2.75h6l3.75 3.75v10.75H5.5z"/><path d="M11.5 2.75V6.5h3.75"/><path d="M7.75 13.75h4.5M7.75 11h4.5"/>'),
   chat: svg('<path d="M4 4.25h12v8.5H8.5L5 15.5v-2.75H4z"/>'),
+  transfer: svg('<path d="M3.5 12.5v3.75h13V12.5"/><path d="M7 9.5V3.25M4.75 5.5L7 3.25 9.25 5.5"/><path d="M13 3.25V9.5M10.75 7.25L13 9.5l2.25-2.25"/>'),
   chevronDown: svg('<path d="M6 8l4 4 4-4"/>'),
   chevronLeft: svg('<path d="M12 5l-5 5 5 5"/>'),
   chevronRight: svg('<path d="M8 5l5 5-5 5"/>'),
