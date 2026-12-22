@@ -67,8 +67,13 @@ export function Napkin({ className, style, onMount, children, ...options }: Napk
     }
   }, [key])
 
+  // Follow later changes of the theme prop. The initial value already went into createNapkin,
+  // where a theme the user picked (and that was remembered) takes precedence.
+  const themeRef = useRef(options.theme)
   useEffect(() => {
-    if (instance && options.theme) instance.editor.setTheme(options.theme)
+    if (!instance || options.theme === themeRef.current) return
+    themeRef.current = options.theme
+    if (options.theme) instance.editor.setTheme(options.theme)
   }, [instance, options.theme])
   useEffect(() => {
     if (instance && options.readOnly !== undefined) instance.editor.readOnly.set(options.readOnly)

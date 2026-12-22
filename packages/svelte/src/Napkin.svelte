@@ -42,8 +42,14 @@
     instance = null
   })
 
+  // Only later changes of the theme prop: the initial one went into createNapkin, where a
+  // theme the user picked (and that was remembered) takes precedence.
+  let appliedTheme = untrack(() => options.theme)
   $effect(() => {
-    if (instance && options.theme) instance.editor.setTheme(options.theme)
+    const theme = options.theme
+    if (!instance || theme === appliedTheme) return
+    appliedTheme = theme
+    if (theme) untrack(() => instance!.editor.setTheme(theme))
   })
   $effect(() => {
     if (instance && options.readOnly !== undefined) instance.editor.readOnly.set(options.readOnly)

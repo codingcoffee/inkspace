@@ -226,18 +226,24 @@ const textUtil: ShapeUtil = {
 // Sticky
 // ---------------------------------------------------------------------------
 
+/** Size of the folded-over corner, in page units (kept in sync with .napkin-sticky in styles.css.ts). */
+const STICKY_FOLD = 22
+
 const stickyUtil: ShapeUtil = {
   type: 'sticky',
   mount(el) {
+    // Paper (clipped at the folded corner), the fold itself, a shadow and a pushpin, all plain CSS.
     const note = div('napkin-sticky')
-    note.append(div('napkin-sticky-text napkin-prose'))
+    note.append(div('napkin-sticky-shadow'), div('napkin-sticky-paper'), div('napkin-sticky-fold'), div('napkin-sticky-pin'), div('napkin-sticky-text napkin-prose'))
     el.append(note)
   },
   update(el, shape) {
     const p = shape.props
     const note = q(el, '.napkin-sticky')
-    note.style.background = p.color === 'white' ? 'var(--napkin-doc-fill)' : semiVar(p.color)
+    note.style.setProperty('--sticky-bg', p.color === 'white' ? 'var(--napkin-doc-fill)' : semiVar(p.color))
     note.style.setProperty('--sticky-accent', colorVar(p.color))
+    // A red pin disappears on a red note.
+    note.style.setProperty('--sticky-pin', p.color === 'red' || p.color === 'pink' ? 'var(--napkin-blue)' : 'var(--napkin-red)')
     const t = q(el, '.napkin-sticky-text')
     t.style.fontSize = `${STICKY_FONT_SIZE[p.size as Size]}px`
     t.style.fontFamily = FONT_FAMILY[p.font as keyof typeof FONT_FAMILY]
@@ -249,7 +255,12 @@ const stickyUtil: ShapeUtil = {
   toSvg(shape, ctx) {
     const p = shape.props
     const bg = p.color === 'white' ? ctx.theme.ui.docFill : ctx.semi(p.color)
-    return `<rect width="${shape.w}" height="${shape.h}" rx="4" fill="${bg}"/>` +
+    const f = Math.min(STICKY_FOLD, shape.w / 3, shape.h / 3)
+    const { w, h } = shape
+    const pin = ctx.color(p.color === 'red' || p.color === 'pink' ? 'blue' : 'red')
+    return `<path d="M0 0H${w}V${h - f}L${w - f} ${h}H0Z" fill="${bg}"/>` +
+      `<path d="M${w} ${h - f}L${w - f} ${h - f}L${w - f} ${h}Z" fill="${bg}"/><path d="M${w} ${h - f}L${w - f} ${h - f}L${w - f} ${h}Z" fill="#000" fill-opacity=".12"/>` +
+      `<circle cx="${w / 2}" cy="7" r="6.5" fill="${pin}"/><circle cx="${w / 2 - 2}" cy="5" r="2" fill="#fff" fill-opacity=".55"/>` +
       svgTextBlock(shape.text, { x: 0, y: 0, w: shape.w, h: shape.h }, {
         size: STICKY_FONT_SIZE[p.size as Size], family: exportFont(ctx, p.font), color: ctx.theme.ui.text, align: p.align, valign: 'start', pad: 18,
       })

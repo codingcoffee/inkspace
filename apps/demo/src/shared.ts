@@ -24,7 +24,9 @@ export function demoOptions(framework: string): NapkinOptions {
   const docId = params.get('doc') ?? 'welcome'
   const wsProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   return {
+    // The theme picked in the menu is remembered; ?theme=dark forces one for this visit.
     theme: params.get('theme') ?? 'system',
+    rememberTheme: params.has('theme') ? false : undefined,
     user: { name: params.get('name') ?? demoUserName() },
     sync: params.has('offline') ? undefined : { url: `${wsProtocol}//${location.host}/sync`, docId },
     ui: {

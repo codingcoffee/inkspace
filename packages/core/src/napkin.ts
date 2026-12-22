@@ -3,6 +3,8 @@ import { Awareness } from 'y-protocols/awareness'
 import { Editor, type EditorOptions } from './editor/Editor'
 import { NapkinProvider } from './sync/provider'
 import { NapkinUI, type UIOptions } from './ui'
+import { THEMES } from './shapes/styles'
+import { effect } from './signals'
 
 export interface SyncOptions {
   /** WebSocket base URL of a napkin server, e.g. wss://example.com/sync. */
@@ -18,6 +20,12 @@ export interface NapkinOptions extends Omit<EditorOptions, 'container'> {
   ui?: boolean | UIOptions
   /** Collaborate live through a napkin server. */
   sync?: SyncOptions
+  /**
+   * Remember the theme the user picks (light, dark, …) across reloads, in localStorage under this key.
+   * A remembered choice wins over `theme`, which then only sets the first-visit default.
+   * `false` turns this off. Default 'napkin:theme'.
+   */
+  rememberTheme?: string | false
 }
 
 export interface NapkinInstance {
@@ -31,7 +39,9 @@ export interface NapkinInstance {
 
 /** Mount a napkin canvas (and, by default, its UI) into an element. */
 export function createNapkin(container: HTMLElement, options: NapkinOptions = {}): NapkinInstance {
-  const { ui: uiOption = true, sync, ...editorOptions } = options
+  const { ui: uiOption = true, sync, rememberTheme = 'napkin:theme', ...editorOptions } = options
+  const stored = rememberTheme ? readStoredTheme(rememberTheme) : null
+  if (stored) editorOptions.theme = stored
   let provider: NapkinProvider | null = null
   if (sync) {
     const doc = editorOptions.doc ?? editorOptions.store?.ydoc ?? new Y.Doc()
@@ -42,6 +52,14 @@ export function createNapkin(container: HTMLElement, options: NapkinOptions = {}
   const editor = new Editor({ ...editorOptions, container })
   const ui = uiOption ? new NapkinUI(editor, uiOption === true ? {} : uiOption) : null
   const offs: (() => void)[] = []
+  if (rememberTheme) {
+    let first = true
+    offs.push(effect(() => {
+      const name = editor.themeName.get()
+      if (first) return void (first = false)
+      if (isThemeName(name)) writeStoredTheme(rememberTheme, name)
+    }))
+  }
   if (provider) {
     const p = provider
     const forcedReadOnly = !!options.readOnly
@@ -69,5 +87,24 @@ export function createNapkin(container: HTMLElement, options: NapkinOptions = {}
       editor.destroy()
       provider?.destroy()
     },
+  }
+}
+
+const isThemeName = (name: string) => name === 'system' || Object.hasOwn(THEMES, name)
+
+function readStoredTheme(key: string): string | null {
+  try {
+    const v = globalThis.localStorage?.getItem(key)
+    return v && isThemeName(v) ? v : null
+  } catch {
+    return null // storage can be blocked (privacy mode, sandboxed iframes)
+  }
+}
+
+function writeStoredTheme(key: string, name: string) {
+  try {
+    globalThis.localStorage?.setItem(key, name)
+  } catch {
+    // ignore: the choice just won't survive a reload
   }
 }

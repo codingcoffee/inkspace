@@ -1019,7 +1019,7 @@ export class Editor extends Emitter<EditorEvents> {
       if (Object.keys(patch).length) this.updateShape(id, patch)
       return
     }
-    const pad = s.type === 'doc' ? 44 : s.type === 'sticky' ? 36 : 0
+    const pad = s.type === 'doc' ? 44 : s.type === 'sticky' ? 38 : 0
     if ((s.type === 'doc' || s.type === 'sticky') && contentHeight + pad > s.h) this.updateShape(id, { h: Math.ceil(contentHeight + pad) })
   }
 

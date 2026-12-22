@@ -39,7 +39,9 @@ p code, li code { padding: 0.05em 0.3em; border-radius: 4px; background: rgba(35
 .top { width: var(--page); margin: 0 auto; display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
 .logo { display: inline-flex; align-items: center; gap: 10px; color: var(--graphite); text-decoration: none; font-size: 22px; font-weight: 700; font-variation-settings: 'opsz' 24, 'wdth' 88; letter-spacing: -0.01em; }
 .logo svg { width: 28px; height: 28px; fill: var(--sheet); stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
-.logo svg path { fill: none; stroke-width: 2.5; }
+.logo svg .nib > * { fill: var(--ink); stroke: none; }
+.logo svg .nib > .cut { fill: none; stroke: var(--sheet); stroke-width: 1.3; stroke-linecap: round; }
+.logo svg .nib > circle.cut { fill: var(--sheet); stroke: none; }
 .top nav { display: flex; gap: 28px; font-size: 16px; }
 .top nav a { color: var(--pencil); text-decoration: none; }
 .top nav a:hover { color: var(--ink); }

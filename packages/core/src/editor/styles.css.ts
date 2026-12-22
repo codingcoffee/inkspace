@@ -68,18 +68,49 @@ export const NAPKIN_CSS = /* css */ `
 .napkin-shape[data-autosize] .napkin-text { width: max-content; min-width: 100%; white-space: pre; }
 .napkin-shape[data-autosize] .napkin-text .napkin-md-surface { white-space: pre; }
 
-.napkin-sticky {
-  position: absolute; inset: 0;
-  border-radius: 3px 3px 10px 3px;
-  box-shadow: 0 1px 1px rgba(0,0,0,.06), 0 6px 14px -6px rgba(0,0,0,.22);
-  overflow: hidden;
+.napkin-sticky { position: absolute; inset: 0; --fold: 22px; }
+/* The paper: lit from the top left, with the bottom-right corner cut away for the fold. */
+.napkin-sticky-paper {
+  position: absolute; inset: 0; border-radius: 2px;
+  background:
+    linear-gradient(168deg, rgba(255,255,255,.42), rgba(255,255,255,0) 38%),
+    linear-gradient(to bottom, rgba(0,0,0,0) 70%, rgba(0,0,0,.035)),
+    var(--sticky-bg);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--fold)), calc(100% - var(--fold)) 100%, 0 100%);
 }
-.napkin.is-dark .napkin-sticky { box-shadow: 0 1px 1px rgba(0,0,0,.3), 0 8px 18px -8px rgba(0,0,0,.6); }
-.napkin-sticky::after {
-  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 5px;
-  background: var(--sticky-accent); opacity: .55;
+/* The folded corner: the back of the paper, shaded, casting a little shadow onto the front. */
+.napkin-sticky-fold {
+  position: absolute; right: 0; bottom: 0; width: var(--fold); height: var(--fold);
+  background:
+    linear-gradient(315deg, transparent 50%, rgba(0,0,0,.14) 50%, rgba(255,255,255,.28)),
+    linear-gradient(315deg, transparent 50%, var(--sticky-bg) 50%);
+  border-top-left-radius: 2px 2px;
+  filter: drop-shadow(-1px -1px 1.5px rgba(0,0,0,.14));
 }
-.napkin-sticky-text { position: absolute; inset: 0; padding: 18px 18px 14px; line-height: 1.35; overflow: hidden; overflow-wrap: anywhere; color: var(--napkin-text); }
+/* Lifted edges: shadow along the bottom and left, fading out before the fold. */
+.napkin-sticky-shadow {
+  position: absolute; left: 3px; right: calc(var(--fold) + 4px); bottom: 1px; height: 40%;
+  box-shadow: -1px 8px 12px -6px rgba(0,0,0,.32), 0 1px 2px rgba(0,0,0,.1);
+  border-radius: 0 0 40% 6px / 0 0 10px 6px;
+}
+.napkin.is-dark .napkin-sticky-paper {
+  background: linear-gradient(168deg, rgba(255,255,255,.09), rgba(255,255,255,0) 45%), var(--sticky-bg);
+}
+.napkin.is-dark .napkin-sticky-fold {
+  background:
+    linear-gradient(315deg, transparent 50%, rgba(0,0,0,.25) 50%, rgba(255,255,255,.08)),
+    linear-gradient(315deg, transparent 50%, var(--sticky-bg) 50%);
+}
+.napkin.is-dark .napkin-sticky-shadow { box-shadow: -1px 10px 14px -6px rgba(0,0,0,.7), 0 1px 2px rgba(0,0,0,.4); }
+/* Pushpin: a glossy head with a short shadow falling down-right. */
+.napkin-sticky-pin {
+  position: absolute; left: 50%; top: -5px; width: 15px; height: 15px; margin-left: -7.5px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.75) 0 12%, rgba(255,255,255,0) 40%), var(--sticky-pin);
+  box-shadow: inset -1.5px -2px 3px rgba(0,0,0,.28), 3px 4px 4px -1px rgba(0,0,0,.3);
+}
+.napkin.is-far .napkin-sticky-shadow, .napkin.is-far .napkin-sticky-pin { display: none; }
+.napkin.is-far .napkin-sticky-fold { filter: none; }
+.napkin-sticky-text { position: absolute; inset: 0; padding: 22px 18px 16px; line-height: 1.35; overflow: hidden; overflow-wrap: anywhere; color: var(--napkin-text); }
 
 .napkin-doc {
   position: absolute; inset: 0;
@@ -99,7 +130,7 @@ export const NAPKIN_CSS = /* css */ `
 .napkin-doc-body.is-editing { overflow: auto; -webkit-mask-image: none; mask-image: none; }
 .napkin-doc-body.is-empty::before { content: 'Empty doc — double-click to write'; color: var(--napkin-muted); }
 /* Far zoom: skip shadows and text that would be under ~3px tall anyway. */
-.napkin.is-far .napkin-sticky, .napkin.is-far .napkin-doc { box-shadow: none; }
+.napkin.is-far .napkin-doc { box-shadow: none; }
 .napkin.is-far .napkin-shape:not(.is-editing) :is(.napkin-prose, .napkin-label, .napkin-arrow-label) { visibility: hidden; }
 .napkin-shape.is-editing .napkin-doc { box-shadow: 0 0 0 1.5px var(--napkin-selection), 0 12px 32px -16px rgba(0,0,0,.25); }
 

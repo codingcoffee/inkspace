@@ -218,7 +218,7 @@ export const NAPKIN_UI_CSS = /* css */ `
   background: var(--napkin-panel); border-radius: 15px 15px 15px 3px;
   box-shadow: 0 0 0 1px var(--napkin-panel-border), 0 4px 12px -2px rgba(0,0,0,.25);
   transition: scale .12s ease, opacity .12s ease; transform-origin: 0 100%;
-  will-change: transform;
+  will-change: translate, scale;
 }
 .napkin-pin-face {
   display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;

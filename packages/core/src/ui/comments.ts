@@ -127,11 +127,11 @@ export class CommentsUI {
           this.layer.append(pin)
         }
         this.updatePin(pin, t)
-        pin.style.transform = `translate(${p.x}px, ${p.y}px)`
+        pin.style.translate = `${p.x}px ${p.y}px`
       } else {
         const el = h('button', {
           class: 'napkin-pin napkin-pin-cluster', type: 'button', 'aria-label': `${g.items.length} comments`,
-          style: `transform: translate(${g.x}px, ${g.y}px)`,
+          style: `translate: ${g.x}px ${g.y}px`,
         }, h('span', { class: 'napkin-pin-face' }, String(g.items.length)))
         el.onclick = () => {
           const pts = g.items.map((i) => ed.screenToPage(i.p))
@@ -172,7 +172,7 @@ export class CommentsUI {
         }
         if (dragging) {
           const s = ed.clientToScreen(ev.clientX, ev.clientY)
-          pin.style.transform = `translate(${s.x}px, ${s.y}px)`
+          pin.style.translate = `${s.x}px ${s.y}px`
         }
       }
       const up = (ev: PointerEvent) => {
@@ -390,7 +390,7 @@ export class CommentsUI {
     const ed = this.editor
     if (ed.readOnly.peek()) return
     closePopover()
-    const ghost = h('div', { class: 'napkin-pin is-ghost', style: `transform: translate(${screen.x}px, ${screen.y}px); --pin: ${ed.user.peek().color}` }, h('span', { class: 'napkin-pin-face' }, initials(ed.user.peek().name)))
+    const ghost = h('div', { class: 'napkin-pin is-ghost', style: `translate: ${screen.x}px ${screen.y}px; --pin: ${ed.user.peek().color}` }, h('span', { class: 'napkin-pin-face' }, initials(ed.user.peek().name)))
     this.layer.append(ghost)
     if (anchor.kind === 'region') {
       const a = ed.pageToScreen({ x: anchor.x, y: anchor.y })
