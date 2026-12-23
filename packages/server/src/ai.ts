@@ -77,6 +77,8 @@ export type AIStreamEvent =
   /** Reasoning as the model produces it (or a summary of it), for progress display only. */
   | { type: 'thinking'; text: string }
   | { type: 'tool'; id: string; name: string }
+  /** A fragment of a tool call's JSON input, as the model writes it. */
+  | { type: 'tool-input'; id: string; json: string }
   | { type: 'message'; message: { role: 'assistant'; content: unknown[] }; stopReason: string | null; model: string }
   | { type: 'error'; error: string }
 
@@ -129,9 +131,14 @@ export function anthropicProvider(options: AnthropicProviderOptions = {}): AIPro
         { signal },
       )
       run.on('text', (text) => send({ type: 'text', text }))
+      const toolIds = new Map<number, string>()
       run.on('streamEvent', (event) => {
         if (event.type === 'content_block_start' && event.content_block.type === 'tool_use') {
+          toolIds.set(event.index, event.content_block.id)
           send({ type: 'tool', id: event.content_block.id, name: event.content_block.name })
+        } else if (event.type === 'content_block_delta' && event.delta.type === 'input_json_delta' && event.delta.partial_json) {
+          const id = toolIds.get(event.index)
+          if (id) send({ type: 'tool-input', id, json: event.delta.partial_json })
         } else if (event.type === 'content_block_delta' && event.delta.type === 'thinking_delta' && event.delta.thinking) {
           send({ type: 'thinking', text: event.delta.thinking })
         }

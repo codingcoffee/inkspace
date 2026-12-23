@@ -10,7 +10,16 @@ import type { AttachmentKind } from './attachments'
 /** What the panel shows, kept apart from the raw model messages (which carry canvas context). */
 export type TranscriptEntry =
   | { role: 'user'; text: string; files?: { name: string; kind: AttachmentKind; thumb?: string }[] }
-  | { role: 'ai'; text: string; steps: { label: string; ok: boolean }[]; error?: string; changed?: number }
+  | {
+      role: 'ai'
+      text: string
+      /** Thoughts (with their text) and tool calls (with what they did, line by line). */
+      steps: { label: string; ok: boolean; lines?: string[]; thought?: string }[]
+      error?: string
+      changed?: number
+      /** Seconds from sending to the finished reply. */
+      worked?: number
+    }
 
 export interface ConversationSummary {
   id: string

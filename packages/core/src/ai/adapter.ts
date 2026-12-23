@@ -11,6 +11,8 @@ export type AIStreamEvent =
   /** Reasoning progress (display only; never sent back to the model). */
   | { type: 'thinking'; text: string }
   | { type: 'tool'; id: string; name: string }
+  /** A fragment of a tool call's JSON input as the model writes it (display only). */
+  | { type: 'tool-input'; id: string; json: string }
   | { type: 'message'; message: { role: 'assistant'; content: AIContentBlock[] }; stopReason: string | null; model?: string }
   | { type: 'error'; error: string }
 

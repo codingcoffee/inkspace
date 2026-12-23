@@ -8,13 +8,16 @@ import { boxCenter, unionBoxes } from '../geometry/box'
 import { importMermaid } from '../model/mermaid'
 import { applyOps, type Op } from '../model/ops'
 import type { AIAdapter, AIContentBlock, AIMessage } from './adapter'
+import { describeToolInput, parsePartialJson, snippet } from './progress'
 
 export type AgentEvent =
   | { type: 'text'; text: string }
   /** The model's reasoning as it streams (display only). */
   | { type: 'thinking'; text: string }
-  | { type: 'tool-start'; name: string }
-  | { type: 'tool-result'; name: string; ok: boolean; summary: string }
+  | { type: 'tool-start'; id: string; name: string }
+  /** What a tool call is doing, readable, updated while the model writes its input. */
+  | { type: 'tool-progress'; id: string; name: string; lines: string[] }
+  | { type: 'tool-result'; id: string; name: string; ok: boolean; summary: string }
   | { type: 'done'; changed: string[] }
   | { type: 'error'; error: string }
 
@@ -28,6 +31,8 @@ export interface AIAgentOptions {
 }
 
 const MAX_RESULT_CHARS = 24_000
+/** How often a streaming tool call's description is re-parsed and sent to the panel. */
+const PROGRESS_MS = 120
 /** How often a doc being written by the model is updated (ms). */
 const WRITE_FLUSH_MS = 60
 /** Default width of a doc opened with write_doc. */
@@ -39,6 +44,8 @@ interface DocWrite {
   raw: string
   flushedAt: number
   timer: ReturnType<typeof setTimeout> | null
+  /** The panel step showing this write. */
+  stepId: string
 }
 
 /** Text limit when the model reads specific shapes (about 50k tokens). */
@@ -102,8 +109,32 @@ export class AIAgent {
       writing = null
       this.flushWrite(w, true)
       const lines = docText(w.raw, true).split('\n').filter((l) => l.trim()).length
-      onEvent({ type: 'tool-result', name: 'write_doc:text', ok: lines > 0, summary: lines ? `${lines} line${lines === 1 ? '' : 's'}` : 'nothing written' })
+      onEvent({ type: 'tool-result', id: w.stepId, name: 'write_doc:text', ok: lines > 0, summary: lines ? `${lines} line${lines === 1 ? '' : 's'}` : 'nothing written' })
     }
+    // Tool calls being written: their JSON so far, described for the panel at most every PROGRESS_MS.
+    const inputs = new Map<string, { name: string; json: string; sent: number; timer: ReturnType<typeof setTimeout> | null; last: string }>()
+    const label = (id: string) => this.shapeLabel(id)
+    const progress = (id: string, input: unknown) => {
+      const call = inputs.get(id)
+      if (!call) return
+      if (call.timer) clearTimeout(call.timer)
+      call.timer = null
+      call.sent = Date.now()
+      const lines = describeToolInput(call.name, input, label)
+      const key = lines.join('\n')
+      if (!lines.length || key === call.last) return
+      call.last = key
+      onEvent({ type: 'tool-progress', id, name: call.name, lines })
+    }
+    const fragment = (id: string, json: string) => {
+      const call = inputs.get(id)
+      if (!call) return
+      call.json += json
+      const wait = PROGRESS_MS - (Date.now() - call.sent)
+      if (wait <= 0) progress(id, parsePartialJson(call.json))
+      else call.timer ??= setTimeout(() => progress(id, parsePartialJson(call.json)), wait)
+    }
+    let writeProgressAt = 0
     try {
       for (let turn = 0; turn < this.maxTurns; turn++) {
         let final: { content: AIContentBlock[]; stopReason: string | null } | null = null
@@ -113,13 +144,21 @@ export class AIAgent {
             if (writing) {
               writing.raw += ev.text
               this.flushWrite(writing)
+              if (Date.now() - writeProgressAt > 250) {
+                writeProgressAt = Date.now()
+                const text = docText(writing.raw, false)
+                const lines = text.split('\n').filter((l) => l.trim()).length
+                const title = snippet(text.split('\n').find((l) => l.trim()) ?? '')
+                onEvent({ type: 'tool-progress', id: writing.stepId, name: 'write_doc:text', lines: [`${title ? `“${title}” · ` : ''}${lines.toLocaleString()} line${lines === 1 ? '' : 's'} so far`] })
+              }
             } else onEvent({ type: 'text', text: ev.text })
           } else if (ev.type === 'thinking') onEvent({ type: 'thinking', text: ev.text })
           else if (ev.type === 'tool') {
             // The document is finished once the model moves on to a tool call.
             finishWriting()
-            onEvent({ type: 'tool-start', name: ev.name })
-          }
+            inputs.set(ev.id, { name: ev.name, json: '', sent: 0, timer: null, last: '' })
+            onEvent({ type: 'tool-start', id: ev.id, name: ev.name })
+          } else if (ev.type === 'tool-input') fragment(ev.id, ev.json)
           else if (ev.type === 'error') {
             onEvent({ type: 'error', error: ev.error })
             this.dropDanglingUserTurn()
@@ -136,6 +175,15 @@ export class AIAgent {
         // Keep the assistant turn exactly as returned (thinking blocks included).
         this.messages.push({ role: 'assistant', content: final.content })
         const calls = final.content.filter((b) => b.type === 'tool_use')
+        // The complete inputs: describe each call exactly (adapters that don't stream inputs land here too).
+        for (const c of calls) {
+          const id = String(c.id)
+          if (!inputs.has(id)) {
+            inputs.set(id, { name: String(c.name), json: '', sent: 0, timer: null, last: '' })
+            onEvent({ type: 'tool-start', id, name: String(c.name) })
+          }
+          progress(id, c.input)
+        }
         if (final.stopReason !== 'tool_use' || !calls.length) {
           if (final.stopReason === 'refusal') onEvent({ type: 'error', error: 'The model declined this request.' })
           else if (final.stopReason === 'max_tokens') onEvent({ type: 'error', error: 'The response was cut off (too long).' })
@@ -154,17 +202,19 @@ export class AIAgent {
           const name = String(call.name)
           const res = this.execute(name, call.input, prompt, changed)
           if (name === 'write_doc' && res.ok && res.docId) opened = res.docId
-          onEvent({ type: 'tool-result', name, ok: res.ok, summary: res.summary })
+          onEvent({ type: 'tool-result', id: String(call.id), name, ok: res.ok, summary: res.summary })
           results.push({ type: 'tool_result', tool_use_id: call.id, content: res.content.slice(0, MAX_RESULT_CHARS), ...(res.ok ? {} : { is_error: true }) })
         }
         this.messages.push({ role: 'user', content: results })
         if (opened) {
-          writing = { id: opened, raw: '', flushedAt: 0, timer: null }
-          onEvent({ type: 'tool-start', name: 'write_doc:text' })
+          writing = { id: opened, raw: '', flushedAt: 0, timer: null, stepId: `write:${opened}:${turn}` }
+          writeProgressAt = 0
+          onEvent({ type: 'tool-start', id: writing.stepId, name: 'write_doc:text' })
         }
         if (turn === this.maxTurns - 1) onEvent({ type: 'error', error: 'Stopped after too many steps.' })
       }
     } finally {
+      for (const call of inputs.values()) if (call.timer) clearTimeout(call.timer)
       if (writing) {
         const w: DocWrite = writing
         if (w.timer) clearTimeout(w.timer)
@@ -181,6 +231,16 @@ export class AIAgent {
       }
       onEvent({ type: 'done', changed: [...changed] })
     }
+  }
+
+  /** A shape as a person would name it in a step line: the sticky “Ship it”. */
+  private shapeLabel(id: string): string | undefined {
+    const shape = this.editor.store.getShape(id)
+    if (!shape) return undefined
+    // The first line names a doc best (its title); labels and stickies are short anyway.
+    const first = (typeof shape.text === 'string' ? shape.text : '').split('\n').find((l) => l.trim()) ?? ''
+    const text = snippet(first, 32)
+    return `the ${shape.type}${text ? ` “${text}”` : ''}`
   }
 
   /** After a failed turn, remove the unanswered user message so the history stays valid. */

@@ -321,6 +321,24 @@ export const NAPKIN_UI_CSS = /* css */ `
 .napkin-ai-step.is-running::before { content: ''; width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: napkin-spin .7s linear infinite; }
 .napkin-ai-step.is-error { color: var(--napkin-red); background: color-mix(in srgb, var(--napkin-red) 10%, transparent); }
 .napkin-ai-step.is-error::before { content: '!'; }
+/* A tool call with details: the chip opens a list of what it did, streamed while it runs. */
+.napkin-ai-tool { align-self: stretch; display: flex; flex-direction: column; }
+.napkin-ai-tool > summary { list-style: none; cursor: pointer; user-select: none; }
+.napkin-ai-tool > summary::-webkit-details-marker { display: none; }
+.napkin-ai-tool > summary::after { content: ''; width: 4px; height: 4px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .15s ease; margin-left: 2px; }
+.napkin-ai-tool[open] > summary::after { transform: rotate(45deg); }
+.napkin-ai-step-lines {
+  margin: 4px 0 2px 10px; padding: 2px 0 2px 10px; list-style: none; border-left: 2px solid color-mix(in srgb, var(--napkin-violet) 30%, transparent);
+  max-height: 10.5em; overflow-y: auto; font-size: 12px; line-height: 1.5; color: var(--napkin-muted); overflow-wrap: anywhere;
+}
+.napkin-ai-tool:has(> .is-running) .napkin-ai-step-lines li:last-child { color: var(--napkin-text); }
+/* Finished replies fold their thoughts and tool calls into one line. */
+.napkin-ai-work { align-self: stretch; font-size: 12px; color: var(--napkin-muted); }
+.napkin-ai-work > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-weight: 600; user-select: none; }
+.napkin-ai-work > summary::-webkit-details-marker { display: none; }
+.napkin-ai-work > summary::after { content: ''; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .15s ease; margin-left: 1px; }
+.napkin-ai-work[open] > summary::after { transform: rotate(45deg); }
+.napkin-ai-work-body { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding-left: 10px; border-left: 2px solid var(--napkin-panel-border); }
 @keyframes napkin-spin { to { transform: rotate(360deg); } }
 .napkin-ai-text:empty { display: none; }
 .napkin-ai-thinking { align-self: stretch; font-size: 12px; color: var(--napkin-muted); }

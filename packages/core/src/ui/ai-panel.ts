@@ -40,6 +40,9 @@ const DEFAULT_SUGGESTIONS = [
 ]
 
 type AIEntry = Extract<TranscriptEntry, { role: 'ai' }>
+type AIStep = AIEntry['steps'][number]
+/** Saved reasoning per thought, so a reopened conversation shows the same timeline. */
+const MAX_THOUGHT_CHARS = 4000
 
 export class AIPanel {
   readonly agent: AIAgent
@@ -538,16 +541,28 @@ export class AIPanel {
     this.sendBtn.innerHTML = ICONS.close
     this.sendBtn.setAttribute('aria-label', 'Stop')
     this.sendBtn.classList.add('is-stop')
-    const openSteps: { name: string; el: HTMLElement; index: number }[] = []
+    const started = Date.now()
+    // Tool steps on screen (by index in entry.steps), and calls still running (call id -> index).
+    const stepEls = new Map<number, HTMLElement>()
+    const running = new Map<string, number>()
+    const setStep = (index: number, step: AIStep, live: boolean) => {
+      const old = stepEls.get(index)
+      entry.steps[index] = step
+      const el = stepEl(step, live, old)
+      if (old) old.replaceWith(el)
+      else reply.steps.append(el)
+      stepEls.set(index, el)
+    }
     // Live reasoning: a collapsible block that streams while the model thinks,
     // then folds into "Thought for Ns" once it starts answering or acting.
-    let thinking: { el: HTMLDetailsElement; label: HTMLElement; body: HTMLElement; started: number } | null = null
+    let thinking: { el: HTMLDetailsElement; label: HTMLElement; body: HTMLElement; started: number; index: number } | null = null
     const endThinking = () => {
       if (!thinking) return
       const secs = Math.max(1, Math.round((Date.now() - thinking.started) / 1000))
       thinking.el.classList.remove('is-running')
       thinking.label.textContent = `Thought for ${secs}s`
       thinking.el.open = false
+      entry.steps[thinking.index] = { label: `Thought for ${secs}s`, ok: true, thought: (thinking.body.textContent ?? '').slice(-MAX_THOUGHT_CHARS) }
       thinking = null
     }
     const onEvent = (e: AgentEvent) => {
@@ -559,7 +574,8 @@ export class AIPanel {
             const body = h('div', { class: 'napkin-ai-thinking-body' })
             const el = h('details', { class: 'napkin-ai-thinking is-running', open: '' }, h('summary', null, label), body) as HTMLDetailsElement
             reply.steps.append(el)
-            thinking = { el, label, body, started: Date.now() }
+            const index = entry.steps.push({ label: 'Thinking', ok: true, thought: '' }) - 1
+            thinking = { el, label, body, started: Date.now(), index }
           }
           const body = thinking.body
           const stick = body.scrollTop + body.clientHeight >= body.scrollHeight - 4
@@ -574,19 +590,22 @@ export class AIPanel {
         case 'tool-start': {
           // Text before a tool call is narration; start a fresh paragraph afterwards.
           if (entry.text && !entry.text.endsWith('\n\n')) entry.text += '\n\n'
-          const el = stepEl({ label: toolLabel(e.name), ok: true }, true)
-          reply.steps.append(el)
-          openSteps.push({ name: e.name, el, index: entry.steps.push({ label: toolLabel(e.name), ok: true }) - 1 })
+          const index = entry.steps.push({ label: toolLabel(e.name), ok: true }) - 1
+          running.set(e.id, index)
+          setStep(index, entry.steps[index]!, true)
+          break
+        }
+        case 'tool-progress': {
+          const index = running.get(e.id)
+          if (index !== undefined) setStep(index, { ...entry.steps[index]!, lines: e.lines }, true)
           break
         }
         case 'tool-result': {
-          const i = openSteps.findIndex((r) => r.name === e.name)
-          if (i >= 0) {
-            const [r] = openSteps.splice(i, 1)
-            const step = { label: e.summary ? `${toolLabel(e.name, true)} · ${e.summary}` : toolLabel(e.name, true), ok: e.ok }
-            entry.steps[r!.index] = step
-            r!.el.replaceWith(stepEl(step))
-          }
+          const index = running.get(e.id)
+          if (index === undefined) break
+          running.delete(e.id)
+          const lines = entry.steps[index]!.lines
+          setStep(index, { label: e.summary ? `${toolLabel(e.name, true)} · ${e.summary}` : toolLabel(e.name, true), ok: e.ok, ...(lines ? { lines } : {}) }, false)
           break
         }
         case 'error':
@@ -607,7 +626,13 @@ export class AIPanel {
     } finally {
       typing.remove()
       endThinking()
-      for (const r of openSteps) r.el.remove()
+      // Calls that never got a result (stopped, or cut off): drop them.
+      const unfinished = new Set(running.values())
+      for (const i of unfinished) stepEls.get(i)?.remove()
+      entry.steps = entry.steps.filter((_s, i) => !unfinished.has(i))
+      // Fold the work into one line, like a thought: the answer stays in view.
+      entry.worked = Math.max(1, Math.round((Date.now() - started) / 1000))
+      foldWork(reply.steps, entry)
       if (abort.signal.aborted) {
         entry.error = entry.error ? `${entry.error}\nStopped.` : 'Stopped.'
         reply.el.append(h('div', { class: 'napkin-ai-error' }, 'Stopped.'))
@@ -618,7 +643,6 @@ export class AIPanel {
         this.sendBtn.setAttribute('aria-label', 'Send')
         this.sendBtn.classList.remove('is-stop')
       }
-      entry.steps = entry.steps.filter((_s, i) => !openSteps.some((r) => r.index === i))
       reply.refresh()
       if (entry.error && conversation === this.conversation) {
         reply.actions.append(h('button', {
@@ -676,8 +700,42 @@ function userBubble(e: Extract<TranscriptEntry, { role: 'user' }>) {
   )
 }
 
-function stepEl(s: { label: string; ok: boolean }, running = false) {
-  return h('div', { class: `napkin-ai-step${running ? ' is-running' : ''}${!running && !s.ok ? ' is-error' : ''}` }, s.label)
+/**
+ * One step of the AI's work. A tool call with details is a disclosure: open
+ * while it runs (lines stream in), closed once done. `prev` keeps a person's
+ * own open/closed choice and scroll position across live re-renders.
+ */
+function stepEl(s: AIStep, running = false, prev?: HTMLElement): HTMLElement {
+  if (s.thought !== undefined) {
+    return h('details', { class: 'napkin-ai-thinking' }, h('summary', null, h('span', null, s.label)), h('div', { class: 'napkin-ai-thinking-body' }, s.thought))
+  }
+  const cls = `napkin-ai-step${running ? ' is-running' : ''}${!running && !s.ok ? ' is-error' : ''}`
+  if (!s.lines?.length) return h('div', { class: cls }, s.label)
+  const list = h('ol', { class: 'napkin-ai-step-lines' }, s.lines.map((l) => h('li', null, l)))
+  const wasOpen = prev instanceof HTMLDetailsElement ? prev.open : running
+  const el = h('details', { class: 'napkin-ai-tool' }, h('summary', { class: cls }, s.label), list) as HTMLDetailsElement
+  el.open = running ? wasOpen : false
+  if (running) queueMicrotask(() => (list.scrollTop = list.scrollHeight))
+  return el
+}
+
+function workLabel(e: AIEntry) {
+  const tools = e.steps.filter((s) => s.thought === undefined).length
+  const time = e.worked ? `Worked for ${formatDuration(e.worked)}` : 'Worked'
+  return tools ? `${time} · ${tools} step${tools === 1 ? '' : 's'}` : time
+}
+
+/** Wrap a reply's steps in one collapsed "Worked for Ns" disclosure (only when it used tools). */
+function foldWork(steps: HTMLElement, e: AIEntry) {
+  if (!e.steps.some((s) => s.thought === undefined) || !steps.children.length) return
+  const body = h('div', { class: 'napkin-ai-work-body' }, ...steps.children)
+  steps.replaceChildren(h('details', { class: 'napkin-ai-work' }, h('summary', null, h('span', null, workLabel(e))), body))
+}
+
+function formatDuration(secs: number) {
+  if (secs < 60) return `${secs}s`
+  const m = Math.floor(secs / 60)
+  return secs % 60 ? `${m}m ${secs % 60}s` : `${m}m`
 }
 
 function doneEl(n: number, onUndo?: () => void) {
@@ -694,6 +752,7 @@ function doneEl(n: number, onUndo?: () => void) {
  */
 function aiReply(e: AIEntry, onCopy: (text: string) => void) {
   const steps = h('div', { class: 'napkin-ai-steps' }, e.steps.map((s) => stepEl(s)))
+  foldWork(steps, e)
   const text = h('div', { class: 'napkin-ai-text napkin-md', html: e.text ? renderMarkdown(e.text, { breaks: true }) : '' })
   const el = h('div', { class: 'napkin-ai-msg is-ai' }, steps, text)
   if (e.error) for (const line of e.error.split('\n')) el.append(h('div', { class: 'napkin-ai-error' }, line))

@@ -111,7 +111,9 @@ export function openAICompatibleProvider(options: OpenAICompatibleOptions): AIPr
             call.id ||= `call_${i}_${Math.random().toString(36).slice(2, 10)}`
             call.announced = true
             send({ type: 'tool', id: call.id, name: call.name })
-          }
+            // Arguments that arrived with (or before) the name.
+            if (call.args) send({ type: 'tool-input', id: call.id, json: call.args })
+          } else if (call.announced && tc.function?.arguments) send({ type: 'tool-input', id: call.id, json: tc.function.arguments })
         }
         if (choice.finish_reason) finish = choice.finish_reason
       }
