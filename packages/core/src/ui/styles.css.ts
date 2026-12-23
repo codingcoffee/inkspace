@@ -313,7 +313,11 @@ export const NAPKIN_UI_CSS = /* css */ `
 .napkin-ai-chip { all: unset; box-sizing: border-box; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--napkin-panel-border); color: var(--napkin-text); font-size: 12.5px; text-align: left; cursor: pointer; transition: background .12s ease, border-color .12s ease; }
 .napkin-ai-chip:hover, .napkin-ai-chip:focus-visible { background: var(--napkin-hover); border-color: color-mix(in srgb, var(--napkin-violet) 50%, transparent); }
 .napkin-ai-msg { font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
-.napkin-ai-msg.is-user { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: 14px 14px 4px 14px; background: var(--napkin-accent); color: var(--napkin-accent-text); white-space: pre-wrap; }
+.napkin-ai-msg.is-user { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: 14px 14px 4px 14px; background: var(--napkin-accent); color: var(--napkin-accent-text); }
+.napkin-ai-msg.is-user a { color: inherit; }
+.napkin-ai-msg.is-user code, .napkin-ai-msg.is-user pre { background: color-mix(in srgb, var(--napkin-accent-text) 16%, transparent); }
+.napkin-ai-msg.is-user blockquote { color: inherit; opacity: .85; border-left-color: color-mix(in srgb, var(--napkin-accent-text) 45%, transparent); }
+.napkin-ai-msg.is-user table { border-color: color-mix(in srgb, var(--napkin-accent-text) 35%, transparent); }
 .napkin-ai-msg.is-ai { display: flex; flex-direction: column; gap: 6px; }
 .napkin-ai-steps { display: flex; flex-direction: column; gap: 4px; }
 .napkin-ai-steps:empty { display: none; }
@@ -332,6 +336,14 @@ export const NAPKIN_UI_CSS = /* css */ `
 .napkin-ai-error { font-size: 12.5px; color: var(--napkin-red); }
 .napkin-ai-done { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--napkin-muted); }
 .napkin-ai-done .napkin-btn { height: 24px; padding: 0 6px; }
+.napkin-ai-actions { display: flex; align-items: center; gap: 4px; margin-left: -4px; }
+.napkin-ai-actions:empty { display: none; }
+.napkin-ai-actions .napkin-btn { height: 26px; color: var(--napkin-muted); }
+.napkin-ai-actions .napkin-btn:hover { color: var(--napkin-text); }
+.napkin-ai-copy { width: 26px; padding: 0; }
+.napkin-ai-copy svg, .napkin-ai-retry svg { width: 15px; height: 15px; }
+.napkin-ai-actions .napkin-ai-retry { color: var(--napkin-accent); }
+.napkin-ai-retry { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px 0 6px; font-size: 12px; }
 .napkin-ai-composer { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 12px; border-top: 1px solid var(--napkin-panel-border); }
 .napkin-ai-composer-row { display: flex; align-items: flex-end; gap: 6px; }
 .napkin-ai-attach { width: 32px; height: 40px; flex: none; color: var(--napkin-muted); }

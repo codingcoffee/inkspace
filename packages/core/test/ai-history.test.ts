@@ -37,6 +37,8 @@ describe('conversation history', () => {
   test('titles come from the first prompt, or the files', () => {
     expect(conversationTitle('  Draw   the\nsystem ')).toBe('Draw the system')
     expect(conversationTitle('x'.repeat(100))).toHaveLength(64)
+    expect(conversationTitle('Make a **plan** with\n- `api`\n- [db](https://x.io)')).toBe('Make a plan with api db')
+    expect(conversationTitle('# Title\n> quote snake_case_name')).toBe('Title quote snake_case_name')
     expect(conversationTitle('', [{ name: 'a.png' }, { name: 'b.pdf' }])).toBe('a.png, b.pdf')
     expect(conversationTitle('')).toBe('New conversation')
   })

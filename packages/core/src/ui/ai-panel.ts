@@ -298,7 +298,7 @@ export class AIPanel {
     this.conversation = c
     this.agent.messages = structuredClone(c.messages)
     this.switcherLabel.textContent = c.title
-    this.log.replaceChildren(...c.transcript.map((e) => (e.role === 'user' ? userBubble(e) : aiReply(e).el)))
+    this.log.replaceChildren(...c.transcript.map((e) => (e.role === 'user' ? userBubble(e) : aiReply(e, (text) => this.copy(text)).el)))
     if (!c.transcript.length) this.renderEmpty()
     this.scroll()
     this.input.focus()
@@ -378,18 +378,38 @@ export class AIPanel {
     const prompt = this.input.value.trim()
     const files = this.pending
     if ((!prompt && !files.length) || this.abort || this.running || !this.enabled) return
-    let finished!: () => void
-    this.running = new Promise<void>((resolve) => (finished = resolve))
-    const conversation = this.ensureConversation(prompt, files)
     this.input.value = ''
     this.pending = []
     this.renderPending()
     this.grow()
+    await this.submit(prompt, files)
+  }
+
+  /**
+   * Retry the last exchange after it failed: drop it from the log and the saved
+   * transcript, then send the same prompt and files again. The agent already
+   * removed the failed user turn from its history.
+   */
+  private async retry(failed: { prompt: string; files: AIAttachment[]; nodes: HTMLElement[]; entries: TranscriptEntry[] }) {
+    if (this.abort || this.running || !this.enabled) return
+    for (const n of failed.nodes) n.remove()
+    const c = this.conversation
+    if (c) c.transcript = c.transcript.filter((e) => !failed.entries.includes(e))
+    await this.submit(failed.prompt, failed.files)
+  }
+
+  private async submit(prompt: string, files: AIAttachment[]) {
+    let finished!: () => void
+    this.running = new Promise<void>((resolve) => (finished = resolve))
+    const conversation = this.ensureConversation(prompt, files)
     if (this.log.querySelector('.napkin-ai-empty')) this.log.replaceChildren()
+    // Only the latest failure can be retried.
+    for (const b of this.log.querySelectorAll('.napkin-ai-retry')) b.remove()
     const userEntry: TranscriptEntry = { role: 'user', text: prompt, ...(files.length ? { files: files.map((f) => ({ name: f.name, kind: f.kind, ...(f.thumb ? { thumb: f.thumb } : {}) })) } : {}) }
-    this.log.append(userBubble(userEntry))
+    const userEl = userBubble(userEntry)
+    this.log.append(userEl)
     const entry: AIEntry = { role: 'ai', text: '', steps: [] }
-    const reply = aiReply(entry)
+    const reply = aiReply(entry, (text) => this.copy(text))
     const typing = h('div', { class: 'napkin-ai-typing', 'aria-label': 'Thinking' }, h('span'), h('span'), h('span'))
     reply.el.append(typing)
     this.log.append(reply.el)
@@ -451,11 +471,27 @@ export class AIPanel {
         this.sendBtn.setAttribute('aria-label', 'Send')
         this.sendBtn.classList.remove('is-stop')
       }
-      this.scroll()
       entry.steps = entry.steps.filter((_s, i) => !openSteps.some((r) => r.index === i))
+      reply.refresh()
+      if (entry.error && conversation === this.conversation) {
+        reply.actions.append(h('button', {
+          class: 'napkin-btn napkin-btn-text napkin-ai-retry', type: 'button', html: `${ICONS.retry}<span>Retry</span>`,
+          on: { click: () => this.retry({ prompt, files, nodes: [userEl, reply.el], entries: [userEntry, entry] }) },
+        }))
+      }
+      this.scroll()
       await this.save(conversation, [userEntry, entry])
       this.running = null
       finished()
+    }
+  }
+
+  private async copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+      this.ui.toast('Copied')
+    } catch {
+      this.ui.toast('Could not copy to the clipboard.', { kind: 'error' })
     }
   }
 
@@ -489,7 +525,7 @@ function fileChip(a: { name: string; kind: string; thumb?: string; size?: number
 function userBubble(e: Extract<TranscriptEntry, { role: 'user' }>) {
   return h('div', { class: 'napkin-ai-user' },
     e.files?.length ? h('div', { class: 'napkin-ai-files is-sent' }, e.files.map((f) => fileChip(f))) : null,
-    e.text ? h('div', { class: 'napkin-ai-msg is-user' }, e.text) : null,
+    e.text ? h('div', { class: 'napkin-ai-msg is-user napkin-md', html: renderMarkdown(e.text) }) : null,
   )
 }
 
@@ -504,14 +540,29 @@ function doneEl(n: number, onUndo?: () => void) {
   )
 }
 
-/** An assistant reply; a restored one (no live undo) shows its outcome without the Undo button. */
-function aiReply(e: AIEntry) {
+/**
+ * An assistant reply; a restored one (no live undo) shows its outcome without
+ * the Undo button. The action row (copy, retry) sits at the bottom; call
+ * `refresh()` once the reply is complete to show it.
+ */
+function aiReply(e: AIEntry, onCopy: (text: string) => void) {
   const steps = h('div', { class: 'napkin-ai-steps' }, e.steps.map((s) => stepEl(s)))
   const text = h('div', { class: 'napkin-ai-text napkin-md', html: e.text ? renderMarkdown(e.text) : '' })
   const el = h('div', { class: 'napkin-ai-msg is-ai' }, steps, text)
   if (e.error) for (const line of e.error.split('\n')) el.append(h('div', { class: 'napkin-ai-error' }, line))
   if (e.changed) el.append(doneEl(e.changed))
-  return { el, steps, text }
+  const copy = h('button', {
+    class: 'napkin-btn napkin-btn-sm napkin-ai-copy', type: 'button', 'aria-label': 'Copy reply', title: 'Copy as Markdown', html: ICONS.copy,
+    on: { click: () => onCopy(e.text.trim()) },
+  })
+  const actions = h('div', { class: 'napkin-ai-actions' })
+  const refresh = () => {
+    if (e.text.trim()) actions.prepend(copy)
+    else copy.remove()
+    el.append(actions)
+  }
+  if (e.text.trim() || e.error) refresh()
+  return { el, steps, text, actions, refresh }
 }
 
 function toolLabel(name: string, done = false) {

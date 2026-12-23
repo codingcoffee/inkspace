@@ -137,7 +137,14 @@ export function defaultConversationStore(): ConversationStore {
 
 /** A short title from the first prompt. */
 export function conversationTitle(prompt: string, files: { name: string }[] = []): string {
-  const line = prompt.replace(/\s+/g, ' ').trim()
+  const line = prompt
+    .replace(/```[^\n]*\n?/g, ' ') // fence markers
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') // links and images keep their text
+    .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)/gm, '') // block markers
+    .replace(/(\*\*|~~|\*|`)(?=\S)([^]*?\S)\1/g, '$2') // emphasis and code
+    .replace(/(^|[^\w])(__?)(?=\S)([^]*?\S)\2(?![\w])/g, '$1$3') // _emphasis_, but not snake_case
+    .replace(/\s+/g, ' ')
+    .trim()
   if (line) return line.length > 64 ? `${line.slice(0, 63).trimEnd()}…` : line
   return files.length ? files.map((f) => f.name).join(', ').slice(0, 64) : 'New conversation'
 }
