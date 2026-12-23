@@ -61,3 +61,41 @@ describe('highlight op', () => {
     expect(store.getShape(res.ids.$s!)!.text).toBe('buy ==milk==')
   })
 })
+
+describe('mark op', () => {
+  test('draws a highlighter stroke over each shape', () => {
+    const store = new NapkinStore()
+    const res = applyOps(store, [
+      { op: 'create', shape: { id: '$a', type: 'rect', x: 0, y: 0, w: 200, h: 80, text: 'API' } },
+      { op: 'create', shape: { id: '$b', type: 'sticky', x: 400, y: 0, text: 'idea' } },
+      { op: 'mark', ids: ['$a', '$b'] },
+      { op: 'mark', ids: ['$a'], style: 'circle', color: 'red', id: '$ring' },
+    ])
+    expect(res.errors).toEqual([])
+    const marks = store.allShapes().filter((s) => s.type === 'draw')
+    expect(marks.length).toBe(3)
+    for (const m of marks) {
+      expect(m.props.highlighter).toBe(true)
+      expect((m.props.points as number[]).length % 3).toBe(0)
+    }
+    const swipe = marks.find((m) => m.x < 100 && m.meta.mark === 'highlight')!
+    expect(swipe.props.color).toBe('yellow')
+    // Covers the rect it marks.
+    expect(swipe.x).toBeLessThanOrEqual(0)
+    expect(swipe.x + swipe.w).toBeGreaterThanOrEqual(200)
+    const ring = store.getShape(res.ids.$ring!)!
+    expect(ring.props.color).toBe('red')
+    expect(ring.x).toBeLessThan(0)
+    expect(ring.y + ring.h).toBeGreaterThan(80)
+  })
+
+  test('marks a box, and needs a target', () => {
+    const store = new NapkinStore()
+    const ok = applyOps(store, [{ op: 'mark', box: { x: 10, y: 10, w: 300, h: 20 }, style: 'underline' }])
+    expect(ok.errors).toEqual([])
+    const line = store.getShape(ok.created[0]!)!
+    expect(line.y).toBeGreaterThan(25)
+    expect(applyOps(store, [{ op: 'mark' }]).errors[0]!.message).toContain('ids or a box')
+    expect(applyOps(store, [{ op: 'mark', ids: ['shape:nope'] }]).errors[0]!.message).toContain('unknown shape')
+  })
+})
