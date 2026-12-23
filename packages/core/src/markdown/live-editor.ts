@@ -17,15 +17,16 @@
 import * as Y from 'yjs'
 import { simpleDiff } from '../utils/misc'
 import { transformIndex, type MarkdownEditorOptions, type RemoteCaret } from './editor'
+import { htmlBlockEnds, htmlBlockStart, isTableStart } from './gfm'
 import { escapeHtml, renderMarkdown, safeUrl } from './render'
 
 export type LiveEditorOptions = MarkdownEditorOptions
 
-type Kind = 'p' | 'blank' | 'h' | 'ul' | 'ol' | 'task' | 'quote' | 'hr' | 'fence' | 'code' | 'table'
+type Kind = 'p' | 'blank' | 'h' | 'setext' | 'ul' | 'ol' | 'task' | 'quote' | 'hr' | 'fence' | 'code' | 'icode' | 'table' | 'html' | 'ref' | 'fndef'
 
 interface LineInfo {
   kind: Kind
-  /** Index of the first line of the block this line belongs to (tables, fenced code). */
+  /** First and last line of the block this line belongs to (paragraphs, tables, code, HTML). */
   block: number
   blockEnd: number
   level?: number
@@ -33,55 +34,166 @@ interface LineInfo {
   done?: boolean
   first?: boolean
   last?: boolean
+  /** Alert kind for quote lines under `> [!NOTE]` and friends. */
+  alert?: string
+  /** A line that ends with a hard break (two spaces or a backslash). */
+  hard?: boolean
 }
 
-const RE_FENCE = /^(\s*)(```+|~~~+)(.*)$/
-const RE_H = /^(\s{0,3}#{1,6}[ \t]+)(.*)$/
-const RE_HR = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/
-const RE_QUOTE = /^(\s{0,3}>[ \t]?)(.*)$/
-const RE_LI = /^(\s*)([-*+]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?(.*)$/
-const RE_TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/
+const RE_FENCE = /^( {0,3})(`{3,}|~{3,})(.*)$/
+const RE_FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
+const RE_H = /^( {0,3}#{1,6}(?:[ \t]+|$))(.*)$/
+const RE_SETEXT = /^ {0,3}(=+|-+)[ \t]*$/
+const RE_HR = /^ {0,3}([-*_])([ \t]*\1){2,}[ \t]*$/
+const RE_QUOTE = /^( {0,3}>[ \t]?)(.*)$/
+const RE_LI = /^(\s*)([-*+]|\d{1,9}[.)])([ \t]+|$)(\[[ xX]\](?:[ \t]+|$))?(.*)$/
+const RE_REF = /^ {0,3}\[(?!\^)(?:[^\]\\]|\\.)+\]:[ \t]*\S/
+const RE_FNDEF = /^( {0,3}\[\^[^\]\s]+\]:[ \t]?)(.*)$/
+const RE_ALERT = /^\[!(note|tip|important|warning|caution)\][ \t]*$/i
 
-/** Classify every line, grouping fenced code and tables into blocks. */
+const indentOf = (l: string) => {
+  let c = 0
+  for (const ch of l) {
+    if (ch === ' ') c++
+    else if (ch === '\t') c += 4 - (c % 4)
+    else break
+  }
+  return c
+}
+
+/** A list item line, by the parser's rules (ordered lists interrupt a paragraph only from 1). */
+function listItem(line: string, afterParagraph: boolean): RegExpExecArray | null {
+  if (indentOf(line) >= 4 && afterParagraph) return null
+  const m = RE_LI.exec(line)
+  if (!m) return null
+  if (afterParagraph && (!m[5]!.trim() && !m[4] || (/\d/.test(m[2]!) && parseInt(m[2]!, 10) !== 1))) return null
+  return m
+}
+
+/**
+ * Classify every line by GFM's block rules, grouping paragraphs, tables,
+ * code and HTML into blocks. Only an approximation of the parser where
+ * containers nest (lists in quotes and so on), which is fine for display.
+ */
 export function analyzeLines(lines: string[]): LineInfo[] {
   const out: LineInfo[] = []
-  for (let i = 0; i < lines.length; i++) {
+  const n = lines.length
+  let inList = false
+  let alert = ''
+  const one = (i: number, info: Omit<LineInfo, 'block' | 'blockEnd'>) => (out[i] = { ...info, block: i, blockEnd: i })
+  const span = (from: number, to: number, make: (k: number) => Omit<LineInfo, 'block' | 'blockEnd'>) => {
+    for (let k = from; k <= to; k++) out[k] = { ...make(k), block: from, blockEnd: to }
+  }
+  let i = 0
+  while (i < n) {
     const line = lines[i]!
-    const fence = RE_FENCE.exec(line)
-    if (fence) {
-      let j = i + 1
-      while (j < lines.length && !(RE_FENCE.exec(lines[j]!)?.[2]!.startsWith(fence[2]!))) j++
-      const end = Math.min(j, lines.length - 1)
-      for (let k = i; k <= end; k++) {
-        const isFence = k === i || (k === j && j < lines.length)
-        out.push({ kind: isFence ? 'fence' : 'code', block: i, blockEnd: end, first: k === i + 1, last: k === end - 1 || (k === end && j >= lines.length) })
+    const prev = out[i - 1]
+    const afterPara = prev?.kind === 'p'
+    const ind = indentOf(line)
+    if (!line.trim()) {
+      one(i, { kind: 'blank' })
+      alert = ''
+      i++
+      continue
+    }
+    if (inList && ind < 2 && prev?.kind === 'blank' && !RE_LI.test(line)) inList = false
+    // Indented code: four spaces, not continuing a paragraph or a list item.
+    if (ind >= 4 && !afterPara && !inList && prev?.kind !== 'ul' && prev?.kind !== 'ol' && prev?.kind !== 'task') {
+      let end = i
+      for (let j = i + 1; j < n && (!lines[j]!.trim() || indentOf(lines[j]!) >= 4); j++) if (lines[j]!.trim()) end = j
+      span(i, end, (k) => ({ kind: lines[k]!.trim() ? 'icode' : 'blank', first: k === i, last: k === end }))
+      i = end + 1
+      continue
+    }
+    if (ind < 4) {
+      const fence = RE_FENCE.exec(line)
+      if (fence && !(fence[2]![0] === '`' && fence[3]!.includes('`'))) {
+        let j = i + 1
+        for (; j < n; j++) {
+          const c = RE_FENCE_CLOSE.exec(lines[j]!)
+          if (c && c[1]![0] === fence[2]![0] && c[1]!.length >= fence[2]!.length) break
+        }
+        const end = Math.min(j, n - 1)
+        span(i, end, (k) => ({ kind: k === i || (k === j && j < n) ? 'fence' : 'code', first: k === i + 1, last: k === end - 1 || (k === end && j >= n) }))
+        i = end + 1
+        continue
       }
-      i = end
-      continue
-    }
-    // Same rules as the renderer, so the rendered table and its source line up.
-    if (line.includes('|') && i + 1 < lines.length && RE_TABLE_SEP.test(lines[i + 1]!)) {
-      let j = i + 2
-      while (j < lines.length && lines[j]!.includes('|') && lines[j]!.trim()) j++
-      for (let k = i; k < j; k++) out.push({ kind: 'table', block: i, blockEnd: j - 1 })
-      i = j - 1
-      continue
-    }
-    const one = (info: Omit<LineInfo, 'block' | 'blockEnd'>) => out.push({ ...info, block: i, blockEnd: i })
-    if (!line.trim()) one({ kind: 'blank' })
-    else if (RE_H.test(line)) one({ kind: 'h', level: RE_H.exec(line)![1]!.trim().length })
-    else if (RE_HR.test(line)) one({ kind: 'hr' })
-    else if (RE_QUOTE.test(line)) one({ kind: 'quote' })
-    else {
-      const li = RE_LI.exec(line)
+      // Setext heading: the paragraph above becomes a heading.
+      if (afterPara && RE_SETEXT.test(line)) {
+        const start = prev!.block
+        const level = line.trim()[0] === '=' ? 1 : 2
+        span(start, i, (k) => (k === i ? { kind: 'setext' } : { kind: 'h', level }))
+        i++
+        continue
+      }
+      const html = htmlBlockStart(line, afterPara)
+      if (html) {
+        let end = i
+        if (html <= 5) while (end < n - 1 && !htmlBlockEnds(html, lines[end]!)) end++
+        else while (end < n - 1 && lines[end + 1]!.trim()) end++
+        span(i, end, () => ({ kind: 'html' }))
+        i = end + 1
+        continue
+      }
+      if (RE_HR.test(line)) {
+        one(i, { kind: 'hr' })
+        i++
+        continue
+      }
+      const h = RE_H.exec(line)
+      if (h) {
+        one(i, { kind: 'h', level: h[1]!.trim().length })
+        i++
+        continue
+      }
+      const q = RE_QUOTE.exec(line)
+      if (q) {
+        if (prev?.kind !== 'quote') alert = RE_ALERT.exec(q[2]!.trim())?.[1]!.toLowerCase() ?? ''
+        one(i, { kind: 'quote', alert: alert || undefined })
+        i++
+        continue
+      }
+      const li = listItem(line, afterPara)
       if (li) {
-        const indent = Math.floor(li[1]!.replace(/\t/g, '  ').length / 2)
-        if (li[4]) one({ kind: 'task', indent, done: /x/i.test(li[4]) })
-        else one({ kind: /\d/.test(li[2]!) ? 'ol' : 'ul', indent })
-      } else one({ kind: 'p' })
+        inList = true
+        const indent = Math.floor(li[1]!.replace(/\t/g, '    ').length / 2)
+        if (li[4]) one(i, { kind: 'task', indent, done: /x/i.test(li[4]) })
+        else one(i, { kind: /\d/.test(li[2]!) ? 'ol' : 'ul', indent })
+        i++
+        continue
+      }
+      if (!afterPara && RE_FNDEF.test(line)) {
+        one(i, { kind: 'fndef' })
+        i++
+        continue
+      }
+      if (!afterPara && RE_REF.test(line)) {
+        one(i, { kind: 'ref' })
+        i++
+        continue
+      }
+      // Table: a delimiter row under this line, unless that row is something else first.
+      const next = lines[i + 1]
+      if (next !== undefined && !RE_SETEXT.test(next) && !RE_HR.test(next) && !RE_LI.test(next) && isTableStart(line, next)) {
+        let j = i + 2
+        while (j < n && lines[j]!.trim() && !startsBlock(lines[j]!)) j++
+        span(i, j - 1, () => ({ kind: 'table' }))
+        i = j
+        continue
+      }
     }
+    // Paragraph text (continuing the paragraph above, if any).
+    const start = afterPara ? prev!.block : i
+    out[i] = { kind: 'p', block: start, blockEnd: i, hard: / {2,}$|\\$/.test(line) }
+    for (let k = start; k < i; k++) out[k]!.blockEnd = i
+    i++
   }
   return out
+}
+
+/** Whether a line starts a block that ends a table. */
+function startsBlock(line: string): boolean {
+  return indentOf(line) < 4 && (RE_QUOTE.test(line) || RE_H.test(line) || RE_FENCE.test(line) || RE_HR.test(line) || RE_LI.test(line) || htmlBlockStart(line, false) > 0)
 }
 
 /** One cell of a table row: its content [from, to) and its segment [start, end) between pipes, as line offsets. */
@@ -197,23 +309,71 @@ export function liveInline(src: string): string {
       }
     }
     if (c === '[') {
-      const link = /^\[([^\]]*)\]\(([^)]*)\)/.exec(src.slice(i))
+      const rest = src.slice(i)
+      const link = /^\[((?:[^\]\\]|\\.)*)\]\(((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"]*")?)\)/.exec(rest)
       if (link) {
         out += mark('[') + `<span class="md-link">${liveInline(link[1]!)}</span>` + mark(`](${link[2]})`, ' md-url')
         i += link[0].length
         continue
       }
+      const fn = /^\[\^([^\]\s]+)\]/.exec(rest)
+      if (fn) {
+        out += mark('[^') + `<sup class="md-fnref">${escapeHtml(fn[1]!)}</sup>` + mark(']')
+        i += fn[0].length
+        continue
+      }
+      const ref = /^\[((?:[^\]\\]|\\.)+)\]\[([^\]]*)\]/.exec(rest)
+      if (ref) {
+        out += mark('[') + `<span class="md-link">${liveInline(ref[1]!)}</span>` + mark(`][${ref[2]}]`, ' md-url')
+        i += ref[0].length
+        continue
+      }
     }
-    if (c === 'h' && (i === 0 || /[\s(]/.test(src[i - 1]!))) {
-      const url = /^https?:\/\/[^\s<]+[^\s<.,;:!?)]/.exec(src.slice(i))
+    if (c === '<') {
+      const rest = src.slice(i)
+      const auto = /^<([A-Za-z][A-Za-z0-9.+-]{1,31}:[^<>\x00-\x20]*|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)>/.exec(rest)
+      if (auto) {
+        out += mark('<') + `<span class="md-link">${escapeHtml(auto[1]!)}</span>` + mark('>')
+        i += auto[0].length
+        continue
+      }
+      // Simple inline HTML renders as itself; the tags show while editing that line.
+      const tag = /^<(b|i|em|strong|del|s|strike|sub|sup|kbd|mark|u|ins|small|q|var|samp|code)>/i.exec(rest)
+      const close = tag ? rest.toLowerCase().indexOf(`</${tag[1]!.toLowerCase()}>`, tag[0].length) : -1
+      if (tag && close > 0) {
+        const t = tag[1]!.toLowerCase()
+        const inner = rest.slice(tag[0].length, close)
+        out += mark(tag[0]) + `<${t}>${t === 'code' ? escapeHtml(inner) : liveInline(inner)}</${t}>` + mark(rest.slice(close, close + t.length + 3))
+        i += close + t.length + 3
+        continue
+      }
+      const any = /^<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>|^<!--[\s\S]*?-->/.exec(rest)
+      if (any) {
+        out += `<span class="md-html">${escapeHtml(any[0])}</span>`
+        i += any[0].length
+        continue
+      }
+    }
+    const boundary = i === 0 || /[\s(*_~]/.test(src[i - 1]!)
+    if ((c === 'h' || c === 'w' || c === 'f') && boundary) {
+      const url = /^(?:https?:\/\/|ftp:\/\/|www\.)[\w-]+(?:\.[\w-]+)*[^\s<]*/.exec(src.slice(i))
       if (url) {
-        out += `<span class="md-link">${escapeHtml(url[0])}</span>`
-        i += url[0].length
+        const link = url[0].replace(/[?!.,:*_~]+$/, '')
+        out += `<span class="md-link">${escapeHtml(link)}</span>`
+        i += link.length
+        continue
+      }
+    }
+    if (/[\w.+-]/.test(c) && (i === 0 || !/[\w.+-]/.test(src[i - 1]!))) {
+      const email = /^[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(src.slice(i))
+      if (email && !/[-_]$/.test(email[0])) {
+        out += `<span class="md-link">${escapeHtml(email[0])}</span>`
+        i += email[0].length
         continue
       }
     }
     let matched = false
-    for (const [m, tag] of [['**', 'strong'], ['__', 'strong'], ['~~', 'del'], ['==', 'mark'], ['*', 'em'], ['_', 'em']] as const) {
+    for (const [m, tag] of [['**', 'strong'], ['__', 'strong'], ['~~', 'del'], ['==', 'mark'], ['*', 'em'], ['_', 'em'], ['~', 'del']] as const) {
       if (!src.startsWith(m, i)) continue
       const inner = i + m.length
       if (inner >= n || /\s/.test(src[inner]!)) continue
@@ -239,11 +399,22 @@ function renderLine(line: string, info: LineInfo): string {
     case 'blank':
       return line ? escapeHtml(line) : '<br>'
     case 'h': {
-      const m = RE_H.exec(line)!
-      return mark(m[1]!) + (liveInline(m[2]!) || '<br>')
+      const m = RE_H.exec(line)
+      if (!m) return liveInline(line) || '<br>' // setext heading text
+      return mark(m[1]!) + (liveInline(m[2]!.replace(/[ \t]+#+[ \t]*$/, '')) || '<br>') + mark(/[ \t]+#+[ \t]*$/.exec(m[2]!)?.[0] ?? '')
+    }
+    case 'fndef': {
+      const m = RE_FNDEF.exec(line)!
+      return `<span class="md-fn-label">${escapeHtml(m[1]!)}</span>` + (liveInline(m[2]!) || '<br>')
     }
     case 'quote': {
       const m = RE_QUOTE.exec(line)!
+      const alert = RE_ALERT.exec(m[2]!.trim())
+      if (alert && info.alert) {
+        // `> [!NOTE]` shows as the alert's title until the caret is on it.
+        const title = alert[1]![0]!.toUpperCase() + alert[1]!.slice(1).toLowerCase()
+        return mark(m[1]!) + mark(m[2]!) + `<span data-deco contenteditable="false" class="md-alert-title">${title}</span>`
+      }
       return mark(m[1]!) + (liveInline(m[2]!) || '<br>')
     }
     case 'ul':
@@ -256,8 +427,11 @@ function renderLine(line: string, info: LineInfo): string {
     }
     case 'hr':
     case 'fence':
-      return escapeHtml(line) || '<br>'
+    case 'setext':
     case 'code':
+    case 'icode':
+    case 'html':
+    case 'ref':
       return escapeHtml(line) || '<br>'
     case 'table':
       return line.split('|').map((cell) => liveInline(cell)).join(mark('|')) || '<br>'
@@ -266,9 +440,12 @@ function renderLine(line: string, info: LineInfo): string {
   }
 }
 
-function lineClass(info: LineInfo): string {
+function lineClass(info: LineInfo, i: number): string {
   const c = ['md-line', `ml-${info.kind}`]
   if (info.kind === 'h') c.push(`ml-h${info.level}`)
+  if (info.alert) c.push('ml-alert', `ml-alert-${info.alert}`)
+  // Lines of one paragraph show joined (as rendered) until the caret enters it.
+  if (info.kind === 'p' && info.block !== info.blockEnd) c.push(i === info.blockEnd ? 'ml-para ml-plast' : info.hard ? 'ml-para ml-hard' : 'ml-para')
   if (info.done) c.push('ml-done')
   if (info.first) c.push('ml-code-first')
   if (info.last) c.push('ml-code-last')
@@ -406,7 +583,7 @@ export class LiveMarkdownEditor {
     const infos = analyzeLines(lines)
     const sigs = lines.map((l, i) => {
       const f = infos[i]!
-      return `${lineClass(f)}|${f.indent ?? ''}|${l}`
+      return `${lineClass(f, i)}|${f.indent ?? ''}|${l}`
     })
     // Patch only the lines that changed (common prefix and suffix stay).
     const old = this.sigs
@@ -419,10 +596,10 @@ export class LiveMarkdownEditor {
     const fresh: HTMLElement[] = []
     for (let i = p; i < sigs.length - s; i++) {
       const el = document.createElement('div')
-      el.className = lineClass(infos[i]!)
+      el.className = lineClass(infos[i]!, i)
       if (infos[i]!.indent !== undefined) el.style.setProperty('--indent', String(infos[i]!.indent))
       el.innerHTML = renderLine(lines[i]!, infos[i]!)
-      if (infos[i]!.kind === 'code' || infos[i]!.kind === 'fence' || infos[i]!.kind === 'table') el.spellcheck = false
+      if (/^(code|icode|fence|table|html|ref)$/.test(infos[i]!.kind)) el.spellcheck = false
       fresh.push(el)
     }
     for (const r of removed) r.remove()

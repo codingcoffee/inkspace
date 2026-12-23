@@ -1322,6 +1322,23 @@ export class Editor extends Emitter<EditorEvents> {
       return true
     }
     const link = target.closest('a[href]') as HTMLAnchorElement | null
+    const href = link?.getAttribute('href') ?? ''
+    if (link && shapeEl && href.startsWith('#')) {
+      // In-doc links (headings, footnotes) scroll within their own doc.
+      e.preventDefault()
+      let name = href.slice(1)
+      try {
+        name = decodeURIComponent(name)
+      } catch {}
+      const dest = [...shapeEl.querySelectorAll<HTMLElement>('[data-anchor]')].find((el) => el.dataset.anchor === name)
+      const body = dest?.closest<HTMLElement>('.napkin-doc-body')
+      if (dest && body) {
+        const box = body.getBoundingClientRect()
+        const scale = box.height / (body.offsetHeight || 1) || 1
+        body.scrollTop += (dest.getBoundingClientRect().top - box.top) / scale - 8
+      }
+      return true
+    }
     if (link && (e.metaKey || e.ctrlKey)) {
       window.open(link.href, '_blank', 'noopener,noreferrer')
       return true

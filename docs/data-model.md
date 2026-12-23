@@ -35,8 +35,16 @@ interface ShapeRecord {
 }
 ```
 
-`text` is always **markdown**. In the CRDT it is a `Y.Text`, so two people typing in the
-same doc card merge character by character. Everywhere else it is a plain string.
+`text` is always **markdown**, specifically GitHub Flavored Markdown: CommonMark plus
+tables, task lists, strikethrough and extended autolinks, with GitHub's footnotes and
+alerts (`> [!NOTE]`), plus one napkin extension, `==highlight==`. Doc cards follow
+GitHub's `.md` file rules, so a single newline joins lines. Stickies, labels and comments
+keep every line break, as GitHub comments do. Raw HTML is filtered through an allowlist
+like GitHub's (`<details>`, `<kbd>`, `<sub>`, … stay; scripts, styles, event handlers and
+unsafe URLs go).
+
+In the CRDT it is a `Y.Text`, so two people typing in the same doc card merge character
+by character. Everywhere else it is a plain string.
 
 Agents mark what they create with `meta.source`, for example
 `{ "agent": "Claude", "prompt": "…" }`, so a UI can show where content came from.

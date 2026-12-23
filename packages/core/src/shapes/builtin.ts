@@ -39,12 +39,17 @@ const q = <T extends Element = HTMLElement>(el: Element, sel: string) => el.quer
 
 const renderedText = new WeakMap<Element, string>()
 /** Render markdown into an element, skipping work when unchanged. */
-export function setMarkdown(el: HTMLElement, text: string) {
+/**
+ * Render a shape's markdown into its element. Doc cards follow GitHub's .md
+ * file rules (single line breaks join); short text (stickies, labels) keeps
+ * every line break, like a GitHub comment.
+ */
+export function setMarkdown(el: HTMLElement, text: string, doc = false) {
   // The markdown editor owns the element while editing.
   if (el.classList.contains('is-editing')) return
   if (renderedText.get(el) === text) return
   renderedText.set(el, text)
-  el.innerHTML = text ? renderMarkdown(text, { interactiveTasks: true }) : ''
+  el.innerHTML = text ? renderMarkdown(text, { interactiveTasks: true, breaks: !doc }) : ''
 }
 
 /** Forget cached markdown so the next setMarkdown re-renders (after editing ends). */
@@ -284,7 +289,7 @@ const docUtil: ShapeUtil = {
     const color = shape.props.color as Color
     card.style.setProperty('--doc-accent', color === 'white' || color === 'black' ? 'transparent' : colorVar(color))
     const body = q(el, '.napkin-doc-body')
-    setMarkdown(body, shape.text)
+    setMarkdown(body, shape.text, true)
     body.classList.toggle('is-empty', !shape.text.trim())
   },
   getTextHost: (el) => q(el, '.napkin-doc-body'),

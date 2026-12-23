@@ -25,7 +25,10 @@ describe('live editor', () => {
   test('inline renders real formatting tags', () => {
     expect(liveInline('**b**')).toContain('<strong>')
     expect(liveInline('==m==')).toContain('<mark>')
-    expect(liveInline('<b>x</b>')).not.toContain('<b>')
+    expect(liveInline('<b>x</b>')).toContain('<b>x</b>') // simple inline HTML renders
+    expect(liveInline('<script>alert(1)</script>')).not.toContain('<script')
+    expect(liveInline('<img src=x onerror=alert(1)>')).not.toContain('<img')
+    expect(liveInline('<b onclick=alert(1)>x</b>')).not.toContain('<b ')
     expect(liveInline('![x](javascript:alert(1))')).not.toContain('<img')
   })
 
@@ -72,4 +75,22 @@ describe('live editor', () => {
     expect(html).toContain('<strong>')
     expect(html).toContain('md-cell-missing') // the short last row
   })
+
+  test('follows GFM block rules', () => {
+    const kinds = (src: string) => analyzeLines(src.split('\n')).map((l) => l.kind)
+    expect(kinds('Title\n---')).toEqual(['h', 'setext'])
+    expect(kinds('---')).toEqual(['hr'])
+    expect(kinds('para\n\n    code\n    more')).toEqual(['p', 'blank', 'icode', 'icode'])
+    expect(kinds('para\n    lazy')).toEqual(['p', 'p'])
+    expect(kinds('- item\n\n    nested para')).toEqual(['ul', 'blank', 'p'])
+    expect(kinds('<details>\n<summary>x</summary>\n\nbody')).toEqual(['html', 'html', 'blank', 'p'])
+    expect(kinds('[ref]: https://a.b\n[^1]: note')).toEqual(['ref', 'fndef'])
+    expect(kinds('a | b\n- | -')).toEqual(['p', 'ul']) // a list item wins over a delimiter row
+    expect(kinds('a | b\n-- | --\nrow\n> q')).toEqual(['table', 'table', 'table', 'quote'])
+    expect(kinds('one\n2. two')).toEqual(['p', 'p']) // only 1. interrupts a paragraph
+    const info = analyzeLines(['first', 'second', 'third'])
+    expect(info.map((l) => [l.block, l.blockEnd])).toEqual([[0, 2], [0, 2], [0, 2]])
+    expect(analyzeLines(['> [!TIP]', '> text'])[1]!.alert).toBe('tip')
+  })
 })
+

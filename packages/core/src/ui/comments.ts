@@ -32,7 +32,7 @@ export function extractMentions(body: string): string[] {
 
 /** Markdown for comments: rendered safely, with @mentions highlighted. */
 function renderBody(body: string) {
-  const html = renderMarkdown(body)
+  const html = renderMarkdown(body, { breaks: true })
   return html.replace(/(^|[\s(>])@([\w.-]{1,40})/g, '$1<span class="napkin-mention">@$2</span>')
 }
 

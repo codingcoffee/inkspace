@@ -569,7 +569,7 @@ export class AIPanel {
         }
         case 'text':
           entry.text += e.text
-          reply.text.innerHTML = renderMarkdown(entry.text)
+          reply.text.innerHTML = renderMarkdown(entry.text, { breaks: true })
           break
         case 'tool-start': {
           // Text before a tool call is narration; start a fresh paragraph afterwards.
@@ -672,7 +672,7 @@ function fileChip(a: { name: string; kind: string; thumb?: string; size?: number
 function userBubble(e: Extract<TranscriptEntry, { role: 'user' }>) {
   return h('div', { class: 'napkin-ai-user' },
     e.files?.length ? h('div', { class: 'napkin-ai-files is-sent' }, e.files.map((f) => fileChip(f))) : null,
-    e.text ? h('div', { class: 'napkin-ai-msg is-user napkin-md', html: renderMarkdown(e.text) }) : null,
+    e.text ? h('div', { class: 'napkin-ai-msg is-user napkin-md', html: renderMarkdown(e.text, { breaks: true }) }) : null,
   )
 }
 
@@ -694,7 +694,7 @@ function doneEl(n: number, onUndo?: () => void) {
  */
 function aiReply(e: AIEntry, onCopy: (text: string) => void) {
   const steps = h('div', { class: 'napkin-ai-steps' }, e.steps.map((s) => stepEl(s)))
-  const text = h('div', { class: 'napkin-ai-text napkin-md', html: e.text ? renderMarkdown(e.text) : '' })
+  const text = h('div', { class: 'napkin-ai-text napkin-md', html: e.text ? renderMarkdown(e.text, { breaks: true }) : '' })
   const el = h('div', { class: 'napkin-ai-msg is-ai' }, steps, text)
   if (e.error) for (const line of e.error.split('\n')) el.append(h('div', { class: 'napkin-ai-error' }, line))
   if (e.changed) el.append(doneEl(e.changed))
