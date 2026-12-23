@@ -4,7 +4,7 @@
  * Conversations are saved (by default in this browser, per board) and can be
  * reopened from the conversation switcher.
  */
-import type { AIAdapter } from '../ai/adapter'
+import type { AIAdapter, AIStatus } from '../ai/adapter'
 import { AIAgent, type AgentEvent } from '../ai/agent'
 import { ATTACHMENT_LIMITS, AttachmentError, attachmentBlocks, attachmentsSize, readAttachment, type AIAttachment } from '../ai/attachments'
 import { conversationTitle, defaultConversationStore, type Conversation, type ConversationStore, type TranscriptEntry } from '../ai/history'
@@ -26,6 +26,10 @@ export interface AIPanelOptions {
   history?: ConversationStore | false
   /** Allow attaching files (images, PDFs, text). Default true. */
   attachments?: boolean
+  /** Show the model and thinking-level pickers when the server offers a choice. Default true. */
+  pickers?: boolean
+  /** localStorage key prefix for the picks (default 'napkin:ai'); false keeps them for the session only. */
+  rememberPicks?: string | false
 }
 
 const DEFAULT_SUGGESTIONS = [
@@ -60,6 +64,10 @@ export class AIPanel {
   private store: ConversationStore | null
   private conversation: Conversation | null = null
   private enabled = true
+  private optionsRow: HTMLElement
+  private modelBtn: HTMLButtonElement
+  private effortBtn: HTMLButtonElement
+  private status: AIStatus | null = null
 
   constructor(private editor: Editor, private ui: NapkinUI, private options: AIPanelOptions) {
     this.agent = new AIAgent(editor, options.adapter, { name: options.name, docId: options.docId })
@@ -95,11 +103,22 @@ export class AIPanel {
     }
     composerRow.append(this.input, this.sendBtn)
 
+    // Model and thinking pickers (shown once the server says there is a choice).
+    this.modelBtn = h('button', {
+      class: 'napkin-ai-pick', type: 'button', 'aria-haspopup': 'listbox', 'data-tip': 'Model',
+      on: { click: () => this.openModelPicker() },
+    }) as HTMLButtonElement
+    this.effortBtn = h('button', {
+      class: 'napkin-ai-pick', type: 'button', 'aria-haspopup': 'listbox', 'data-tip': 'How much the model thinks before answering',
+      on: { click: () => this.openEffortPicker() },
+    }) as HTMLButtonElement
+    this.optionsRow = h('div', { class: 'napkin-ai-options', hidden: true }, this.modelBtn, this.effortBtn)
+
     this.el = h('div', { class: 'napkin-ai' },
       h('div', { class: 'napkin-ai-bar' }, this.switcher, newChat),
       this.notice,
       this.log,
-      h('div', { class: 'napkin-ai-composer' }, this.contextEl, this.filesEl, composerRow),
+      h('div', { class: 'napkin-ai-composer' }, this.contextEl, this.filesEl, composerRow, this.optionsRow),
       this.dropHint,
     )
     this.input.addEventListener('keydown', (e) => {
@@ -147,6 +166,8 @@ export class AIPanel {
 
   private async checkStatus() {
     const s = await this.options.adapter.status?.()
+    this.status = s ?? null
+    if (s?.enabled) this.setupPickers(s)
     if (s && !s.enabled) {
       this.enabled = false
       this.notice.hidden = false
@@ -158,6 +179,105 @@ export class AIPanel {
       this.notice.hidden = false
       this.notice.textContent = s.message
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Model and thinking pickers
+  // ---------------------------------------------------------------------------
+
+  private pickKey(name: 'model' | 'effort') {
+    const prefix = this.options.rememberPicks ?? 'napkin:ai'
+    return prefix === false ? null : `${prefix}-${name}`
+  }
+
+  private loadPick(name: 'model' | 'effort'): string | undefined {
+    const key = this.pickKey(name)
+    try {
+      return (key && localStorage.getItem(key)) || undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  private savePick(name: 'model' | 'effort', value: string | undefined) {
+    const key = this.pickKey(name)
+    if (!key) return
+    try {
+      if (value) localStorage.setItem(key, value)
+      else localStorage.removeItem(key)
+    } catch {
+      // Storage unavailable (private mode, sandboxed iframe): keep the pick for this session only.
+    }
+  }
+
+  private setupPickers(s: AIStatus) {
+    if (this.options.pickers === false) return
+    const models = s.models ?? []
+    const efforts = s.efforts ?? []
+    // Restore earlier picks that this server still offers.
+    const model = this.loadPick('model')
+    this.agent.model = model && models.includes(model) && model !== s.model ? model : undefined
+    const effort = this.loadPick('effort')
+    this.agent.effort = effort && efforts.includes(effort) ? effort : undefined
+    this.modelBtn.hidden = models.length < 2
+    this.effortBtn.hidden = !efforts.length
+    this.optionsRow.hidden = this.modelBtn.hidden && this.effortBtn.hidden
+    this.renderPickers()
+  }
+
+  private renderPickers() {
+    const model = this.agent.model ?? this.status?.model ?? 'Default model'
+    this.modelBtn.replaceChildren(h('span', { class: 'napkin-ai-pick-icon', html: ICONS.sparkles }), h('span', { class: 'napkin-ai-pick-label' }, model), h('span', { class: 'napkin-ai-pick-chevron', html: ICONS.chevronDown }))
+    this.modelBtn.setAttribute('aria-label', `Model: ${model}`)
+    const effort = this.agent.effort ? effortLabel(this.agent.effort) : this.status?.effort ? `Default (${effortLabel(this.status.effort)})` : 'Default'
+    this.effortBtn.replaceChildren(h('span', { class: 'napkin-ai-pick-icon', html: ICONS.brain }), h('span', { class: 'napkin-ai-pick-label' }, `Thinking: ${effort}`), h('span', { class: 'napkin-ai-pick-chevron', html: ICONS.chevronDown }))
+    this.effortBtn.setAttribute('aria-label', `Thinking: ${effort}`)
+  }
+
+  private openModelPicker() {
+    const s = this.status
+    if (!s?.models?.length) return
+    const current = this.agent.model ?? s.model
+    this.modelBtn.setAttribute('aria-expanded', 'true')
+    openCommand(this.editor.root, this.modelBtn, {
+      placement: 'top',
+      placeholder: 'Search models…',
+      empty: 'No models match.',
+      label: 'Models',
+      onClose: () => this.modelBtn.setAttribute('aria-expanded', 'false'),
+      items: s.models.map((m) => ({
+        id: m,
+        label: m,
+        hint: m === s.model ? 'default' : undefined,
+        current: m === current,
+        onSelect: () => {
+          this.agent.model = m === s.model ? undefined : m
+          this.savePick('model', this.agent.model)
+          this.renderPickers()
+        },
+      })),
+    })
+  }
+
+  private openEffortPicker() {
+    const s = this.status
+    if (!s?.efforts?.length) return
+    this.effortBtn.setAttribute('aria-expanded', 'true')
+    const pick = (value: string | undefined) => () => {
+      this.agent.effort = value
+      this.savePick('effort', value)
+      this.renderPickers()
+    }
+    openCommand(this.editor.root, this.effortBtn, {
+      placement: 'top',
+      placeholder: 'Thinking level…',
+      label: 'Thinking level',
+      onClose: () => this.effortBtn.setAttribute('aria-expanded', 'false'),
+      items: [
+        { id: 'default', label: 'Default', hint: s.effort ? effortLabel(s.effort) : 'provider default', current: !this.agent.effort, onSelect: pick(undefined) },
+        ...s.efforts.map((e) => ({ id: e, label: effortLabel(e), hint: EFFORT_HINTS[e], current: e === this.agent.effort, onSelect: pick(e) })),
+      ],
+    })
   }
 
   private updateContext() {
@@ -607,6 +727,13 @@ function toolLabel(name: string, done = false) {
     default:
       return name
   }
+}
+
+const EFFORT_LABELS: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
+const EFFORT_HINTS: Record<string, string> = { low: 'fastest', medium: 'balanced', high: 'more careful', xhigh: 'hard problems', max: 'slowest, most thorough' }
+
+function effortLabel(e: string) {
+  return EFFORT_LABELS[e] ?? e
 }
 
 function formatSize(n: number) {

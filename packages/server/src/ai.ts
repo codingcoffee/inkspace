@@ -34,6 +34,12 @@ export interface AIRouteOptions {
   maxMessages?: number
   /** Max request size; conversations carry attached files (base64). Default 48 MB. */
   maxBodyBytes?: number
+  /**
+   * Models people may pick in the panel. Default: NAPKIN_AI_MODELS (comma
+   * separated) if set, else what the provider lists, else only the default
+   * model. Requests for any other model are rejected.
+   */
+  models?: string[]
 }
 
 /** One model turn: stream text and tool-call starts, then the complete assistant message. */
@@ -44,6 +50,10 @@ export interface AITurn {
   messages: { role: 'user' | 'assistant'; content: unknown }[]
   signal: AbortSignal
   send: (e: AIStreamEvent) => void
+  /** Model for this turn (one the route allows); default provider.model. */
+  model?: string
+  /** Thinking level for this turn (one of provider.efforts); default: the provider's. */
+  effort?: string
 }
 
 export interface AIProvider {
@@ -51,6 +61,12 @@ export interface AIProvider {
   readonly model: string
   /** Whether credentials/model are in place; false makes the route answer 503. */
   configured(): boolean
+  /** Thinking levels this provider can be asked for, lowest first. Empty: no control. */
+  readonly efforts?: readonly string[]
+  /** The level used when a request names none (undefined: the provider's own default). */
+  readonly defaultEffort?: string
+  /** Models available with these credentials (for the panel's picker). */
+  listModels?(): Promise<string[]>
   streamTurn(turn: AITurn): Promise<void>
   /** A user-safe message for a provider error, or null for the generic one. Never include credentials. */
   describeError?(err: unknown): string | null
@@ -74,6 +90,8 @@ export interface AnthropicProviderOptions {
   maxTokens?: number
 }
 
+const ANTHROPIC_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+
 const anthropicCredentials = () =>
   !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_PROFILE || process.env.NAPKIN_AI_ENABLED === '1')
 
@@ -84,14 +102,22 @@ export function anthropicProvider(options: AnthropicProviderOptions = {}): AIPro
   return {
     name: 'anthropic',
     model,
+    efforts: ANTHROPIC_EFFORTS,
+    defaultEffort: options.effort ?? 'medium',
     configured: () => !!options.client || anthropicCredentials(),
-    async streamTurn({ system, tools, messages, signal, send }) {
+    async listModels() {
+      client ??= new Anthropic()
+      const ids: string[] = []
+      for await (const m of client.models.list({ limit: 100 })) ids.push(m.id)
+      return ids
+    },
+    async streamTurn({ system, tools, messages, signal, send, model: turnModel, effort }) {
       client ??= new Anthropic()
       const run = client.beta.messages.stream(
         {
-          model,
+          model: turnModel ?? model,
           max_tokens: options.maxTokens ?? 32000,
-          output_config: { effort: options.effort ?? 'medium' },
+          output_config: { effort: (effort ?? options.effort ?? 'medium') as NonNullable<AnthropicProviderOptions['effort']> },
           // Summaries stream while the model thinks, so the panel can show progress.
           thinking: { type: 'adaptive', display: 'summarized' } as Anthropic.Beta.BetaThinkingConfigParam,
           betas: ['server-side-fallback-2026-07-01'],
@@ -123,7 +149,10 @@ export function anthropicProvider(options: AnthropicProviderOptions = {}): AIPro
  *   NAPKIN_AI_PROVIDER   'anthropic' or 'openai' (any OpenAI-compatible API). Default: 'openai'
  *                        when OPENAI_BASE_URL or OPENAI_API_KEY is set, else 'anthropic'.
  *   NAPKIN_AI_MODEL      model id (required for 'openai'; default claude-opus-5-5 for 'anthropic')
+ *   NAPKIN_AI_MODELS     comma-separated models people may pick in the panel (optional;
+ *                        default: what the provider lists)
  *   NAPKIN_AI_MAX_TOKENS max output tokens per turn (optional)
+ *   NAPKIN_AI_REASONING_EFFORT  'off' if an OpenAI-compatible API rejects reasoning_effort
  *   OPENAI_BASE_URL      e.g. https://openrouter.ai/api/v1 (default https://api.openai.com/v1)
  *   OPENAI_API_KEY       bearer key for that API (optional for local servers)
  *   ANTHROPIC_API_KEY    for 'anthropic'
@@ -133,7 +162,13 @@ export function providerFromEnv(env: Record<string, string | undefined> = proces
   const maxTokens = Number(env.NAPKIN_AI_MAX_TOKENS) || undefined
   const model = env.NAPKIN_AI_MODEL?.trim() || undefined
   if (kind === 'openai' || kind === 'openai-compatible') {
-    return openAICompatibleProvider({ baseUrl: env.OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1', apiKey: env.OPENAI_API_KEY?.trim() || undefined, model: model ?? '', maxTokens })
+    return openAICompatibleProvider({
+      baseUrl: env.OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1',
+      apiKey: env.OPENAI_API_KEY?.trim() || undefined,
+      model: model ?? '',
+      maxTokens,
+      reasoningEffort: env.NAPKIN_AI_REASONING_EFFORT?.trim().toLowerCase() !== 'off',
+    })
   }
   if (kind !== 'anthropic') throw new Error(`NAPKIN_AI_PROVIDER must be 'anthropic' or 'openai' (got '${kind}')`)
   return anthropicProvider({ model, maxTokens })
@@ -156,19 +191,54 @@ export function createAIRoute(options: AIRouteOptions = {}) {
       ? anthropicProvider({ client: options.client, model: options.model, effort: options.effort, maxTokens: options.maxTokens })
       : providerFromEnv())
   const system = options.instructions ? `${AI_SYSTEM_PROMPT}\n\n${options.instructions}` : AI_SYSTEM_PROMPT
+  const efforts = provider.efforts ?? []
+  const fixedModels = options.models ?? process.env.NAPKIN_AI_MODELS?.split(',').map((m) => m.trim()).filter(Boolean)
+  // The picker's list: fixed, or listed by the provider (cached; a failed listing falls back to the default model).
+  let listed: { at: number; models: string[] } | null = null
+  const allowedModels = async (): Promise<string[]> => {
+    const withDefault = (ms: string[]) => [...new Set([provider.model, ...ms].filter(Boolean))]
+    if (fixedModels?.length) return withDefault(fixedModels)
+    if (!provider.listModels || !provider.configured()) return withDefault([])
+    if (listed && Date.now() - listed.at < MODEL_LIST_TTL_MS) return listed.models
+    try {
+      const ms = await Promise.race([provider.listModels(), new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000))])
+      listed = { at: Date.now(), models: withDefault(ms.slice(0, 200)) }
+    } catch {
+      listed = { at: Date.now() - MODEL_LIST_TTL_MS + 60_000, models: withDefault([]) } // retry in a minute
+    }
+    return listed.models
+  }
 
   return async (req: Request, ctx: RouteContext): Promise<Response | null> => {
     const url = new URL(req.url)
     if (url.pathname === `${prefix}/ai/status` && req.method === 'GET') {
-      return json({ enabled: provider.configured(), provider: provider.name, model: provider.model })
+      return json({
+        enabled: provider.configured(),
+        provider: provider.name,
+        model: provider.model,
+        models: await allowedModels(),
+        efforts,
+        effort: provider.defaultEffort ?? null,
+      })
     }
     if (url.pathname !== `${prefix}/ai`) return null
     if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405, { allow: 'POST' })
-    const body = await readJson<{ messages?: unknown; docId?: unknown }>(req, options.maxBodyBytes ?? 48 * 1024 * 1024)
+    const body = await readJson<{ messages?: unknown; docId?: unknown; model?: unknown; effort?: unknown }>(req, options.maxBodyBytes ?? 48 * 1024 * 1024)
     const docId = typeof body.docId === 'string' && DOC_ID_RE.test(body.docId) ? body.docId : null
     await ctx.auth(docId, 'write')
     const messages = validateMessages(body.messages, options.maxMessages ?? 200)
     if (!provider.configured()) throw new HttpError(503, 'AI is not configured on this server (see NAPKIN_AI_PROVIDER in .env.example)')
+    // Only models and levels this server offers: clients must not be able to run up costs on arbitrary models.
+    let model: string | undefined
+    if (body.model !== undefined && body.model !== null && body.model !== provider.model) {
+      if (typeof body.model !== 'string' || !(await allowedModels()).includes(body.model)) throw new HttpError(400, 'that model is not available on this server')
+      model = body.model
+    }
+    let effort: string | undefined
+    if (body.effort !== undefined && body.effort !== null) {
+      if (typeof body.effort !== 'string' || !efforts.includes(body.effort)) throw new HttpError(400, 'unknown thinking level')
+      effort = body.effort
+    }
 
     const encoder = new TextEncoder()
     const abort = new AbortController()
@@ -187,7 +257,7 @@ export function createAIRoute(options: AIRouteOptions = {}) {
           }
         }, HEARTBEAT_MS)
         try {
-          await provider.streamTurn({ system, tools: AI_TOOLS, messages, signal: abort.signal, send })
+          await provider.streamTurn({ system, tools: AI_TOOLS, messages, signal: abort.signal, send, model, effort })
         } catch (err) {
           if (!abort.signal.aborted) send({ type: 'error', error: describeError(provider, err) })
         } finally {
@@ -210,6 +280,7 @@ export function createAIRoute(options: AIRouteOptions = {}) {
 }
 
 const HEARTBEAT_MS = 5_000
+const MODEL_LIST_TTL_MS = 10 * 60_000
 
 /** Only plain user/assistant turns; operators control the system prompt and tools. */
 function validateMessages(raw: unknown, max: number): AITurn['messages'] {

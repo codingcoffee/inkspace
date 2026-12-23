@@ -30,7 +30,7 @@ export { NapkinProvider, type ProviderOptions, type ConnectionStatus } from './s
 export type { SyncOptions } from './napkin'
 export { CommentsUI, extractMentions, type CommentsOptions, type CommentEvent } from './ui/comments'
 export { AI_TOOLS, AI_SYSTEM_PROMPT, type AIToolDefinition } from './ai/tools'
-export { httpAdapter, mockAdapter, type AIAdapter, type AIMessage, type AIStreamEvent, type AIRequest, type AIContentBlock } from './ai/adapter'
+export { httpAdapter, mockAdapter, type AIAdapter, type AIMessage, type AIStreamEvent, type AIRequest, type AIStatus, type AIContentBlock } from './ai/adapter'
 export { AIAgent, type AgentEvent, type AIAgentOptions } from './ai/agent'
 export { AIPanel, type AIPanelOptions } from './ui/ai-panel'
 export { readAttachment, attachmentBlocks, AttachmentError, ATTACHMENT_LIMITS, type AIAttachment, type AttachmentKind } from './ai/attachments'

@@ -195,6 +195,14 @@ On the server, pick a provider with environment variables. `napkin-server` then 
   ```
 - **Claude:** `ANTHROPIC_API_KEY`, and optionally `NAPKIN_AI_MODEL` (default `claude-opus-5-5`).
 
+Below the message box are a **model picker**, which you can search, and a **thinking level**
+picker. The choices are remembered in the browser. The server decides what can be picked:
+- **Models:** the provider's model list, or `NAPKIN_AI_MODELS` (comma separated) to restrict it.
+  Requests for any other model are rejected.
+- **Thinking levels:** Claude offers `low` to `max`. OpenAI-compatible APIs offer
+  `low`/`medium`/`high`, sent as `reasoning_effort`. Set `NAPKIN_AI_REASONING_EFFORT=off` if
+  yours rejects that parameter.
+
 `NAPKIN_AI_PROVIDER=openai|anthropic` makes the choice explicit. If you build your
 own server, add the route yourself:
 

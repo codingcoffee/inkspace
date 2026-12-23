@@ -43,6 +43,10 @@ interface DocWrite {
 
 export class AIAgent {
   messages: AIMessage[] = []
+  /** Model for the next turns (from the adapter's status); undefined = server default. */
+  model: string | undefined
+  /** Thinking level for the next turns; undefined = default. */
+  effort: string | undefined
   private name: string
   private maxTurns: number
 
@@ -100,7 +104,7 @@ export class AIAgent {
     try {
       for (let turn = 0; turn < this.maxTurns; turn++) {
         let final: { content: AIContentBlock[]; stopReason: string | null } | null = null
-        for await (const ev of this.adapter.stream({ messages: this.messages, docId: this.options.docId, signal })) {
+        for await (const ev of this.adapter.stream({ messages: this.messages, docId: this.options.docId, signal, model: this.model, effort: this.effort })) {
           if (signal?.aborted) return
           if (ev.type === 'text') {
             if (writing) {

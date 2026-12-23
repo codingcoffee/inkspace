@@ -18,11 +18,28 @@ export interface AIRequest {
   messages: AIMessage[]
   docId?: string
   signal?: AbortSignal
+  /** A model from AIStatus.models; omit for the server's default. */
+  model?: string
+  /** A thinking level from AIStatus.efforts; omit for the default. */
+  effort?: string
+}
+
+export interface AIStatus {
+  enabled: boolean
+  message?: string
+  /** The default model. */
+  model?: string
+  /** Models that can be picked (includes the default). */
+  models?: string[]
+  /** Thinking levels that can be picked, lowest first. */
+  efforts?: string[]
+  /** The level used when none is picked, if known. */
+  effort?: string | null
 }
 
 export interface AIAdapter {
   /** Whether the adapter can be used (e.g. the server has credentials). */
-  status?(): Promise<{ enabled: boolean; message?: string }>
+  status?(): Promise<AIStatus>
   /** Stream one model turn. Must end with a `message` or `error` event. */
   stream(req: AIRequest): AsyncIterable<AIStreamEvent>
 }
@@ -35,8 +52,16 @@ export function httpAdapter(opts: { url?: string; headers?: Record<string, strin
       try {
         const res = await fetch(`${url}/status`, { headers: opts.headers })
         if (!res.ok) return { enabled: false, message: `AI unavailable (${res.status})` }
-        const body = (await res.json()) as { enabled: boolean }
-        return body.enabled ? { enabled: true } : { enabled: false, message: 'Configure an AI provider on the napkin server (see .env.example) to enable the AI panel.' }
+        const body = (await res.json()) as AIStatus
+        if (!body.enabled) return { enabled: false, message: 'Configure an AI provider on the napkin server (see .env.example) to enable the AI panel.' }
+        const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : undefined)
+        return {
+          enabled: true,
+          model: typeof body.model === 'string' ? body.model : undefined,
+          models: strings(body.models),
+          efforts: strings(body.efforts),
+          effort: typeof body.effort === 'string' ? body.effort : null,
+        }
       } catch {
         return { enabled: false, message: 'The napkin server is not reachable.' }
       }
@@ -47,7 +72,7 @@ export function httpAdapter(opts: { url?: string; headers?: Record<string, strin
         res = await fetch(url, {
           method: 'POST',
           headers: { 'content-type': 'application/json', ...opts.headers },
-          body: JSON.stringify({ messages: req.messages, docId: req.docId }),
+          body: JSON.stringify({ messages: req.messages, docId: req.docId, model: req.model, effort: req.effort }),
           signal: req.signal,
         })
       } catch (err) {

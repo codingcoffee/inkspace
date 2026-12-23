@@ -356,6 +356,19 @@ export const NAPKIN_UI_CSS = /* css */ `
 .napkin-ai-retry { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px 0 6px; font-size: 12px; }
 .napkin-ai-composer { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 12px; border-top: 1px solid var(--napkin-panel-border); }
 .napkin-ai-composer-row { display: flex; align-items: flex-end; gap: 6px; }
+.napkin-ai-options { display: flex; flex-wrap: wrap; gap: 4px; }
+.napkin-ai-options[hidden], .napkin-ai-pick[hidden] { display: none; }
+.napkin-ai-pick {
+  all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%;
+  height: 26px; padding: 0 6px 0 7px; border-radius: 7px; font-size: 12px; color: var(--napkin-muted); cursor: pointer;
+  transition: background .12s ease, color .12s ease;
+}
+.napkin-ai-pick:hover, .napkin-ai-pick[aria-expanded="true"] { background: var(--napkin-hover); color: var(--napkin-text); }
+.napkin-ai-pick:focus-visible { outline: 2px solid var(--napkin-accent); outline-offset: -2px; }
+.napkin-ai-pick-icon, .napkin-ai-pick-chevron { display: flex; flex: none; }
+.napkin-ai-pick-icon svg { width: 14px; height: 14px; }
+.napkin-ai-pick-chevron svg { width: 12px; height: 12px; }
+.napkin-ai-pick-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .napkin-ai-attach { width: 32px; height: 40px; flex: none; color: var(--napkin-muted); }
 .napkin-ai-attach:hover:not(:disabled) { color: var(--napkin-text); }
 .napkin-ai-files { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -60,6 +60,7 @@ export const ICONS = {
   group: svg('<rect x="2.75" y="2.75" width="14.5" height="14.5" rx="2" stroke-dasharray="2.5 2.5"/><rect x="5.75" y="5.75" width="4" height="4" rx=".75"/><rect x="10.25" y="10.25" width="4" height="4" rx=".75"/>'),
   front: svg('<rect x="7" y="7" width="9.5" height="9.5" rx="1.5" fill="currentColor" fill-opacity=".15"/><path d="M13 7V4.5a1 1 0 0 0-1-1H4.5a1 1 0 0 0-1 1V12a1 1 0 0 0 1 1H7"/>'),
   back: svg('<rect x="3.5" y="3.5" width="9.5" height="9.5" rx="1.5" fill="currentColor" fill-opacity=".15"/><path d="M7 13v2.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1H13"/>'),
+  brain: svg('<path d="M7.5 3.75a2.5 2.5 0 0 0-2.5 2.5v.2A2.75 2.75 0 0 0 3.5 11a2.75 2.75 0 0 0 1.75 4.5 2.5 2.5 0 0 0 4.75.75V5.5A2 2 0 0 0 7.5 3.75Z"/><path d="M12.5 3.75a2.5 2.5 0 0 1 2.5 2.5v.2A2.75 2.75 0 0 1 16.5 11a2.75 2.75 0 0 1-1.75 4.5 2.5 2.5 0 0 1-4.75.75"/>'),
   retry: svg('<path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9"/><path d="M15.5 3.75v3.5H12"/>'),
   copy: svg('<rect x="6.75" y="6.75" width="9.5" height="9.5" rx="1.75"/><path d="M13.25 6.75V4.5a.75.75 0 0 0-.75-.75H4.5a.75.75 0 0 0-.75.75v8a.75.75 0 0 0 .75.75h2.25"/>'),
   users: svg('<circle cx="7.5" cy="7" r="2.75"/><path d="M2.75 16c.5-2.75 2.4-4.25 4.75-4.25s4.25 1.5 4.75 4.25"/><path d="M12.75 4.5a2.75 2.75 0 0 1 0 5.25M14.5 11.9c1.4.55 2.4 1.9 2.75 4.1"/>'),

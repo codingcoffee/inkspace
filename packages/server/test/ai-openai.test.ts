@@ -7,6 +7,7 @@ const upstream = Bun.serve({
   port: 0,
   hostname: '127.0.0.1',
   async fetch(req) {
+    if (new URL(req.url).pathname === '/v1/models') return Response.json({ data: [{ id: 'other-model' }, { id: 'test-model' }] })
     upstreamReq = { auth: req.headers.get('authorization'), path: new URL(req.url).pathname, body: await req.json() }
     const chunks = [
       { model: 'test-model-1', choices: [{ index: 0, delta: { role: 'assistant', reasoning_content: 'A flow ' } }] },
@@ -36,8 +37,8 @@ afterAll(() => {
   upstream.stop(true)
 })
 
-const post = (messages: unknown) =>
-  fetch(`${base}/api/ai`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages, docId: 'welcome' }) })
+const post = (messages: unknown, extra: Record<string, unknown> = {}) =>
+  fetch(`${base}/api/ai`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages, docId: 'welcome', ...extra }) })
 
 async function readEvents(res: Response) {
   const text = await res.text()
@@ -107,8 +108,26 @@ describe('OpenAI-compatible provider', () => {
     })
   })
 
-  test('status reports the provider and model', async () => {
-    expect(await (await fetch(`${base}/api/ai/status`)).json()).toEqual({ enabled: true, provider: 'openai-compatible', model: 'test-model' })
+  test('status reports the provider, model, pickable models and thinking levels', async () => {
+    expect(await (await fetch(`${base}/api/ai/status`)).json()).toEqual({
+      enabled: true, provider: 'openai-compatible', model: 'test-model',
+      models: ['test-model', 'other-model'], efforts: ['low', 'medium', 'high'], effort: null,
+    })
+  })
+
+  test('a picked model and thinking level are sent upstream', async () => {
+    const res = await post([{ role: 'user', content: 'hi' }], { model: 'other-model', effort: 'high' })
+    expect(res.status).toBe(200)
+    await res.text()
+    expect(upstreamReq!.body).toMatchObject({ model: 'other-model', reasoning_effort: 'high' })
+    await (await post([{ role: 'user', content: 'hi' }])).text()
+    expect(upstreamReq!.body.model).toBe('test-model')
+    expect('reasoning_effort' in upstreamReq!.body).toBe(false)
+  })
+
+  test('models and levels the server does not offer are rejected', async () => {
+    expect((await post([{ role: 'user', content: 'hi' }], { model: 'expensive-model' })).status).toBe(400)
+    expect((await post([{ role: 'user', content: 'hi' }], { effort: 'ultra' })).status).toBe(400)
   })
 })
 

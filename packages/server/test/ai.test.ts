@@ -8,6 +8,9 @@ const upstream = Bun.serve({
   port: 0,
   hostname: '127.0.0.1',
   async fetch(req) {
+    if (new URL(req.url).pathname === '/v1/models') {
+      return Response.json({ data: [{ type: 'model', id: 'claude-opus-5-5', display_name: 'Claude Opus 5.5', created_at: '2026-01-01T00:00:00Z' }], has_more: false, first_id: null, last_id: null })
+    }
     upstreamBody = (await req.json()) as Record<string, unknown>
     const events: [string, unknown][] = [
       ['message_start', { type: 'message_start', message: { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } }],
@@ -73,5 +76,8 @@ describe('/api/ai', () => {
     expect((await fetch(`${base}/api/ai`)).status).toBe(405)
     const status = await (await fetch(`${base}/api/ai/status`)).json()
     expect(status.enabled).toBe(true)
+    expect(status.models).toEqual(['claude-opus-5-5'])
+    expect(status.efforts).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+    expect(status.effort).toBe('medium')
   })
 })

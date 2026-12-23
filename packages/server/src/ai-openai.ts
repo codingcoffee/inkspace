@@ -21,6 +21,11 @@ export interface OpenAICompatibleOptions {
   maxTokens?: number
   /** Extra request headers (e.g. OpenRouter's HTTP-Referer / X-Title). */
   headers?: Record<string, string>
+  /**
+   * Offer thinking levels, sent as the standard `reasoning_effort`. Default
+   * true; turn off for APIs that reject the parameter.
+   */
+  reasoningEffort?: boolean
 }
 
 type Block = { type: string; [k: string]: unknown }
@@ -39,8 +44,17 @@ export function openAICompatibleProvider(options: OpenAICompatibleOptions): AIPr
   return {
     name: 'openai-compatible',
     model: options.model,
+    efforts: options.reasoningEffort === false ? [] : ['low', 'medium', 'high'],
     configured: () => !!options.model && !!options.baseUrl,
-    async streamTurn({ system, tools, messages, signal, send }: AITurn) {
+    async listModels() {
+      const res = await fetch(`${options.baseUrl.replace(/\/+$/, '')}/models`, {
+        headers: { ...(options.apiKey ? { authorization: `Bearer ${options.apiKey}` } : {}), ...options.headers },
+      })
+      if (!res.ok) throw new UpstreamError(res.status, await safeText(res))
+      const body = (await res.json()) as { data?: { id?: unknown }[] }
+      return (body.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === 'string').sort()
+    },
+    async streamTurn({ system, tools, messages, signal, send, model: turnModel, effort }: AITurn) {
       const res = await fetch(endpoint, {
         method: 'POST',
         signal,
@@ -51,8 +65,9 @@ export function openAICompatibleProvider(options: OpenAICompatibleOptions): AIPr
           ...options.headers,
         },
         body: JSON.stringify({
-          model: options.model,
+          model: turnModel ?? options.model,
           stream: true,
+          ...(effort ? { reasoning_effort: effort } : {}),
           ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
           messages: toChatMessages(system, messages),
           tools: tools.map(toFunctionTool),
@@ -63,7 +78,7 @@ export function openAICompatibleProvider(options: OpenAICompatibleOptions): AIPr
 
       let text = ''
       let finish: string | null = null
-      let model = options.model
+      let model = turnModel ?? options.model
       const calls: { id: string; name: string; args: string; announced: boolean }[] = []
 
       for await (const data of sseData(res.body)) {
