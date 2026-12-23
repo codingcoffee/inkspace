@@ -1,5 +1,5 @@
 /**
- * Hover and focus tooltips for every `[data-tip]` element in the UI.
+ * Hover and focus tooltips for every `[data-tip]` element in the UI and its popovers.
  *
  * One floating element, positioned against the UI layer rather than drawn
  * inside each button, so it can't be clipped by a scrolling or overflow-hidden
@@ -13,7 +13,7 @@ const SHOW_DELAY_MS = 450
 /** Moving to another button within this time shows its tip at once (scrubbing along the toolbar). */
 const WARM_MS = 400
 const GAP = 8
-/** Tips are not shown inside menus and popovers (their items have visible labels). */
+/** Inside menus and popovers, only icon-only items get tips (labelled items already say what they are). */
 const SKIP = '.napkin-popover, .napkin-menu'
 
 let uid = 0
@@ -59,7 +59,8 @@ export class Tooltips {
 
   private find(node: EventTarget | null): HTMLElement | null {
     const el = node instanceof Element ? node.closest<HTMLElement>('[data-tip]') : null
-    if (!el || !this.layer.contains(el) || el.closest(SKIP)) return null
+    if (!el || !this.layer.contains(el)) return null
+    if (el.closest(SKIP) && el.textContent?.trim()) return null
     return el
   }
 

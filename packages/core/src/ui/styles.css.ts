@@ -55,7 +55,7 @@ export const NAPKIN_UI_CSS = /* css */ `
 
 /* Tooltips -------------------------------------------------------------- */
 .napkin-tip {
-  position: absolute; left: 0; top: 0; z-index: 30; max-width: 280px;
+  position: absolute; left: 0; top: 0; z-index: 35; max-width: 280px;
   padding: 4px 8px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   font-size: 12px; font-weight: 500; line-height: 1.3;
   color: var(--napkin-panel); background: var(--napkin-text);

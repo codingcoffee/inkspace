@@ -91,7 +91,8 @@ export class NapkinUI {
       if ((e.target as HTMLElement).closest('.napkin-side, .napkin-popover, .napkin-dialog')) e.stopPropagation()
     }, { passive: true })
     root.append(this.el)
-    this.parts.push(new Tooltips(this.el))
+    // On the root, not the UI layer: popovers (e.g. the shape picker) mount there and must get tips too.
+    this.parts.push(new Tooltips(root))
 
     if (o.menu) {
       const menu = new MainMenu(editor, root, {
