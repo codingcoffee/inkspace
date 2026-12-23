@@ -9,7 +9,9 @@ const upstream = Bun.serve({
   async fetch(req) {
     upstreamReq = { auth: req.headers.get('authorization'), path: new URL(req.url).pathname, body: await req.json() }
     const chunks = [
-      { model: 'test-model-1', choices: [{ index: 0, delta: { role: 'assistant', content: 'Drawing ' } }] },
+      { model: 'test-model-1', choices: [{ index: 0, delta: { role: 'assistant', reasoning_content: 'A flow ' } }] },
+      { choices: [{ index: 0, delta: { reasoning_content: 'from a to b.' } }] },
+      { choices: [{ index: 0, delta: { content: 'Drawing ' } }] },
       { choices: [{ index: 0, delta: { content: 'it.' } }] },
       { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_abc', type: 'function', function: { name: 'import_mermaid', arguments: '' } }] } }] },
       { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: '{"source":"flowchart LR' } }] } }] },
@@ -46,6 +48,8 @@ describe('OpenAI-compatible provider', () => {
   test('streams text and tool calls back in napkin block format', async () => {
     const events = await readEvents(await post([{ role: 'user', content: 'draw a to b' }]))
     expect(events.filter((e) => e.type === 'text').map((e) => e.text).join('')).toBe('Drawing it.')
+    // Reasoning streams as progress but never becomes part of the message.
+    expect(events.filter((e) => e.type === 'thinking').map((e) => e.text).join('')).toBe('A flow from a to b.')
     expect(events).toContainEqual({ type: 'tool', id: 'call_abc', name: 'import_mermaid' })
     const final = events.at(-1)
     expect(final).toMatchObject({ type: 'message', stopReason: 'tool_use', model: 'test-model-1' })

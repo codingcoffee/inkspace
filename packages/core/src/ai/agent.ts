@@ -11,6 +11,8 @@ import type { AIAdapter, AIContentBlock, AIMessage } from './adapter'
 
 export type AgentEvent =
   | { type: 'text'; text: string }
+  /** The model's reasoning as it streams (display only). */
+  | { type: 'thinking'; text: string }
   | { type: 'tool-start'; name: string }
   | { type: 'tool-result'; name: string; ok: boolean; summary: string }
   | { type: 'done'; changed: string[] }
@@ -26,6 +28,18 @@ export interface AIAgentOptions {
 }
 
 const MAX_RESULT_CHARS = 24_000
+/** How often a doc being written by the model is updated (ms). */
+const WRITE_FLUSH_MS = 60
+/** Default width of a doc opened with write_doc. */
+const WRITE_DOC_W = 720
+
+/** A doc that the model's next message is being streamed into. */
+interface DocWrite {
+  id: string
+  raw: string
+  flushedAt: number
+  timer: ReturnType<typeof setTimeout> | null
+}
 
 export class AIAgent {
   messages: AIMessage[] = []
@@ -73,13 +87,32 @@ export class AIAgent {
     else this.messages.push({ role: 'user', content: turn })
     const endGroup = ed.beginUndoGroup()
     const changed = new Set<string>()
+    // Set by write_doc: the next model message streams into this doc instead of the chat.
+    let writing: DocWrite | null = null
+    const finishWriting = () => {
+      if (!writing) return
+      const w = writing
+      writing = null
+      this.flushWrite(w, true)
+      const lines = docText(w.raw, true).split('\n').filter((l) => l.trim()).length
+      onEvent({ type: 'tool-result', name: 'write_doc:text', ok: lines > 0, summary: lines ? `${lines} line${lines === 1 ? '' : 's'}` : 'nothing written' })
+    }
     try {
       for (let turn = 0; turn < this.maxTurns; turn++) {
         let final: { content: AIContentBlock[]; stopReason: string | null } | null = null
         for await (const ev of this.adapter.stream({ messages: this.messages, docId: this.options.docId, signal })) {
           if (signal?.aborted) return
-          if (ev.type === 'text') onEvent({ type: 'text', text: ev.text })
-          else if (ev.type === 'tool') onEvent({ type: 'tool-start', name: ev.name })
+          if (ev.type === 'text') {
+            if (writing) {
+              writing.raw += ev.text
+              this.flushWrite(writing)
+            } else onEvent({ type: 'text', text: ev.text })
+          } else if (ev.type === 'thinking') onEvent({ type: 'thinking', text: ev.text })
+          else if (ev.type === 'tool') {
+            // The document is finished once the model moves on to a tool call.
+            finishWriting()
+            onEvent({ type: 'tool-start', name: ev.name })
+          }
           else if (ev.type === 'error') {
             onEvent({ type: 'error', error: ev.error })
             this.dropDanglingUserTurn()
@@ -92,6 +125,7 @@ export class AIAgent {
           this.dropDanglingUserTurn()
           return
         }
+        finishWriting()
         // Keep the assistant turn exactly as returned (thinking blocks included).
         this.messages.push({ role: 'assistant', content: final.content })
         const calls = final.content.filter((b) => b.type === 'tool_use')
@@ -108,16 +142,28 @@ export class AIAgent {
           break
         }
         const results: AIContentBlock[] = []
+        let opened: string | null = null
         for (const call of calls) {
           const name = String(call.name)
           const res = this.execute(name, call.input, prompt, changed)
+          if (name === 'write_doc' && res.ok && res.docId) opened = res.docId
           onEvent({ type: 'tool-result', name, ok: res.ok, summary: res.summary })
           results.push({ type: 'tool_result', tool_use_id: call.id, content: res.content.slice(0, MAX_RESULT_CHARS), ...(res.ok ? {} : { is_error: true }) })
         }
         this.messages.push({ role: 'user', content: results })
+        if (opened) {
+          writing = { id: opened, raw: '', flushedAt: 0, timer: null }
+          onEvent({ type: 'tool-start', name: 'write_doc:text' })
+        }
         if (turn === this.maxTurns - 1) onEvent({ type: 'error', error: 'Stopped after too many steps.' })
       }
     } finally {
+      if (writing) {
+        const w: DocWrite = writing
+        if (w.timer) clearTimeout(w.timer)
+        writing = null
+        this.flushWrite(w, true)
+      }
       endGroup()
       const live = [...changed].filter((id) => ed.store.hasShape(id) && !ed.getShape(id)!.parentId)
       if (live.length) {
@@ -140,7 +186,39 @@ export class AIAgent {
     else if (kept.length !== blocks.length) last.content = kept
   }
 
-  private execute(name: string, input: unknown, prompt: string, changed: Set<string>): { ok: boolean; summary: string; content: string } {
+  /**
+   * Put the streamed document into its doc card. Throttled: called for every
+   * text delta, it writes at most every WRITE_FLUSH_MS (plus a trailing write),
+   * and grows the card to fit what has been rendered so far.
+   */
+  private flushWrite(w: DocWrite, final = false) {
+    const ed = this.editor
+    if (w.timer) {
+      clearTimeout(w.timer)
+      w.timer = null
+    }
+    const now = Date.now()
+    if (!final && now - w.flushedAt < WRITE_FLUSH_MS) {
+      w.timer = setTimeout(() => this.flushWrite(w), WRITE_FLUSH_MS - (now - w.flushedAt))
+      return
+    }
+    w.flushedAt = now
+    const s = ed.store.getShape(w.id)
+    if (!s) return
+    const text = docText(w.raw, final)
+    if (text !== s.text) ed.store.setText(w.id, text, ed.origin)
+    const grow = () => {
+      const cur = ed.store.getShape(w.id)
+      const body = ed.renderer.getElement(w.id)?.querySelector<HTMLElement>('.napkin-doc-body')
+      if (!cur || !body?.isConnected || !body.offsetParent) return
+      const need = Math.ceil(body.scrollHeight)
+      if (need > cur.h + 0.5) ed.store.updateShape(w.id, { h: need }, ed.origin)
+    }
+    // The card renders on the next frame; measure it then.
+    requestAnimationFrame(grow)
+  }
+
+  private execute(name: string, input: unknown, prompt: string, changed: Set<string>): { ok: boolean; summary: string; content: string; docId?: string } {
     const ed = this.editor
     const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
     const meta = { source: { agent: this.name, prompt: prompt.slice(0, 500) } }
@@ -154,6 +232,32 @@ export class AIAgent {
           for (const id of [...res.created, ...res.updated]) changed.add(id)
           const n = new Set([...res.created, ...res.updated, ...res.deleted]).size
           return { ok: true, summary: `${n} change${n === 1 ? '' : 's'}`, content: JSON.stringify({ ok: true, ids: res.ids, created: res.created.length, updated: res.updated.length, deleted: res.deleted.length }) }
+        }
+        case 'write_doc': {
+          let id: string
+          if (typeof args.id === 'string' && args.id) {
+            const s = ed.store.getShape(args.id)
+            if (!s || s.type !== 'doc') return fail(`"${args.id}" is not a doc on this canvas.`)
+            id = s.id
+            ed.store.setText(id, '', ed.origin)
+          } else {
+            const at = this.freeSpot()
+            const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+            const shape = {
+              id: '$doc', type: 'doc' as const,
+              x: num(args.x) ?? at.x, y: num(args.y) ?? at.y, w: num(args.w) ?? WRITE_DOC_W, h: 160, text: '',
+              ...(typeof args.color === 'string' ? { props: { color: args.color } } : {}),
+            }
+            const res = applyOps(ed.store, [{ op: 'create', shape } as Op], { origin: ed.origin, pageId: ed.pageId.peek(), meta })
+            if (!res.ok) return { ok: false, summary: 'could not open a doc', content: JSON.stringify({ ok: false, errors: res.errors }) }
+            id = res.ids.$doc!
+          }
+          changed.add(id)
+          this.reveal(id)
+          return {
+            ok: true, docId: id, summary: '',
+            content: JSON.stringify({ ok: true, id, next: 'Now write the document as your next message: markdown only, no preamble, no code fence around it. It streams into the doc as you write; end the message when the document is complete.' }),
+          }
         }
         case 'read_canvas': {
           const ids = Array.isArray(args.ids) ? args.ids.filter((x): x is string => typeof x === 'string') : undefined
@@ -182,6 +286,17 @@ export class AIAgent {
     }
   }
 
+  /** Bring the top of a shape into view (without zooming in) so people can watch it fill in. */
+  private reveal(id: string) {
+    const ed = this.editor
+    const b = ed.getShapeBounds(id)
+    if (!b) return
+    const vp = ed.getVisiblePageBounds()
+    const top = { x: b.x, y: b.y, w: Math.min(b.w, vp.w), h: Math.min(b.h, vp.h * 0.5) }
+    if (top.x >= vp.x && top.y >= vp.y && top.x + top.w <= vp.x + vp.w && top.y + top.h <= vp.y + vp.h) return
+    ed.centerOn({ x: b.x + b.w / 2, y: b.y + Math.min(b.h, vp.h) / 2 - 40 })
+  }
+
   /** Top-left for new diagrams: right of the selection, else inside the visible area. */
   private freeSpot() {
     const ed = this.editor
@@ -198,6 +313,23 @@ export class AIAgent {
     if (!op.ids.every((id) => typeof id === 'string' && id.startsWith('$'))) return op
     return { ...op, ...this.freeSpot() }
   }
+}
+
+/**
+ * The document part of a streamed message. Models sometimes wrap it in a
+ * ```markdown fence despite being asked not to; unwrap that (the closing
+ * fence only once the message is complete).
+ */
+export function docText(raw: string, final: boolean): string {
+  let t = raw.replace(/^\s+/, '')
+  const open = /^```(?:markdown|md)?[ \t]*\n/i.exec(t)
+  if (open) {
+    t = t.slice(open[0].length)
+    const close = /\n```\s*$/.exec(t)
+    if (close) t = t.slice(0, close.index)
+    else if (!final) t = t.replace(/\n`{1,3}$/, '')
+  }
+  return final ? t.trimEnd() : t
 }
 
 function fail(message: string) {

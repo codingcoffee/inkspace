@@ -419,8 +419,34 @@ export class AIPanel {
     this.sendBtn.setAttribute('aria-label', 'Stop')
     this.sendBtn.classList.add('is-stop')
     const openSteps: { name: string; el: HTMLElement; index: number }[] = []
+    // Live reasoning: a collapsible block that streams while the model thinks,
+    // then folds into "Thought for Ns" once it starts answering or acting.
+    let thinking: { el: HTMLDetailsElement; label: HTMLElement; body: HTMLElement; started: number } | null = null
+    const endThinking = () => {
+      if (!thinking) return
+      const secs = Math.max(1, Math.round((Date.now() - thinking.started) / 1000))
+      thinking.el.classList.remove('is-running')
+      thinking.label.textContent = `Thought for ${secs}s`
+      thinking.el.open = false
+      thinking = null
+    }
     const onEvent = (e: AgentEvent) => {
+      if (e.type !== 'thinking') endThinking()
       switch (e.type) {
+        case 'thinking': {
+          if (!thinking) {
+            const label = h('span', null, 'Thinking…')
+            const body = h('div', { class: 'napkin-ai-thinking-body' })
+            const el = h('details', { class: 'napkin-ai-thinking is-running', open: '' }, h('summary', null, label), body) as HTMLDetailsElement
+            reply.steps.append(el)
+            thinking = { el, label, body, started: Date.now() }
+          }
+          const body = thinking.body
+          const stick = body.scrollTop + body.clientHeight >= body.scrollHeight - 4
+          body.textContent += e.text
+          if (stick) body.scrollTop = body.scrollHeight
+          break
+        }
         case 'text':
           entry.text += e.text
           reply.text.innerHTML = renderMarkdown(entry.text)
@@ -437,7 +463,7 @@ export class AIPanel {
           const i = openSteps.findIndex((r) => r.name === e.name)
           if (i >= 0) {
             const [r] = openSteps.splice(i, 1)
-            const step = { label: `${toolLabel(e.name, true)} · ${e.summary}`, ok: e.ok }
+            const step = { label: e.summary ? `${toolLabel(e.name, true)} · ${e.summary}` : toolLabel(e.name, true), ok: e.ok }
             entry.steps[r!.index] = step
             r!.el.replaceWith(stepEl(step))
           }
@@ -460,6 +486,7 @@ export class AIPanel {
       await this.agent.run(prompt, onEvent, abort.signal, files.flatMap(attachmentBlocks))
     } finally {
       typing.remove()
+      endThinking()
       for (const r of openSteps) r.el.remove()
       if (abort.signal.aborted) {
         entry.error = entry.error ? `${entry.error}\nStopped.` : 'Stopped.'
@@ -573,6 +600,10 @@ function toolLabel(name: string, done = false) {
       return done ? 'Looked at the canvas' : 'Looking at the canvas…'
     case 'import_mermaid':
       return done ? 'Drew a diagram' : 'Drawing a diagram…'
+    case 'write_doc':
+      return done ? 'Opened a doc' : 'Opening a doc…'
+    case 'write_doc:text':
+      return done ? 'Wrote the doc' : 'Writing the doc…'
     default:
       return name
   }

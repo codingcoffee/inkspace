@@ -328,6 +328,16 @@ export const NAPKIN_UI_CSS = /* css */ `
 .napkin-ai-step.is-error::before { content: '!'; }
 @keyframes napkin-spin { to { transform: rotate(360deg); } }
 .napkin-ai-text:empty { display: none; }
+.napkin-ai-thinking { align-self: stretch; font-size: 12px; color: var(--napkin-muted); }
+.napkin-ai-thinking > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-weight: 600; user-select: none; }
+.napkin-ai-thinking > summary::-webkit-details-marker { display: none; }
+.napkin-ai-thinking > summary::after { content: ''; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .15s ease; margin-left: 1px; }
+.napkin-ai-thinking[open] > summary::after { transform: rotate(45deg); }
+.napkin-ai-thinking.is-running > summary::before { content: ''; width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: napkin-spin .7s linear infinite; }
+.napkin-ai-thinking-body {
+  margin-top: 4px; padding: 6px 0 6px 10px; border-left: 2px solid var(--napkin-panel-border);
+  max-height: 8.5em; overflow-y: auto; white-space: pre-wrap; line-height: 1.45; overflow-wrap: anywhere;
+}
 .napkin-ai-typing { display: flex; gap: 4px; padding: 4px 0; }
 .napkin-ai-typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--napkin-muted); animation: napkin-bounce 1s ease-in-out infinite; }
 .napkin-ai-typing span:nth-child(2) { animation-delay: .15s; }

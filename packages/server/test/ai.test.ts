@@ -62,7 +62,7 @@ describe('/api/ai', () => {
     expect(upstreamBody!.model).toBe('claude-opus-5-5')
     expect(upstreamBody!.fallbacks).toBe('default')
     expect(String(upstreamBody!.system)).toContain('napkin')
-    expect((upstreamBody!.tools as { name: string; eager_input_streaming: boolean }[]).map((t) => t.name)).toEqual(['apply_ops', 'read_canvas', 'import_mermaid'])
+    expect((upstreamBody!.tools as { name: string; eager_input_streaming: boolean }[]).map((t) => t.name)).toEqual(['apply_ops', 'read_canvas', 'write_doc', 'import_mermaid'])
   })
 
   test('rejects malformed conversations and wrong methods', async () => {

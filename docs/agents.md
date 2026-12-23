@@ -173,6 +173,17 @@ in the browser. Each model turn goes through your server, which holds the API ke
 agent reads the selection, or what's on screen, before it acts. Its shapes appear as they
 are made, and the whole run is a single undo step.
 
+People see the work as it happens:
+
+- **Thinking** streams into a collapsible block while the model reasons, when the provider
+  streams it. Claude sends thinking summaries. OpenAI-compatible reasoning models send
+  `reasoning_content` or `reasoning`.
+- **Long text** goes through the `write_doc` tool. It opens a doc card, and the model's next
+  message is typed into the card as it streams. Many providers only send a tool call's
+  arguments once the call is complete, so long text inside `apply_ops` would appear all at
+  once.
+- **Big diagrams** are built in several smaller `apply_ops` batches.
+
 On the server, pick a provider with environment variables. `napkin-server` then enables `POST /api/ai`.
 
 - **Any OpenAI-compatible API**, such as OpenAI, OpenRouter, Groq, Together, vLLM, Ollama or LiteLLM.

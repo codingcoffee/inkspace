@@ -79,6 +79,9 @@ export function openAICompatibleProvider(options: OpenAICompatibleOptions): AIPr
         const choice = chunk.choices?.[0]
         if (!choice) continue
         const delta = choice.delta ?? {}
+        // Reasoning models (DeepSeek, GLM, Qwen, vLLM/OpenRouter...) stream their reasoning separately.
+        const reasoning = delta.reasoning_content ?? delta.reasoning
+        if (typeof reasoning === 'string' && reasoning) send({ type: 'thinking', text: reasoning })
         if (typeof delta.content === 'string' && delta.content) {
           text += delta.content
           send({ type: 'text', text: delta.content })

@@ -55,7 +55,7 @@ Timeline is tight. Scope may creep.
 
 describe('AI tools', () => {
   test('tool definitions are well-formed', () => {
-    expect(AI_TOOLS.map((t) => t.name)).toEqual(['apply_ops', 'read_canvas', 'import_mermaid'])
+    expect(AI_TOOLS.map((t) => t.name)).toEqual(['apply_ops', 'read_canvas', 'write_doc', 'import_mermaid'])
     for (const t of AI_TOOLS) {
       expect(t.description.length).toBeGreaterThan(40)
       expect((t.input_schema as { type: string }).type).toBe('object')

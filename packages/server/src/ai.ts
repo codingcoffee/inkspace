@@ -58,6 +58,8 @@ export interface AIProvider {
 
 export type AIStreamEvent =
   | { type: 'text'; text: string }
+  /** Reasoning as the model produces it (or a summary of it), for progress display only. */
+  | { type: 'thinking'; text: string }
   | { type: 'tool'; id: string; name: string }
   | { type: 'message'; message: { role: 'assistant'; content: unknown[] }; stopReason: string | null; model: string }
   | { type: 'error'; error: string }
@@ -90,6 +92,8 @@ export function anthropicProvider(options: AnthropicProviderOptions = {}): AIPro
           model,
           max_tokens: options.maxTokens ?? 32000,
           output_config: { effort: options.effort ?? 'medium' },
+          // Summaries stream while the model thinks, so the panel can show progress.
+          thinking: { type: 'adaptive', display: 'summarized' } as Anthropic.Beta.BetaThinkingConfigParam,
           betas: ['server-side-fallback-2026-07-01'],
           fallbacks: 'default',
           system,
@@ -102,6 +106,8 @@ export function anthropicProvider(options: AnthropicProviderOptions = {}): AIPro
       run.on('streamEvent', (event) => {
         if (event.type === 'content_block_start' && event.content_block.type === 'tool_use') {
           send({ type: 'tool', id: event.content_block.id, name: event.content_block.name })
+        } else if (event.type === 'content_block_delta' && event.delta.type === 'thinking_delta' && event.delta.thinking) {
+          send({ type: 'thinking', text: event.delta.thinking })
         }
       })
       const final = await run.finalMessage()
