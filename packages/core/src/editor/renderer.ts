@@ -8,8 +8,14 @@ import type { AnyShape } from '../model/schema'
 import type { RenderContext } from '../shapes/types'
 import type { Editor } from './Editor'
 
-/** Below this zoom the canvas switches to a lighter level of detail. */
+/** Below this zoom the canvas drops shadows and other paint-heavy details. */
 const FAR_ZOOM = 0.3
+/**
+ * Below this zoom text is too small to read (15px body text is ~1.5px), so it
+ * is swapped for placeholder lines. Above it, text stays visible: a doc that
+ * goes blank while you can still make out its layout looks broken.
+ */
+const TINY_ZOOM = 0.1
 
 interface Entry {
   el: HTMLDivElement
@@ -26,6 +32,7 @@ export class Renderer {
   private order: string[] = []
   private lastZoom = 0
   private far = false
+  private tiny = false
   private pageId: string | null = null
   private grid: HTMLDivElement
 
@@ -43,7 +50,7 @@ export class Renderer {
     for (const [, e] of this.entries) this.unmount(e)
     this.entries.clear()
     this.grid.remove()
-    this.editor.root.classList.remove('is-far')
+    this.editor.root.classList.remove('is-far', 'is-tiny')
   }
 
   /** Render everything (dirty === null) or just the given shape ids. */
@@ -52,11 +59,16 @@ export class Renderer {
     const cam = ed.camera.peek()
     const pageId = ed.pageId.peek()
     ed.world.style.transform = `scale(${cam.z}) translate(${cam.x}px, ${cam.y}px)`
-    // Level of detail: far out, text is unreadable and shadows cost paint time on every frame.
+    // Level of detail: far out, shadows cost paint time on every frame; tiny, text is unreadable.
     const far = cam.z < FAR_ZOOM
     if (far !== this.far) {
       this.far = far
       ed.root.classList.toggle('is-far', far)
+    }
+    const tiny = cam.z < TINY_ZOOM
+    if (tiny !== this.tiny) {
+      this.tiny = tiny
+      ed.root.classList.toggle('is-tiny', tiny)
     }
     this.renderGrid()
 

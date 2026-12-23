@@ -129,9 +129,12 @@ export const NAPKIN_CSS = /* css */ `
 }
 .napkin-doc-body.is-editing { overflow: auto; -webkit-mask-image: none; mask-image: none; }
 .napkin-doc-body.is-empty::before { content: 'Empty doc — double-click to write'; color: var(--napkin-muted); }
-/* Far zoom: skip shadows and text that would be under ~3px tall anyway. */
+/* Far zoom: skip shadows. Tiny zoom: text would be ~1px tall, so docs show placeholder lines instead. */
 .napkin.is-far .napkin-doc { box-shadow: none; }
-.napkin.is-far .napkin-shape:not(.is-editing) :is(.napkin-prose, .napkin-label, .napkin-arrow-label) { visibility: hidden; }
+.napkin.is-tiny .napkin-shape:not(.is-editing) :is(.napkin-prose:not(.napkin-doc-body), .napkin-doc-body > *, .napkin-label, .napkin-arrow-label) { visibility: hidden; }
+.napkin.is-tiny .napkin-shape:not(.is-editing) .napkin-doc-body:not(.is-empty) {
+  background: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--napkin-text) 16%, transparent) 0 22px, transparent 22px 44px) content-box;
+}
 .napkin-shape.is-editing .napkin-doc { box-shadow: 0 0 0 1.5px var(--napkin-selection), 0 12px 32px -16px rgba(0,0,0,.25); }
 
 .napkin-frame {
