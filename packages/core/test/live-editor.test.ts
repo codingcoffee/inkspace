@@ -14,7 +14,7 @@ describe('live editor', () => {
     for (const src of [
       'plain text',
       'some **bold** and *em* and __strong__ and _em_',
-      '==highlight== ~~gone~~ `code` ``co`de``',
+      '<mark>highlight</mark> ~~gone~~ `code` ``co`de``',
       'a [link **bold**](https://x.io) and ![img](https://x.io/a.png) and https://auto.link/path.',
       'escaped \\*not em\\* and snake_case_name and 2 * 3 * 4',
       '<script>alert(1)</script> & "quotes"',
@@ -24,7 +24,8 @@ describe('live editor', () => {
 
   test('inline renders real formatting tags', () => {
     expect(liveInline('**b**')).toContain('<strong>')
-    expect(liveInline('==m==')).toContain('<mark>')
+    expect(liveInline('<mark>m</mark>')).toContain('<mark>m</mark>')
+    expect(liveInline('==m==')).not.toContain('<mark>')
     expect(liveInline('<b>x</b>')).toContain('<b>x</b>') // simple inline HTML renders
     expect(liveInline('<script>alert(1)</script>')).not.toContain('<script')
     expect(liveInline('<img src=x onerror=alert(1)>')).not.toContain('<img')

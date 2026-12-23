@@ -1,6 +1,6 @@
 /**
  * Highlight passages of a shape's markdown by quoting them: each quote is
- * found in the text and wrapped in `==…==` (rendered as a highlighter mark).
+ * found in the text and wrapped in `<mark>…</mark>`, which GitHub renders too.
  * Produces small insert/delete edits instead of a rewrite, so concurrent edits
  * by other people merge cleanly and nobody has to resend the whole document.
  */
@@ -18,9 +18,11 @@ export interface HighlightOptions {
   all?: boolean
 }
 
-/** Block markers at the start of a line that must stay outside the `==` marks. */
+/** Block markers at the start of a line that must stay outside the marks. */
 const LINE_PREFIX = /^[ \t]*(?:#{1,6}[ \t]+|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|\d+[.)][ \t]+|>[ \t]?|\|[ \t]*)*/
-const MARK = /==(?=\S)([^\n]*?\S)==/g
+const OPEN = '<mark>'
+const CLOSE = '</mark>'
+const MARK = /<mark>([^\n]*?)<\/mark>/gi
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -65,7 +67,7 @@ function lineRanges(text: string, [from, to]: [number, number]): [number, number
   return out
 }
 
-/** Highlight spans already in the text: [markStart, markEnd) including the `==`. */
+/** Highlight spans already in the text: [markStart, markEnd) including the tags. */
 function marks(text: string): [number, number][] {
   return [...text.matchAll(MARK)].map((m) => [m.index!, m.index! + m[0].length] as [number, number])
 }
@@ -83,10 +85,10 @@ export function highlightEdits(text: string, quotes: string[], options: Highligh
 
   if (options.remove) {
     const hit = quotes.length ? existing.filter(([a, b]) => ranges.some(([x, y]) => x < b && y > a)) : existing
-    for (const [a, b] of hit) edits.push({ index: b - 2, remove: 2, insert: '' }, { index: a, remove: 2, insert: '' })
+    for (const [a, b] of hit) edits.push({ index: b - CLOSE.length, remove: CLOSE.length, insert: '' }, { index: a, remove: OPEN.length, insert: '' })
   } else {
     // Per line; a range touching an existing highlight grows to cover it (one mark, no nesting).
-    const pieces = ranges.flatMap((r) => lineRanges(text, r)).filter(([a, b]) => !existing.some(([x, y]) => x + 2 <= a && b <= y - 2))
+    const pieces = ranges.flatMap((r) => lineRanges(text, r)).filter(([a, b]) => !existing.some(([x, y]) => x + OPEN.length <= a && b <= y - CLOSE.length))
     const grown = pieces.map(([a, b]): [number, number] => {
       for (const [x, y] of existing) if (x < b && y > a) (a = Math.min(a, x), b = Math.max(b, y))
       return [a, b]
@@ -100,11 +102,11 @@ export function highlightEdits(text: string, quotes: string[], options: Highligh
     for (const [a, b] of merged) {
       const inside = existing.filter(([x, y]) => x >= a && y <= b)
       for (const [x, y] of inside) {
-        if (y !== b) edits.push({ index: y - 2, remove: 2, insert: '' })
-        if (x !== a) edits.push({ index: x, remove: 2, insert: '' })
+        if (y !== b) edits.push({ index: y - CLOSE.length, remove: CLOSE.length, insert: '' })
+        if (x !== a) edits.push({ index: x, remove: OPEN.length, insert: '' })
       }
-      if (!inside.some(([, y]) => y === b)) edits.push({ index: b, remove: 0, insert: '==' })
-      if (!inside.some(([x]) => x === a)) edits.push({ index: a, remove: 0, insert: '==' })
+      if (!inside.some(([, y]) => y === b)) edits.push({ index: b, remove: 0, insert: CLOSE })
+      if (!inside.some(([x]) => x === a)) edits.push({ index: a, remove: 0, insert: OPEN })
     }
   }
   // Apply back to front so earlier indexes stay valid.

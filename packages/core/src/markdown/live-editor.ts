@@ -373,7 +373,7 @@ export function liveInline(src: string): string {
       }
     }
     let matched = false
-    for (const [m, tag] of [['**', 'strong'], ['__', 'strong'], ['~~', 'del'], ['==', 'mark'], ['*', 'em'], ['_', 'em'], ['~', 'del']] as const) {
+    for (const [m, tag] of [['**', 'strong'], ['__', 'strong'], ['~~', 'del'], ['*', 'em'], ['_', 'em'], ['~', 'del']] as const) {
       if (!src.startsWith(m, i)) continue
       const inner = i + m.length
       if (inner >= n || /\s/.test(src[inner]!)) continue
@@ -1135,7 +1135,7 @@ export class LiveMarkdownEditor {
       if (k === 'k') return (e.preventDefault(), this.link())
     }
     if (mod && e.shiftKey && k === 'x') return (e.preventDefault(), this.wrap('~~'))
-    if (mod && e.shiftKey && k === 'h') return (e.preventDefault(), this.wrap('=='))
+    if (mod && e.shiftKey && k === 'h') return (e.preventDefault(), this.wrap('<mark>', '</mark>'))
     const inTable = this.inTable(this.ordered()[0])
     if (e.key === 'Enter') {
       e.preventDefault()
@@ -1185,7 +1185,7 @@ export class LiveMarkdownEditor {
     this.replace(s, t, '\n')
   }
 
-  private wrap(marker: string) {
+  private wrap(marker: string, close = marker) {
     const [s, t] = this.ordered()
     if (this.inTable(s) || this.inTable(t)) {
       const a = this.cellAt(s)
@@ -1194,8 +1194,10 @@ export class LiveMarkdownEditor {
     }
     const v = this.text
     const m = marker.length
-    if (v.slice(s - m, s) === marker && v.slice(t, t + m) === marker) return this.replace(s - m, t + m, v.slice(s, t), s - m, t - m)
-    this.replace(s, t, marker + v.slice(s, t) + marker, s + m, t + m)
+    const c = close.length
+    // Already wrapped: unwrap (the shortcut toggles).
+    if (v.slice(s - m, s) === marker && v.slice(t, t + c) === close) return this.replace(s - m, t + c, v.slice(s, t), s - m, t - m)
+    this.replace(s, t, marker + v.slice(s, t) + close, s + m, t + m)
   }
 
   private link() {

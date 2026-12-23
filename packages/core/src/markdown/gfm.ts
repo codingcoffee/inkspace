@@ -1,8 +1,8 @@
 /**
  * GitHub Flavored Markdown: a CommonMark 0.29 parser with the GFM extensions
  * (tables, task lists, strikethrough, extended autolinks) plus the GitHub
- * additions people expect (footnotes, alerts). One napkin extension:
- * `==highlight==`.
+ * additions people expect (footnotes, alerts). Highlights are written as
+ * `<mark>` HTML, which GitHub renders too.
  *
  * Parsing follows the reference algorithm: lines are fed through the open
  * block containers (continuation, then new block starts, then lazy
@@ -22,7 +22,7 @@ type BlockType =
   | 'document' | 'block_quote' | 'list' | 'item' | 'paragraph' | 'heading' | 'thematic_break'
   | 'code_block' | 'html_block' | 'table' | 'footnote_def'
 type InlineType =
-  | 'text' | 'softbreak' | 'linebreak' | 'code' | 'emph' | 'strong' | 'del' | 'mark'
+  | 'text' | 'softbreak' | 'linebreak' | 'code' | 'emph' | 'strong' | 'del'
   | 'link' | 'image' | 'html_inline' | 'footnote_ref'
 export type NodeType = BlockType | InlineType | 'cell'
 
@@ -796,7 +796,7 @@ interface Bracket {
 
 const rePunctuation = /^[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~\p{P}]/u
 const reUnicodeWhitespace = /^\s/
-const reMain = /^[^\n`[\]\\!<&*_~=]+/
+const reMain = /^[^\n`[\]\\!<&*_~]+/
 const reLinkLabel = /^\[(?:[^\\[\]]|\\.){0,1000}\]/s
 const reLinkDestinationBraces = /^(?:<(?:[^<>\n\\\x00]|\\.)*>)/
 const reLinkTitle = /^(?:"(?:\\.|[^\\"\x00])*"|'(?:\\.|[^\\'\x00])*'|\((?:\\.|[^\\()\x00])*\))/s
@@ -860,7 +860,6 @@ class InlineParser {
       case '*':
       case '_':
       case '~':
-      case '=':
         res = this.handleDelim(c, block)
         break
       case '[':
@@ -969,8 +968,8 @@ class InlineParser {
     this.pos += res.n
     const node = text(this.subject.slice(start, this.pos))
     block.appendChild(node)
-    // `~` strikes with one or two; `==` highlights with exactly two.
-    const usable = cc === '~' ? res.n <= 2 : cc === '=' ? res.n === 2 : true
+    // `~` strikes with one or two (three or more stay literal).
+    const usable = cc !== '~' || res.n <= 2
     if (usable && (res.canOpen || res.canClose)) {
       this.delimiters = { cc, numdelims: res.n, origdelims: res.n, node, previous: this.delimiters, next: null, canOpen: res.canOpen, canClose: res.canClose }
       if (this.delimiters.previous) this.delimiters.previous.next = this.delimiters
@@ -1022,7 +1021,7 @@ class InlineParser {
         closer.numdelims -= use
         oi.literal = oi.literal.slice(0, oi.literal.length - use)
         ci.literal = ci.literal.slice(0, ci.literal.length - use)
-        const wrap = new MdNode(cc === '~' ? 'del' : cc === '=' ? 'mark' : use === 1 ? 'emph' : 'strong')
+        const wrap = new MdNode(cc === '~' ? 'del' : use === 1 ? 'emph' : 'strong')
         let tmp = oi.next
         while (tmp && tmp !== ci) {
           const next = tmp.next
@@ -1723,8 +1722,7 @@ class HtmlRenderer {
         return
       case 'emph':
       case 'strong':
-      case 'del':
-      case 'mark': {
+      case 'del': {
         // Like cmark-gfm, strong directly inside strong adds nothing.
         if (n.type === 'strong' && n.parent?.type === 'strong') return this.inlines(n)
         const tag = n.type === 'emph' ? 'em' : n.type

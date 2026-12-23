@@ -133,7 +133,7 @@ export const OP_SCHEMAS: Record<Op['op'], JSONSchema> = {
     type: 'object',
     description:
       'Highlight passages of a shape\'s text (a doc, sticky or label) like a highlighter pen, without rewriting it. ' +
-      'Quote each passage exactly as it appears in the text (markdown source); it gets wrapped in ==…==. ' +
+      'Quote each passage exactly as it appears in the text (markdown source); it gets wrapped in <mark>…</mark>. ' +
       'Several lines or list items are highlighted line by line. remove: true clears highlights overlapping the quotes (no quotes = all).',
     properties: {
       op: { const: 'highlight' },

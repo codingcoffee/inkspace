@@ -44,9 +44,17 @@ export function highlightInline(src: string): string {
         continue
       }
     }
+    if (c === '<' && /^<mark>/i.test(src.slice(i, i + 6))) {
+      const end = src.toLowerCase().indexOf('</mark>', i + 6)
+      if (end > 0) {
+        out += span('md-hl', mark(src.slice(i, i + 6)) + highlightInline(src.slice(i + 6, end)) + mark(src.slice(end, end + 7)))
+        i = end + 7
+        continue
+      }
+    }
     let matched = false
     for (const [marker, cls] of [
-      ['**', 'md-strong'], ['__', 'md-strong'], ['~~', 'md-del'], ['==', 'md-hl'], ['*', 'md-em'], ['_', 'md-em'],
+      ['**', 'md-strong'], ['__', 'md-strong'], ['~~', 'md-del'], ['*', 'md-em'], ['_', 'md-em'],
     ] as const) {
       if (!src.startsWith(marker, i)) continue
       const inner = i + marker.length

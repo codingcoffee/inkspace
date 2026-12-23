@@ -40,7 +40,7 @@ describe('render', () => {
     expect(renderInline('`a*b*`')).toBe('<code>a*b*</code>')
     expect(renderInline('snake_case_name')).toBe('snake_case_name')
     expect(renderInline('***both***')).toBe('<em><strong>both</strong></em>')
-    expect(renderInline('~~gone~~ ==hl==')).toBe('<del>gone</del> <mark>hl</mark>')
+    expect(renderInline('~~gone~~ <mark>hl</mark>')).toBe('<del>gone</del> <mark>hl</mark>')
     expect(renderInline('\\*not em\\*')).toBe('*not em*')
     expect(renderInline('see https://example.com.')).toContain('href="https://example.com"')
   })
@@ -132,6 +132,7 @@ describe('highlight', () => {
 describe('plain', () => {
   test('strips markers', () => {
     expect(markdownToPlain('# Hi **there**\n- [x] done\n- item\n[link](https://a.b)')).toBe('Hi there\n☑ done\n• item\nlink')
+    expect(markdownToPlain('a <mark>key</mark> point')).toBe('a key point')
   })
 })
 
@@ -188,10 +189,10 @@ describe('gfm', () => {
     expect(r('mail a.b@example.com')).toContain('href="mailto:a.b@example.com"')
     expect(r('`www.example.com`')).not.toContain('href')
   })
-  test('task lists, strikethrough, highlight', () => {
+  test('task lists, strikethrough, <mark> highlights (no == syntax, as on GitHub)', () => {
     expect(r('- [x] done\n- [ ] todo')).toContain('<input type="checkbox" checked="" disabled="" data-line="0" /> done')
     expect(r('~one~ ~~two~~ ~~~three~~~')).toBe('<p><del>one</del> <del>two</del> ~~~three~~~</p>')
-    expect(r('==hl== a == b')).toBe('<p><mark>hl</mark> a == b</p>')
+    expect(r('<mark>hl</mark> and ==not== a == b')).toBe('<p><mark>hl</mark> and ==not== a == b</p>')
   })
   test('tables: escaped pipes, short rows, end at a blank line or new block', () => {
     const html = r('| a | b |\n| - | - |\n| `x\\|y` |\nrow\n> quote')

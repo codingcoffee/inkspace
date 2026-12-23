@@ -81,7 +81,8 @@ export function markdownToPlain(src: string): string {
     .replace(/^(\s*)[-*+]\s+/gm, '$1• ')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/(\*\*|__|~~|==)(.+?)\1/g, '$2')
+    .replace(/<\/?mark>/gi, '')
+    .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
     .replace(/(?<![\w*])([*_])(?!\s)(.+?)(?<!\s)\1(?![\w*])/g, '$2')
     .replace(/`([^`]+)`/g, '$1')
 }

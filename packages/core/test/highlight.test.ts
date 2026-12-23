@@ -6,8 +6,8 @@ const hl = (text: string, quotes: string[], opts = {}) => applyTextEdits(text, h
 
 describe('highlightEdits', () => {
   test('wraps the first occurrence of a quote', () => {
-    expect(hl('the cat sat on the cat', ['cat'])).toBe('the ==cat== sat on the cat')
-    expect(hl('the cat sat on the cat', ['cat'], { all: true })).toBe('the ==cat== sat on the ==cat==')
+    expect(hl('the cat sat on the cat', ['cat'])).toBe('the <mark>cat</mark> sat on the cat')
+    expect(hl('the cat sat on the cat', ['cat'], { all: true })).toBe('the <mark>cat</mark> sat on the <mark>cat</mark>')
   })
 
   test('reports quotes that are not in the text', () => {
@@ -15,25 +15,25 @@ describe('highlightEdits', () => {
   })
 
   test('tolerates whitespace differences', () => {
-    expect(hl('a long\nsentence here', ['long sentence'])).toBe('a ==long==\n==sentence== here')
+    expect(hl('a long\nsentence here', ['long sentence'])).toBe('a <mark>long</mark>\n<mark>sentence</mark> here')
   })
 
   test('keeps block markers outside the marks, line by line', () => {
     const md = '# Title\n\n- first point\n- second point\n> quoted'
-    expect(hl(md, ['first point\n- second point'])).toBe('# Title\n\n- ==first point==\n- ==second point==\n> quoted')
-    expect(hl(md, ['# Title'])).toBe('# ==Title==\n\n- first point\n- second point\n> quoted')
-    expect(hl('- [ ] task one', ['- [ ] task one'])).toBe('- [ ] ==task one==')
+    expect(hl(md, ['first point\n- second point'])).toBe('# Title\n\n- <mark>first point</mark>\n- <mark>second point</mark>\n> quoted')
+    expect(hl(md, ['# Title'])).toBe('# <mark>Title</mark>\n\n- first point\n- second point\n> quoted')
+    expect(hl('- [ ] task one', ['- [ ] task one'])).toBe('- [ ] <mark>task one</mark>')
   })
 
   test('does not double-highlight and merges with overlapping marks', () => {
-    expect(hl('a ==bold claim== here', ['bold'])).toBe('a ==bold claim== here')
-    expect(hl('a ==bold claim== here', ['claim== here'])).toBe('a ==bold claim here==')
-    expect(hl('one two three', ['one two', 'two three'])).toBe('==one two three==')
+    expect(hl('a <mark>bold claim</mark> here', ['bold'])).toBe('a <mark>bold claim</mark> here')
+    expect(hl('a <mark>bold claim</mark> here', ['claim</mark> here'])).toBe('a <mark>bold claim here</mark>')
+    expect(hl('one two three', ['one two', 'two three'])).toBe('<mark>one two three</mark>')
   })
 
   test('removes highlights overlapping the quotes, or all of them', () => {
-    expect(hl('==a== b ==c==', ['c'], { remove: true })).toBe('==a== b c')
-    expect(hl('==a== b ==c==', [], { remove: true })).toBe('a b c')
+    expect(hl('<mark>a</mark> b <mark>c</mark>', ['c'], { remove: true })).toBe('<mark>a</mark> b c')
+    expect(hl('<mark>a</mark> b <mark>c</mark>', [], { remove: true })).toBe('a b c')
   })
 })
 
@@ -43,10 +43,10 @@ describe('highlight op', () => {
     const res = applyOps(store, [{ op: 'create', shape: { id: '$d', type: 'doc', text: '# Plan\n\nShip the beta on Friday.\nThen rest.' } }])
     const id = res.ids.$d!
     expect(applyOps(store, [{ op: 'highlight', id, quotes: ['Ship the beta on Friday.'] }]).errors).toEqual([])
-    expect(store.getShape(id)!.text).toBe('# Plan\n\n==Ship the beta on Friday.==\nThen rest.')
+    expect(store.getShape(id)!.text).toBe('# Plan\n\n<mark>Ship the beta on Friday.</mark>\nThen rest.')
     const bad = applyOps(store, [{ op: 'highlight', id, quotes: ['Monday'] }])
     expect(bad.errors[0]!.message).toContain('not found')
-    expect(store.getShape(id)!.text).toContain('==Ship')
+    expect(store.getShape(id)!.text).toContain('<mark>Ship')
     applyOps(store, [{ op: 'highlight', id, remove: true }])
     expect(store.getShape(id)!.text).toBe('# Plan\n\nShip the beta on Friday.\nThen rest.')
   })
@@ -58,7 +58,7 @@ describe('highlight op', () => {
       { op: 'highlight', id: '$s', quotes: ['milk'] },
     ])
     expect(res.errors).toEqual([])
-    expect(store.getShape(res.ids.$s!)!.text).toBe('buy ==milk==')
+    expect(store.getShape(res.ids.$s!)!.text).toBe('buy <mark>milk</mark>')
   })
 })
 
