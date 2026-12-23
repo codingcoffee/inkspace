@@ -36,6 +36,8 @@ export interface MarkdownEditorOptions {
   onResize?: (height: number) => void
   /** Called with the local selection (indices) whenever it changes. */
   onSelection?: (anchor: Y.RelativePosition, head: Y.RelativePosition) => void
+  /** Switch between the plain and the live-preview editor (Mod+/), keeping the caret at this offset. */
+  onToggleSource?: (caret: number) => void
 }
 
 export class MarkdownEditor {
@@ -271,6 +273,11 @@ export class MarkdownEditor {
     if (mod && e.key === 'Enter') {
       e.preventDefault()
       this.opts.onExit?.()
+      return
+    }
+    if (mod && (e.key === '/' || e.code === 'Slash') && this.opts.onToggleSource) {
+      e.preventDefault()
+      this.opts.onToggleSource(this.textarea.selectionStart)
       return
     }
     if (mod && !e.shiftKey && !e.altKey) {

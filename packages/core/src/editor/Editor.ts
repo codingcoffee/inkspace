@@ -7,7 +7,8 @@ import { Awareness } from 'y-protocols/awareness'
 import { boxCenter, boxContainsBox, boxesOverlap, boxFromPoints, rotatedBounds, unionBoxes, type Box } from '../geometry/box'
 import { hitTestShape, pageOutline, shapeBounds } from '../geometry/shape-geometry'
 import type { Vec } from '../geometry/vec'
-import { MarkdownEditor, type RemoteCaret } from '../markdown/editor'
+import { MarkdownEditor, type MarkdownEditorOptions, type RemoteCaret } from '../markdown/editor'
+import { LiveMarkdownEditor } from '../markdown/live-editor'
 import { toggleTask } from '../markdown/render'
 import { exportMarkdown, toAgentContext, toAgentJSON, type ContextOptions } from '../model/context'
 import { importMermaid } from '../model/mermaid'
@@ -102,6 +103,9 @@ const MIN_ZOOM = 0.05
 const MAX_ZOOM = 8
 const ZOOM_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8]
 
+/** localStorage key: docs open in the plain markdown editor. */
+const DOC_SOURCE_KEY = 'napkin:doc-source'
+
 export class Editor extends Emitter<EditorEvents> {
   readonly store: NapkinStore
   readonly ydoc: Y.Doc
@@ -161,7 +165,7 @@ export class Editor extends Emitter<EditorEvents> {
   readonly input: Input
   readonly clipboard: Clipboard
 
-  private textEditor: MarkdownEditor | null = null
+  private textEditor: MarkdownEditor | LiveMarkdownEditor | null = null
   private editingCreated = false
   private disposers: (() => void)[] = []
   private frame = 0
@@ -960,8 +964,29 @@ export class Editor extends Emitter<EditorEvents> {
     const ytext = this.store.getYText(id)
     if (!host || !ytext) return
     host.classList.add('is-editing')
+    this.mountTextEditor(id, host, ytext, opts)
+    this.undoManager.stopCapturing()
+    this.updateRemoteCarets()
+  }
+
+  /**
+   * Docs edit as rendered markdown (markers show on the caret's line); Mod+/
+   * switches to the plain markdown editor and back. Other text uses the plain one.
+   */
+  private mountTextEditor(id: string, host: HTMLElement, ytext: Y.Text, opts: { created?: boolean; selectAll?: boolean; caret?: number }) {
+    const s = this.store.getShape(id)!
     host.textContent = ''
-    const ed = new MarkdownEditor(host, {
+    const live = s.type === 'doc' && !this.docSourceMode()
+    const toggle = (caret: number) => {
+      if (s.type !== 'doc') return
+      try {
+        localStorage.setItem(DOC_SOURCE_KEY, live ? '1' : '0')
+      } catch {}
+      this.textEditor?.destroy()
+      this.mountTextEditor(id, host, ytext, { caret })
+      this.updateRemoteCarets()
+    }
+    const options: MarkdownEditorOptions = {
       ytext,
       origin: this.origin,
       className: `napkin-md-${s.type}`,
@@ -974,11 +999,20 @@ export class Editor extends Emitter<EditorEvents> {
       onResize: (h) => this.fitTextHeight(id, h),
       onSelection: (anchor, head) =>
         this.setPresence({ editing: { shapeId: id, anchor: Y.relativePositionToJSON(anchor), head: Y.relativePositionToJSON(head) } }),
-    })
+      onToggleSource: s.type === 'doc' ? toggle : undefined,
+    }
+    const ed = live ? new LiveMarkdownEditor(host, options) : new MarkdownEditor(host, options)
     this.textEditor = ed
-    this.undoManager.stopCapturing()
     requestAnimationFrame(() => ed.focus())
-    this.updateRemoteCarets()
+  }
+
+  /** Whether docs open in the plain markdown editor (toggled with Mod+/ while editing). */
+  private docSourceMode() {
+    try {
+      return localStorage.getItem(DOC_SOURCE_KEY) === '1'
+    } catch {
+      return false
+    }
   }
 
   stopEditing() {
