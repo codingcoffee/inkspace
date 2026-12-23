@@ -25,10 +25,17 @@ export interface PointerInfo {
   event: PointerEvent
 }
 
+/** How far (px) a right-button press may move before it becomes a pan instead of a click. */
+const RIGHT_DRAG_SLOP = 4
+
 export class Input {
   private pointers = new Map<number, Vec>()
   private pinch: { dist: number; center: Vec; z: number } | null = null
   private panning: { last: Vec; pointerId: number } | null = null
+  /** A right-button press: becomes a pan once it moves, otherwise opens the menu on release. */
+  private rightDrag: { start: Vec; pointerId: number; moved: boolean } | null = null
+  /** Swallow the browser's contextmenu event that follows a right-button release (Windows fires it on mouseup). */
+  private swallowMenuUntil = 0
   private spaceDown = false
   private lastDown: { t: number; p: Vec } | null = null
   private lastPresence = 0
@@ -116,7 +123,13 @@ export class Input {
     }
     if (this.pointers.size > 2) return
 
-    if (e.button === 2) return // handled by contextmenu
+    if (e.button === 2) {
+      // Right-drag pans; a right-click without movement opens the menu on release.
+      if (e.pointerType === 'touch') return
+      this.rightDrag = { start: screen, pointerId: e.pointerId, moved: false }
+      ed.canvas.setPointerCapture(e.pointerId)
+      return
+    }
     const info = this.info(e)
     if (e.button === 1 || this.spaceDown || ed.tool.peek() === 'hand') {
       e.preventDefault()
@@ -158,6 +171,13 @@ export class Input {
       this.pinch.center = center
       return
     }
+    const rd = this.rightDrag
+    if (rd && rd.pointerId === e.pointerId && !rd.moved && dist(rd.start, screen) > RIGHT_DRAG_SLOP) {
+      rd.moved = true
+      this.panning = { last: rd.start, pointerId: e.pointerId }
+      ed.isPanning.set(true)
+      ed.root.classList.add('is-grabbing')
+    }
     if (this.panning && this.panning.pointerId === e.pointerId) {
       ed.pan(screen.x - this.panning.last.x, screen.y - this.panning.last.y)
       this.panning.last = screen
@@ -192,6 +212,12 @@ export class Input {
       if (this.pointers.size < 2) this.pinch = null
       return
     }
+    const rd = this.rightDrag
+    if (rd && rd.pointerId === e.pointerId && e.button === 2) {
+      this.rightDrag = null
+      this.swallowMenuUntil = performance.now() + 600
+      if (!rd.moved) this.openContextMenu(e)
+    }
     if (this.panning && this.panning.pointerId === e.pointerId) {
       this.panning = null
       ed.isPanning.set(this.spaceDown)
@@ -211,6 +237,8 @@ export class Input {
       this.tool?.onCancel?.()
     }
     this.panning = null
+    this.rightDrag = null
+    this.editor.isPanning.set(this.spaceDown)
     this.editor.root.classList.remove('is-grabbing')
   }
 
@@ -263,9 +291,17 @@ export class Input {
   }
 
   private onContextMenu = (e: MouseEvent) => {
-    const ed = this.editor
     if ((e.target as Element).closest('.napkin-ui, .napkin-md-editor')) return
     e.preventDefault()
+    // A right-button press we're tracking opens the menu on release instead (so it can become a pan).
+    // Linux/macOS fire contextmenu on press, Windows on release; both are swallowed here.
+    if (this.rightDrag || performance.now() < this.swallowMenuUntil) return
+    // Keyboard menu key, macOS ctrl+click, touch long-press: open right away.
+    this.openContextMenu(e)
+  }
+
+  private openContextMenu(e: MouseEvent) {
+    const ed = this.editor
     const screen = ed.clientToScreen(e.clientX, e.clientY)
     const point = ed.screenToPage(screen)
     const hit = ed.hitTest(point, { includeLocked: true })
