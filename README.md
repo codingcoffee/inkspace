@@ -1,27 +1,94 @@
-# napkin
+<p align="center">
+  <img src="docs/assets/logo.svg" width="80" alt="napkin" />
+</p>
 
-An infinite canvas you embed in your own web app. People sketch, draw architecture
-diagrams and write markdown docs on it together, and AI agents edit the same board
-through plain JSON operations.
+<h1 align="center">napkin</h1>
 
-- **Fluid canvas.** Shapes, bound arrows, freehand, stickies, frames, infrastructure
-  icons, a sketchy hand-drawn style, snapping, and the usual shortcuts (V, R, A, T, ⌘Z…).
-- **Any framework.** The core is plain DOM. Thin wrappers cover React, Vue and Svelte,
-  plus a `<napkin-canvas>` web component and a `<script>` bundle.
-- **Live multiplayer.** A Yjs CRDT with shared cursors, selections and text carets.
-  It works offline and catches up later, and each person's undo covers only their own edits.
-- **Markdown-first docs.** Doc cards, stickies and labels are edited and stored as markdown.
-- **Comments** pinned to a point, a shape or a region, with replies and resolve.
-- **Import and export.** PNG, SVG, Markdown, Mermaid and napkin JSON, from the canvas
-  button or ⇧⌘E. Import (⌘O) or drop images, Markdown, Mermaid, CSV and JSON files.
-- **AI-native.** There is an MCP server, a REST ops API, a built-in AI panel, Mermaid
-  import/export and auto-layout. Agents never need to choose coordinates.
-- **Storage you can query.** SQLite or Postgres. Every shape and comment is also kept as a
-  readable row.
+<p align="center">
+  ✏️🧠🤝 An infinite canvas SDK you embed in your own app. People sketch, draw
+  architecture diagrams and write markdown docs together, and AI agents edit the
+  same board through plain JSON operations.
+</p>
 
-MIT licensed.
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-brightgreen" alt="MIT license" /></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript" /></a>
+  <a href="https://bun.sh"><img src="https://img.shields.io/badge/Bun-1.4%2B-000000?logo=bun&logoColor=white" alt="Bun 1.4+" /></a>
+  <a href="#use-it"><img src="https://img.shields.io/badge/React-%E2%9C%93-61DAFB?logo=react&logoColor=black" alt="React" /></a>
+  <a href="#use-it"><img src="https://img.shields.io/badge/Vue-%E2%9C%93-4FC08D?logo=vuedotjs&logoColor=white" alt="Vue" /></a>
+  <a href="#use-it"><img src="https://img.shields.io/badge/Svelte-%E2%9C%93-FF3E00?logo=svelte&logoColor=white" alt="Svelte" /></a>
+  <a href="#use-it"><img src="https://img.shields.io/badge/Web_Component-%E2%9C%93-29ABE2?logo=webcomponentsdotorg&logoColor=white" alt="Web component" /></a>
+  <a href="docs/data-model.md"><img src="https://img.shields.io/badge/multiplayer-Yjs_CRDT-orange" alt="Yjs CRDT" /></a>
+  <a href="#run-the-server"><img src="https://img.shields.io/badge/storage-SQLite_%7C_Postgres-4169E1?logo=postgresql&logoColor=white" alt="SQLite or Postgres" /></a>
+  <a href="docs/agents.md"><img src="https://img.shields.io/badge/AI-MCP_%C2%B7_REST_%C2%B7_panel-8A2BE2" alt="MCP, REST and AI panel" /></a>
+</p>
 
-## Try it
+<p align="center">
+  <b><a href="#quickstart">Quickstart</a></b> &middot;
+  <a href="#features">Features</a> &middot;
+  <a href="#screenshots">Screenshots</a> &middot;
+  <a href="#use-it">Use it</a> &middot;
+  <a href="#ai-and-agents">AI and agents</a> &middot;
+  <a href="docs/agents.md">Agent guide</a> &middot;
+  <a href="docs/data-model.md">Data model</a>
+</p>
+
+<img width="100%" alt="A napkin board with an architecture diagram, sticky notes, a checklist doc card and a comment" src="docs/assets/screenshot.png" />
+
+---
+
+## Why napkin
+
+- **It's an SDK, not an app.** Mount it in any page and keep your own auth, storage and UI around it.
+- **Built for people and agents together.** Everything on the board is plain JSON and markdown, so an AI can read and change it as easily as a person can.
+- **Your data stays queryable.** Boards live in SQLite or Postgres, and every shape and comment is also kept as a readable row.
+
+## Features
+
+- **Fluid canvas:** shapes, bound arrows, freehand, stickies, frames, infrastructure icons, a hand-drawn sketch style, snapping, and the usual shortcuts (V, R, A, T, ⌘Z…).
+- **Any framework:** a plain-DOM core with thin wrappers for React, Vue and Svelte, plus a `<napkin-canvas>` web component and a `<script>` bundle.
+- **Live multiplayer:** a Yjs CRDT with shared cursors, selections and text carets. It works offline and catches up later, and each person's undo covers only their own edits.
+- **Markdown-first docs:** doc cards, stickies and labels are edited and stored as markdown, with tables, checklists and code.
+- **Comments:** pinned to a point, a shape or a region, with replies and resolve.
+- **Import and export:** PNG, SVG, Markdown, Mermaid and napkin JSON, from the canvas button or `⇧⌘E`. Import (`⌘O`) or drop images, Markdown, Mermaid, CSV and JSON files.
+- **AI panel:** pick a model and thinking level, attach images, PDFs and text files, watch the model think and type docs straight onto the board, and undo a whole run in one step.
+- **Agent APIs:** an MCP server, a REST ops API, Mermaid import/export and auto-layout. Agents never need to choose coordinates.
+- **Themes:** light, dark, paper, midnight or your own, remembered per user.
+
+## Screenshots
+
+<table>
+  <tr>
+    <th width="33%">Light</th>
+    <th width="33%">Dark</th>
+    <th width="33%">AI panel</th>
+  </tr>
+  <tr>
+    <td><a href="docs/assets/screenshot.png"><img width="100%" alt="The board in the light theme" src="docs/assets/screenshot.png" /></a></td>
+    <td><a href="docs/assets/screenshot-dark.png"><img width="100%" alt="The board in the dark theme" src="docs/assets/screenshot-dark.png" /></a></td>
+    <td><a href="docs/assets/screenshot-ai.png"><img width="100%" alt="The AI panel after writing a runbook doc onto the board" src="docs/assets/screenshot-ai.png" /></a></td>
+  </tr>
+</table>
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Canvas | Plain DOM + SVG, our own signals, geometry and layout |
+| Text | Our own markdown parser, renderer and editor (no ProseMirror) |
+| Multiplayer | [Yjs](https://yjs.dev) CRDT over WebSockets, with awareness for cursors |
+| Frameworks | [React](https://react.dev), [Vue](https://vuejs.org), [Svelte 5](https://svelte.dev), custom elements |
+| Server | [Bun](https://bun.sh): `Bun.serve`, `bun:sqlite`, `Bun.sql` for Postgres |
+| AI | Claude, or any OpenAI-compatible API with tool calling; [MCP](https://modelcontextprotocol.io) |
+| Dev | [Vite](https://vite.dev) demo, `bun test`, TypeScript strict |
+
+## Quickstart
+
+### Prerequisites
+
+- Docker or Podman with Compose, **or** [Bun](https://bun.sh) 1.4+
+
+### With containers
 
 ```sh
 cp .env.example .env    # optional: configure an AI provider for the AI panel
@@ -40,7 +107,7 @@ line from `.env.example`, then:
 docker compose --profile postgres up
 ```
 
-To run without containers, use [Bun](https://bun.sh) 1.4+:
+### With Bun
 
 ```sh
 bun install
@@ -167,6 +234,8 @@ Or use the CLI, which is configured with these environment variables:
 | `OPENAI_BASE_URL` / `OPENAI_API_KEY` | `https://api.openai.com/v1` / none | for `openai`, e.g. OpenRouter, Groq, vLLM, Ollama |
 | `ANTHROPIC_API_KEY` | none | for `anthropic` |
 | `NAPKIN_AI_MAX_TOKENS` | provider default | output cap per model turn |
+| `NAPKIN_AI_MODELS` | the provider's model list | models people can pick in the AI panel (comma separated) |
+| `NAPKIN_AI_REASONING_EFFORT` | on | `off` if an OpenAI-compatible API rejects `reasoning_effort` |
 
 ```sh
 bun packages/server/src/cli.ts
@@ -185,12 +254,14 @@ addressed to `localhost` by default, which also blocks DNS-rebinding attacks fro
 pages. To serve it under a domain, put it behind your own auth and set
 `NAPKIN_ALLOWED_HOSTS=napkin.example.com`.
 
-## AI
+## AI and agents
 
 - **The AI panel** opens with `⌘J` or from **Ask AI** in the context menu. The model reads
   your selection or the visible area, then draws, writes and lays out real shapes. A
-  whole run undoes in one step. You can attach images, PDFs and text files, and reopen
-  earlier conversations from the switcher at the top of the panel.
+  whole run undoes in one step. You can attach images, PDFs and text files, pick the model
+  and thinking level under the message box, and reopen earlier conversations from the
+  switcher at the top of the panel. The model's thinking streams live, and long text is
+  typed straight into a doc card.
 
   It works with any OpenAI-compatible API whose model supports tool calling. Set
   `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `NAPKIN_AI_MODEL` in `.env`.
@@ -209,16 +280,26 @@ pages. To serve it under a domain, put it behind your own auth and set
 See [docs/agents.md](docs/agents.md) for the op reference, MCP setup and access
 control, and [docs/data-model.md](docs/data-model.md) for how boards are stored.
 
-## Repository layout
+## Project structure
 
 ```
-packages/   core, react, vue, svelte, element, server, mcp
-apps/demo/  the multi-framework demo served on :8000
-website/    the landing page served on :8001
-docs/       data model and agent guides
-scripts/    dev, build and a headless browser driver used for UI checks
+napkin/
+├── packages/
+│   ├── core/        # editor, shapes, UI, markdown, sync client, ops, layout, AI panel
+│   ├── react/       # React wrapper and hooks
+│   ├── vue/         # Vue wrapper and composables
+│   ├── svelte/      # Svelte 5 wrapper
+│   ├── element/     # <napkin-canvas> and the IIFE bundle
+│   ├── server/      # Bun sync/REST/storage server and AI proxy
+│   └── mcp/         # MCP server for agents
+├── apps/demo/       # multi-framework demo served on :8000
+├── website/         # landing page served on :8001
+├── docs/            # data model and agent guides
+├── scripts/         # dev, build and a headless browser driver for UI checks
+├── compose.yml      # dev setup (docker compose up)
+└── Containerfile    # production image
 ```
 
 ## License
 
-MIT
+[MIT](LICENSE)
