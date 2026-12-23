@@ -29,6 +29,7 @@
   <a href="#screenshots">Screenshots</a> &middot;
   <a href="#use-it">Use it</a> &middot;
   <a href="#ai-and-agents">AI and agents</a> &middot;
+  <a href="docs/sdk.md">SDK guide</a> &middot;
   <a href="docs/agents.md">Agent guide</a> &middot;
   <a href="docs/data-model.md">Data model</a>
 </p>
@@ -197,9 +198,15 @@ Options you will likely want:
 - `rememberTheme`: the theme a user picks in the menu is saved in localStorage (key `'napkin:theme'`) and wins over `theme` on the next visit. Pass another key, or `false` to turn it off.
 - `readOnly`
 - `ui`: `false` for a bare canvas, or an object that turns off parts such as `toolbar`,
-  `menu`, `minimap`, `comments` or `ai`.
+  `menu`, `minimap`, `comments`, `importExport` or `ai`.
+- `tools`: the tools people can use, e.g. `['draw', 'sticky', 'arrow']`.
+- `pages: false`: single-page boards, with no page switcher.
 - `shapes`: your own shape types, written as plain DOM or as React/Vue/Svelte components.
 - `uploadFile(file) → url`: by default pasted images are embedded as data URLs.
+
+The [SDK guide](docs/sdk.md) covers every option, plus the Editor API, events, comments as
+your app's users, custom shapes, your own AI adapter or chat, and configuring the server in
+code.
 
 ## Run the server
 

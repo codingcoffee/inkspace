@@ -25,6 +25,11 @@ import { DEFAULT_TOOLBAR, Toolbar, type ToolbarItem } from './toolbar'
 import { injectUIStyles } from './styles.css'
 
 export interface UIOptions {
+  /**
+   * The bottom toolbar, or your own list of buttons. A list also turns off the
+   * built-in tools it leaves out (their shortcuts too), unless EditorOptions.tools
+   * says otherwise.
+   */
   toolbar?: boolean | ToolbarItem[]
   stylePanel?: boolean
   menu?: boolean
@@ -35,7 +40,7 @@ export interface UIOptions {
   contextMenu?: boolean
   /** Extra entries for the main menu. */
   menuItems?: () => MenuEntry[]
-  /** The import / export button on the canvas (and ⌘O, ⇧⌘E). Default true. */
+  /** Import and export: the canvas button, ⌘O / ⇧⌘E, and the menu entries. Default true. */
   importExport?: boolean
   /** Comment pins, threads and sidebar. Default true. */
   comments?: boolean | CommentsOptions
@@ -72,6 +77,14 @@ export class NapkinUI {
   constructor(readonly editor: Editor, options: UIOptions = {}) {
     const o: UIOptions = { toolbar: true, stylePanel: true, menu: true, zoom: true, presence: true, contextMenu: true, minimap: false, ...options }
     if (editor.options.injectStyles !== false) injectUIStyles(editor.root)
+    // Tools follow the UI: a custom toolbar list, and comments being off, turn tools off.
+    if (!editor.options.tools && Array.isArray(o.toolbar)) {
+      editor.setEnabledTools(o.toolbar.map((i) => i.tool).filter((t): t is string => !!t))
+    }
+    if (o.comments === false && editor.isToolEnabled('comment')) {
+      const all = editor.enabledTools.peek() ?? Object.keys(editor.tools)
+      editor.setEnabledTools([...all].filter((t) => t !== 'comment'))
+    }
     const root = editor.root
     this.el = h('div', { class: 'napkin-ui' })
     const topLeft = h('div', { class: 'napkin-region napkin-top-left' })
@@ -101,6 +114,7 @@ export class NapkinUI {
         getTheme: () => editor.themeName.peek(),
         notify: (message, kind) => this.toast(message, kind === 'error' ? { kind: 'error' } : {}),
         extraItems: o.menuItems,
+        importExport: o.importExport !== false,
       })
       topLeft.append(menu.el)
       this.parts.push(menu)
@@ -134,7 +148,7 @@ export class NapkinUI {
       this.parts.push(this.minimap)
     }
     if (o.contextMenu) {
-      this.contextMenu = new ContextMenu(editor, root)
+      this.contextMenu = new ContextMenu(editor, root, { importExport: o.importExport !== false })
       this.parts.push(this.contextMenu)
     }
     // Compact layout when the free canvas width can't fit toolbar and zoom side by side.

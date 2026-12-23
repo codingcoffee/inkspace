@@ -85,6 +85,18 @@ export interface EditorOptions {
   createDefaultPage?: boolean
   /** Upload pasted/dropped files and return a URL (otherwise images are embedded as data URLs). */
   uploadFile?: (file: File) => Promise<string>
+  /**
+   * The tools people can use, e.g. ['draw', 'sticky', 'arrow']. Select and hand are
+   * always available. Turned-off tools lose their toolbar buttons and shortcuts,
+   * and setTool() ignores them. Shapes can still be made in code and by agents.
+   * Default: every tool.
+   */
+  tools?: ToolId[]
+  /**
+   * Allow more than one page (default true). With false there is no page switcher,
+   * createPage() does nothing, and agents' createPage ops are rejected.
+   */
+  pages?: boolean
 }
 
 export interface EditorEvents extends Record<string, unknown> {
@@ -124,6 +136,10 @@ export class Editor extends Emitter<EditorEvents> {
   readonly tool = atom<ToolId>('select')
   /** Keep the current creation tool active after creating a shape. */
   readonly toolLocked = atom(false)
+  /** Tools people can use besides select and hand; null = all. See EditorOptions.tools. */
+  readonly enabledTools = atom<ReadonlySet<string> | null>(null)
+  /** Whether the board can have more than one page (EditorOptions.pages). */
+  readonly pagesEnabled: boolean
   readonly pageId: Atom<string>
   readonly selectedIds = atom<string[]>([], arrayEqual)
   readonly hoveredId = atom<string | null>(null)
@@ -189,6 +205,8 @@ export class Editor extends Emitter<EditorEvents> {
     this.pageId = atom(firstPage)
     this.camera = atom<Camera>(options.camera ?? { x: 0, y: 0, z: 1 }, (a, b) => a.x === b.x && a.y === b.y && a.z === b.z)
     this.readOnly = atom(!!options.readOnly)
+    this.pagesEnabled = options.pages !== false
+    if (options.tools) this.enabledTools.set(new Set(options.tools))
     this.showGrid = atom(options.showGrid ?? true)
     this.theme = atom(resolveTheme(options.theme))
     this.setTheme(options.theme ?? 'system')
@@ -911,7 +929,21 @@ export class Editor extends Emitter<EditorEvents> {
   // Tools
   // ---------------------------------------------------------------------------
 
+  /** Whether people can use a tool (select and hand always). */
+  isToolEnabled(id: ToolId): boolean {
+    if (id === 'select' || id === 'hand') return true
+    const set = this.enabledTools.peek()
+    return !set || set.has(id)
+  }
+
+  /** Change which tools people can use (null = all). Leaves a tool that was turned off. */
+  setEnabledTools(ids: readonly ToolId[] | null) {
+    this.enabledTools.set(ids ? new Set(ids) : null)
+    if (!this.isToolEnabled(this.tool.peek())) this.setTool('select')
+  }
+
   setTool(id: ToolId, opts: { lock?: boolean } = {}) {
+    if (!this.isToolEnabled(id)) return
     if (this.readOnly.peek() && !['select', 'hand', 'laser'].includes(id)) return
     const prev = this.tools[this.tool.peek()]
     if (prev && this.tool.peek() !== id) prev.onExit?.()
@@ -1150,7 +1182,9 @@ export class Editor extends Emitter<EditorEvents> {
     })
   }
 
+  /** Add a page and switch to it. Returns null when pages are turned off (EditorOptions.pages). */
   createPage(name?: string) {
+    if (!this.pagesEnabled) return null
     const page = this.store.createPage(name ?? `Page ${this.store.getPages().length + 1}`, undefined, this.origin)
     this.setPage(page.id)
     return page
@@ -1212,7 +1246,7 @@ export class Editor extends Emitter<EditorEvents> {
   readonly agent = {
     apply: (ops: Op[], opts: ApplyOptions = {}): OpResult => {
       this.mark()
-      const res = applyOps(this.store, ops, { pageId: this.pageId.peek(), origin: this.origin, locateText: this.locateText, ...opts })
+      const res = applyOps(this.store, ops, { pageId: this.pageId.peek(), origin: this.origin, locateText: this.locateText, pages: this.pagesEnabled, ...opts })
       this.mark()
       return res
     },

@@ -71,6 +71,8 @@ export interface ApplyOptions {
    * Only a live editor can tell (it depends on fonts and wrapping); without it,
    * `mark` ops with a quote are rejected.
    */
+  /** Allow createPage ops (default true). */
+  pages?: boolean
   locateText?: (shapeId: string, quote: string) => { x: number; y: number; w: number; h: number }[] | null
 }
 
@@ -446,6 +448,7 @@ export function applyOps(store: NapkinStore, ops: Op[], options: ApplyOptions = 
           if (!knownThreads.has(op.threadId)) err(i, '/threadId', `unknown thread "${op.threadId}"`)
           break
         case 'createPage':
+          if (options.pages === false) err(i, '/op', 'this board has a single page; createPage is turned off')
           if (op.id !== undefined) {
             if (pages.has(op.id)) err(i, '/id', `page "${op.id}" already exists`)
             pages.add(op.id)

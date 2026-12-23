@@ -27,7 +27,8 @@ const tool = (id: ToolId, label: string, k: string, extra: string[] = []): Short
   group: 'Tools',
   keys: [[k, ...extra].map((x) => x.toUpperCase()).join(' / ')],
   match: (e) => plain(e) && !e.shiftKey && (key(e, k) || extra.some((x) => key(e, x.toLowerCase()))),
-  run: (ed) => ed.setTool(id),
+  // A turned-off tool's key does nothing (and isn't swallowed).
+  run: (ed) => (ed.isToolEnabled(id) ? ed.setTool(id) : false),
 })
 
 const nudge = (dx: number, dy: number) => (ed: Editor, e: KeyboardEvent) => {
@@ -49,7 +50,7 @@ export const SHORTCUTS: Shortcut[] = [
   {
     id: 'tool.highlighter', label: 'Highlighter', group: 'Tools', keys: ['Shift', 'P'],
     match: (e) => plain(e) && e.shiftKey && key(e, 'p'),
-    run: (ed) => ed.setTool('highlighter'),
+    run: (ed) => (ed.isToolEnabled('highlighter') ? ed.setTool('highlighter') : false),
   },
   tool('text', 'Text', 't'),
   tool('sticky', 'Sticky note', 'n'),

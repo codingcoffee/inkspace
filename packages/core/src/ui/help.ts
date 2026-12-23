@@ -36,6 +36,7 @@ export function openHelp(editor: Editor, root: HTMLElement) {
   const seen = new Set<string>()
   for (const s of all) {
     if (!s.label || !s.keys.length || seen.has(s.label)) continue
+    if (s.id.startsWith('tool.') && !editor.isToolEnabled(s.id.slice(5))) continue
     seen.add(s.label)
     if (!groups.has(s.group)) groups.set(s.group, [])
     groups.get(s.group)!.push(s)

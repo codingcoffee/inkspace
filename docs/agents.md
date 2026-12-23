@@ -186,7 +186,10 @@ People see the work as it happens:
   once.
 - **Big diagrams** are built in several smaller `apply_ops` batches.
 
-On the server, pick a provider with environment variables. `napkin-server` then enables `POST /api/ai`.
+Pick the provider **in code** when you embed the server (see below and
+[sdk.md](sdk.md#the-server-configured-in-code)), or with **environment variables** when you
+run the bundled `napkin-server` CLI. Either way, the server then enables `POST /api/ai`.
+With the CLI:
 
 - **Any OpenAI-compatible API**, such as OpenAI, OpenRouter, Groq, Together, vLLM, Ollama or LiteLLM.
   The model has to support tool (function) calling:
@@ -206,16 +209,22 @@ picker. The choices are remembered in the browser. The server decides what can b
   yours rejects that parameter.
 
 `NAPKIN_AI_PROVIDER=openai|anthropic` makes the choice explicit. If you build your
-own server, add the route yourself:
+own server, add the route yourself and pass the provider in code. Environment variables are
+then not read:
 
 ```ts
-import { createAIRoute, createNapkinServer, storageFromUrl } from '@napkin/server'
+import { createAIRoute, createNapkinServer, openAICompatibleProvider, storageFromUrl } from '@napkin/server'
 
 const napkin = await createNapkinServer({
   storage: storageFromUrl(process.env.NAPKIN_DB_URL),
   authorize, // your own: who can read and write which document
-  routes: [createAIRoute()], // provider from the environment, or:
-  // routes: [createAIRoute({ provider: openAICompatibleProvider({ baseUrl, apiKey, model }) })],
+  routes: [
+    createAIRoute({
+      provider: openAICompatibleProvider({ baseUrl, apiKey, model }), // or anthropicProvider({ client, model, effort })
+      models: ['model-a', 'model-b'], // what people may pick (optional)
+    }),
+  ],
+  // createAIRoute() with no provider reads the environment variables above.
 })
 ```
 

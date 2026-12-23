@@ -120,6 +120,7 @@ export class SelectTool implements Tool {
     if (ed.readOnly.peek()) return
     const hit = ed.hitTest(info.point)
     if (!hit) {
+      if (!ed.isToolEnabled('text')) return
       // Double-click on empty canvas: start a text note right there.
       const fontPx = 19
       const s = ed.createShape({ type: 'text', x: info.point.x, y: info.point.y - fontPx * 0.75, w: 24, h: 28, props: ed.stylesFor('text') })

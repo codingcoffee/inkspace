@@ -83,6 +83,8 @@ export interface MainMenuHooks {
   getTheme: () => string
   /** Short feedback for menu actions (exports, imports). */
   notify?: (message: string, kind?: 'error' | 'success') => void
+  /** Offer Export and Import (UIOptions.importExport). Default true. */
+  importExport?: boolean
 }
 
 export class MainMenu {
@@ -97,7 +99,8 @@ export class MainMenu {
     pageBtn.onclick = () => this.openPages(pageBtn)
     const undo = h('button', { class: 'napkin-btn', type: 'button', 'aria-label': 'Undo', 'data-tip': 'Undo · ⌘Z', html: ICONS.undo, on: { click: () => ed.undo() } })
     const redo = h('button', { class: 'napkin-btn', type: 'button', 'aria-label': 'Redo', 'data-tip': 'Redo · ⇧⌘Z', html: ICONS.redo, on: { click: () => ed.redo() } })
-    this.el = h('div', { class: 'napkin-menu-bar napkin-panel' }, menuBtn, pageBtn, h('span', { class: 'napkin-sep' }), undo, redo)
+    // Single-page boards (EditorOptions.pages = false) have no page switcher.
+    this.el = h('div', { class: 'napkin-menu-bar napkin-panel' }, menuBtn, ed.pagesEnabled ? pageBtn : null, h('span', { class: 'napkin-sep' }), undo, redo)
     this.scope.effect(() => {
       undo.disabled = !ed.canUndo.get()
       redo.disabled = !ed.canRedo.get()
@@ -117,8 +120,10 @@ export class MainMenu {
     const ro = ed.readOnly.peek()
     const notify = this.hooks.notify ?? (() => {})
     const items: MenuEntry[] = [
-      { label: 'Export', icon: ICONS.download, submenu: () => exportItems(ed, notify) },
-      { label: 'Import', icon: ICONS.upload, disabled: ro, submenu: () => importItems(ed, notify) },
+      ...(this.hooks.importExport === false ? [] : [
+        { label: 'Export', icon: ICONS.download, submenu: () => exportItems(ed, notify) },
+        { label: 'Import', icon: ICONS.upload, disabled: ro, submenu: () => importItems(ed, notify) },
+      ]),
       { label: 'Embed URL…', icon: ICONS.embed, disabled: ro, run: () => this.embedUrl() },
       'separator',
       { label: 'Zoom to fit', icon: ICONS.fit, kbd: '⇧1', run: () => ed.zoomToFit() },

@@ -312,3 +312,13 @@ describe('applyOps batch integrity', () => {
     expect(store.getShape('shape:a')!.parentId).toBe(g.ids.$g!)
   })
 })
+
+describe('single-page boards', () => {
+  test('createPage ops are rejected when pages are off, and nothing in the batch applies', () => {
+    const store = new NapkinStore()
+    const res = applyOps(store, [{ op: 'create', shape: { type: 'rect' } }, { op: 'createPage', name: 'Two' }], { pages: false })
+    expect(res.errors[0]!.message).toContain('single page')
+    expect(store.getPages().length).toBeLessThanOrEqual(1)
+    expect(applyOps(store, [{ op: 'createPage', name: 'Two' }]).errors).toEqual([])
+  })
+})

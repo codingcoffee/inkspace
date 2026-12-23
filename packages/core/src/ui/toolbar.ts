@@ -69,12 +69,20 @@ export class Toolbar {
     this.scope.effect(() => {
       this.el.hidden = editor.readOnly.get()
     })
+    // Buttons for turned-off tools disappear (EditorOptions.tools / setEnabledTools).
+    let first = true
+    this.scope.effect(() => {
+      editor.enabledTools.get()
+      if (!first) this.render()
+      first = false
+    })
   }
 
   private render() {
     this.bar.replaceChildren()
-    const main = this.items.filter((i) => !i.inShapeMenu)
-    const menu = this.items.filter((i) => i.inShapeMenu)
+    const items = this.items.filter((i) => !i.tool || this.editor.isToolEnabled(i.tool))
+    const main = items.filter((i) => !i.inShapeMenu)
+    const menu = items.filter((i) => i.inShapeMenu)
     const shapesAt = main.findIndex((i) => i.id === 'node')
     main.forEach((item, i) => {
       if (i === shapesAt && menu.length) this.bar.append(this.shapeBtn)

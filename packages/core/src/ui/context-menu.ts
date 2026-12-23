@@ -12,7 +12,7 @@ export class ContextMenu {
   private off: () => void
   readonly extenders: ContextMenuExtender[] = []
 
-  constructor(private editor: Editor, private root: HTMLElement) {
+  constructor(private editor: Editor, private root: HTMLElement, private options: { importExport?: boolean } = {}) {
     this.off = editor.on('context-menu', ({ screen, ids }) => this.open(screen, ids))
   }
 
@@ -68,7 +68,7 @@ export class ContextMenu {
         'separator',
         { label: 'Zoom to selection', kbd: '⇧2', run: () => ed.zoomToSelection() },
         { label: 'Copy as PNG', icon: ICONS.image, run: () => this.copyPng(ids) },
-        { label: 'Export selection', icon: ICONS.download, submenu: () => exportItems(ed, () => {}) },
+        this.options.importExport === false ? null : { label: 'Export selection', icon: ICONS.download, submenu: () => exportItems(ed, () => {}) },
         ...this.extenders.flatMap((x) => x(ed, ids)),
         'separator',
         { label: 'Delete', icon: ICONS.trash, kbd: '⌫', danger: true, disabled: ro, run: edit(() => ed.deleteShapes(ids)) },
