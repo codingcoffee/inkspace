@@ -41,6 +41,9 @@ interface DocWrite {
   timer: ReturnType<typeof setTimeout> | null
 }
 
+/** Text limit when the model reads specific shapes (about 50k tokens). */
+const FULL_TEXT = 200_000
+
 export class AIAgent {
   messages: AIMessage[] = []
   /** Model for the next turns (from the adapter's status); undefined = server default. */
@@ -266,8 +269,9 @@ export class AIAgent {
         case 'read_canvas': {
           const ids = Array.isArray(args.ids) ? args.ids.filter((x): x is string => typeof x === 'string') : undefined
           const scope = args.scope === 'page' || args.scope === 'selection' ? args.scope : 'viewport'
+          // Shapes asked for by id come back with their full text.
           const text = ids?.length
-            ? ed.agent.context({ ids })
+            ? ed.agent.context({ ids, maxText: FULL_TEXT })
             : scope === 'page'
               ? ed.agent.context()
               : scope === 'selection' && ed.selectedIds.peek().length

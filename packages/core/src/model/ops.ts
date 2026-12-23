@@ -23,6 +23,7 @@ import {
 } from './schema'
 import type { NapkinStore, ShapeInput, ShapePatch } from './store'
 import { validate, type JSONSchema, type ValidationError } from './validate'
+import { highlightEdits } from './highlight'
 
 export type Op =
   | { op: 'create'; shape: ShapeInput }
@@ -30,6 +31,7 @@ export type Op =
   | { op: 'delete'; ids: string[] }
   | { op: 'connect'; from: string; to: string; id?: string; label?: string; props?: Record<string, unknown> }
   | { op: 'setText'; id: string; text: string }
+  | { op: 'highlight'; id: string; quotes?: string[]; remove?: boolean; all?: boolean }
   | { op: 'move'; ids: string[]; dx?: number; dy?: number; x?: number; y?: number }
   | { op: 'group'; ids: string[]; id?: string }
   | { op: 'ungroup'; id: string }
@@ -113,6 +115,22 @@ export const OP_SCHEMAS: Record<Op['op'], JSONSchema> = {
     type: 'object',
     properties: { op: { const: 'setText' }, id: { type: 'string' }, text: { type: 'string', maxLength: 200_000 } },
     required: ['op', 'id', 'text'],
+    additionalProperties: false,
+  },
+  highlight: {
+    type: 'object',
+    description:
+      'Highlight passages of a shape\'s text (a doc, sticky or label) like a highlighter pen, without rewriting it. ' +
+      'Quote each passage exactly as it appears in the text (markdown source); it gets wrapped in ==…==. ' +
+      'Several lines or list items are highlighted line by line. remove: true clears highlights overlapping the quotes (no quotes = all).',
+    properties: {
+      op: { const: 'highlight' },
+      id: { type: 'string' },
+      quotes: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 5000 }, maxItems: 200 },
+      remove: { type: 'boolean' },
+      all: { type: 'boolean', description: 'Every occurrence of each quote, not only the first.' },
+    },
+    required: ['op', 'id'],
     additionalProperties: false,
   },
   move: {
@@ -235,6 +253,7 @@ export function applyOps(store: NapkinStore, ops: Op[], options: ApplyOptions = 
   const parentOf = new Map<string, string | null>(store.allShapes().map((s) => [s.id, s.parentId ?? null]))
   const pages = new Set(store.getPages().map((p) => p.id))
   const knownThreads = new Set(store.getThreads().map((t) => t.id))
+  const textTouched = new Set<string>()
   const resolve = (id: string) => result.ids[id] ?? id
   const err = (i: number, path: string, message: string) => result.errors.push({ op: i, path, message })
   const checkRef = (i: number, path: string, id: string) => {
@@ -281,6 +300,7 @@ export function applyOps(store: NapkinStore, ops: Op[], options: ApplyOptions = 
         case 'update': {
           checkRef(i, '/id', op.id)
           checkPage(i, '/pageId', op.pageId)
+          if (op.text !== undefined) textTouched.add(resolve(op.id))
           for (const end of ['start', 'end'] as const) {
             const t = op.props?.[end] as Terminal | undefined
             if (t && 'shapeId' in t) checkRef(i, `/props/${end}/shapeId`, t.shapeId)
@@ -298,7 +318,23 @@ export function applyOps(store: NapkinStore, ops: Op[], options: ApplyOptions = 
         }
         case 'setText':
           checkRef(i, '/id', op.id)
+          textTouched.add(resolve(op.id))
           break
+        case 'highlight': {
+          checkRef(i, '/id', op.id)
+          if (!op.remove && !op.quotes?.length) err(i, '/quotes', 'give at least one passage to highlight')
+          const id = resolve(op.id)
+          // Quotes are checked against the current text unless an earlier op in the batch rewrites it.
+          if (store.getShape(id) && !textTouched.has(id)) {
+            const text = store.getYText(id)?.toString()
+            if (text === undefined) err(i, '/id', `shape "${op.id}" has no text`)
+            else {
+              const { missing } = highlightEdits(text, op.quotes ?? [], op)
+              for (const q of missing) err(i, '/quotes', `not found in the text of "${op.id}": ${JSON.stringify(q.length > 80 ? q.slice(0, 80) + '…' : q)} (quote it exactly as it appears in the markdown)`)
+            }
+          }
+          break
+        }
         case 'ungroup': {
           checkRef(i, '/id', op.id)
           const id = resolve(op.id)
@@ -414,6 +450,17 @@ export function applyOps(store: NapkinStore, ops: Op[], options: ApplyOptions = 
           store.setText(resolve(op.id), op.text)
           result.updated.push(resolve(op.id))
           break
+        case 'highlight': {
+          const id = resolve(op.id)
+          const text = store.getYText(id)?.toString()
+          if (text === undefined) break
+          const { edits } = highlightEdits(text, op.quotes ?? [], op)
+          if (edits.length) {
+            store.editText(id, edits)
+            result.updated.push(id)
+          }
+          break
+        }
         case 'delete': {
           const ids = op.ids.map(resolve)
           store.deleteShapes(ids)

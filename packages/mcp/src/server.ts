@@ -48,7 +48,7 @@ export const NAPKIN_MCP_TOOLS: ToolDef[] = [
       'Use format "json" for structured records, "markdown" for the readable content (docs, stickies, labels), "mermaid" for the diagram structure.',
     inputSchema: {
       type: 'object',
-      properties: { docId, page, format: { type: 'string', enum: ['text', 'json', 'markdown', 'mermaid'] }, ids: { type: 'array', items: { type: 'string' }, description: 'Only these shapes.' } },
+      properties: { docId, page, format: { type: 'string', enum: ['text', 'json', 'markdown', 'mermaid'] }, ids: { type: 'array', items: { type: 'string' }, description: 'Only these shapes, with their full text (scopes cut long doc text short).' } },
       required: ['docId'],
     },
     readOnly: true,
@@ -70,7 +70,7 @@ export const NAPKIN_MCP_TOOLS: ToolDef[] = [
     name: 'apply_ops',
     title: 'Edit canvas',
     description:
-      'Apply a batch of edit operations atomically (all or nothing): create, update, delete, connect, setText, move, group, ungroup, reorder, layout, comment, reply, resolve, createPage. ' +
+      'Apply a batch of edit operations atomically (all or nothing): create, update, delete, connect, setText, highlight, move, group, ungroup, reorder, layout, comment, reply, resolve, createPage. ' +
       'New shapes can use temporary ids like "$api" that later ops in the same batch reference; the result maps them to real ids. ' +
       'Omit x/y on new shapes and finish with a layout op rather than computing coordinates. Text is markdown. ' +
       'Read the canvas first when editing existing content. Validation errors are returned with paths so you can fix and retry.',

@@ -423,6 +423,18 @@ export class NapkinStore extends Emitter<StoreEvents> {
     }, origin)
   }
 
+  /** Apply small edits to a shape's text (sorted back to front), so concurrent edits merge. */
+  editText(id: string, edits: { index: number; remove: number; insert: string }[], origin?: unknown) {
+    const t = this.getYText(id)
+    if (t && edits.length) this.transact(() => {
+      for (const e of edits) {
+        if (e.remove) t.delete(e.index, e.remove)
+        if (e.insert) t.insert(e.index, e.insert)
+      }
+      this.refresh(id)
+    }, origin)
+  }
+
   /** Delete shapes, their descendants, and unbind arrows attached to them. */
   deleteShapes(ids: Iterable<string>, origin?: unknown) {
     this.transact(() => {

@@ -43,6 +43,7 @@ operation is invalid, nothing is applied and the errors say which one failed.
 | `delete` | `ids` | Remove shapes (and their children) |
 | `connect` | `from`, `to`, `label?`, `id?`, `props?` | Add an arrow bound to two shapes |
 | `setText` | `id`, `text` | Replace a shape's markdown |
+| `highlight` | `id`, `quotes?`, `remove?`, `all?` | Highlight quoted passages of a shape's text (`==…==`) in place; `remove` clears them |
 | `move` | `ids`, `dx`/`dy` or `x`/`y` | Move shapes by an offset or to a position |
 | `group` / `ungroup` | `ids` / `id` | Group or ungroup shapes |
 | `reorder` | `ids`, `to: front \| back` | Change z-order |

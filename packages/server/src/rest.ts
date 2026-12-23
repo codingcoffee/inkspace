@@ -160,7 +160,8 @@ route('GET', '/docs/:id/context', async (_req, { id }, ctx, url) => {
   const room = await ctx.server.getRoom(id!)
   const pageId = pageFor(room, url.searchParams.get('page'))
   const ids = url.searchParams.get('ids')?.split(',').filter(Boolean)
-  const opts: ContextOptions = { pageId, ids }
+  // Shapes asked for by id come back with their full text.
+  const opts: ContextOptions = { pageId, ids, ...(ids?.length ? { maxText: 200_000 } : {}) }
   switch (url.searchParams.get('format') ?? 'text') {
     case 'json':
       return json(toAgentJSON(room.store, opts))

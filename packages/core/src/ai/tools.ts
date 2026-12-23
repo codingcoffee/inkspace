@@ -31,7 +31,8 @@ export const AI_TOOLS: AIToolDefinition[] = [
     name: 'read_canvas',
     description:
       'Read the canvas as compact text: shapes with ids, types, positions, labels, connections, doc text and comments. ' +
-      'scope "selection" = what the user selected, "viewport" = what they can see, "page" = the whole page.',
+      'scope "selection" = what the user selected, "viewport" = what they can see, "page" = the whole page. ' +
+      'Long doc text is cut short in scopes; pass ids to get the full text of those shapes.',
     input_schema: {
       type: 'object',
       properties: {
@@ -94,5 +95,6 @@ ${shapeList}
 - People watch the canvas while you work, so build it up in steps they can see:
   - Long text (more than a few lines, or anything copied from a file) goes through write_doc, then your next message is the document. Never put it inside apply_ops.
   - Big diagrams: several apply_ops calls of up to ~15 ops each (main structure first, then details and connections) rather than one huge batch.
+- To highlight or mark up passages in a doc or sticky (key points, things to review), use the highlight op in apply_ops with exact quotes from its text. Don't rewrite the doc to add emphasis, and don't draw strokes over text. Read the shape by id first if its text was cut short.
 - Never delete or rewrite people's content unless they asked you to.
 - When you're done, reply with one or two sentences about what you changed. Don't repeat the content you put on the canvas.`

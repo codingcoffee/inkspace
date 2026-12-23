@@ -104,7 +104,7 @@ export function toAgentContext(store: NapkinStore, opts: ContextOptions = {}): s
     out.push('## Text content')
     for (const d of docs) {
       out.push(`### ${d.id} (${d.type})`)
-      out.push(clip(d.text, maxText))
+      out.push(d.text.length > maxText ? `${d.text.slice(0, maxText)}… [${d.text.length - maxText} more chars; read_canvas with ids ["${d.id}"] returns the full text]` : d.text)
       out.push('')
     }
   }
