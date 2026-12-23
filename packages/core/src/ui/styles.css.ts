@@ -46,7 +46,7 @@ export const NAPKIN_UI_CSS = /* css */ `
 .napkin-btn:active:not(:disabled) { transform: scale(.94); }
 .napkin-btn:focus-visible { outline: 2px solid var(--napkin-accent); outline-offset: -2px; }
 .napkin-btn:disabled { opacity: .35; cursor: default; }
-.napkin-btn.is-active { background: var(--napkin-accent); color: var(--napkin-accent-text); }
+.napkin-btn.is-active, .napkin-btn.is-active:hover:not(:disabled) { background: var(--napkin-accent); color: var(--napkin-accent-text); }
 .napkin-btn-sm { min-width: 26px; height: 26px; padding: 0 4px; border-radius: 6px; }
 .napkin-btn-sm svg { width: 16px; height: 16px; }
 .napkin-btn-text { font-weight: 600; color: var(--napkin-accent); }

@@ -1,6 +1,6 @@
 /** Bottom-center tool palette. Tools are data so hosts can add their own. */
 import type { Editor } from '../editor/Editor'
-import { formatKeys, platformKeys } from '../editor/shortcuts'
+import { formatKeys } from '../editor/shortcuts'
 import { GEO_TYPES } from '../model/schema'
 import { h, popover, Scope } from './dom'
 import { ICONS, type IconName } from './icons'
@@ -24,6 +24,7 @@ export const DEFAULT_TOOLBAR: ToolbarItem[] = [
   { id: 'select', label: 'Select', icon: icon('select'), kbd: 'V', tool: 'select' },
   { id: 'hand', label: 'Hand', icon: icon('hand'), kbd: 'H', tool: 'hand' },
   { id: 'draw', label: 'Draw', icon: icon('draw'), kbd: 'P', tool: 'draw' },
+  { id: 'highlighter', label: 'Highlighter', icon: icon('highlighter'), kbd: '⇧P', tool: 'highlighter' },
   { id: 'eraser', label: 'Eraser', icon: icon('eraser'), kbd: 'E', tool: 'eraser' },
   { id: 'arrow', label: 'Arrow', icon: icon('arrow'), kbd: 'A', tool: 'arrow' },
   { id: 'text', label: 'Text', icon: icon('text'), kbd: 'T', tool: 'text' },
@@ -40,8 +41,7 @@ export const DEFAULT_TOOLBAR: ToolbarItem[] = [
   { id: 'node', label: 'Infra node', icon: icon('node'), kbd: 'I', tool: 'node' },
   { id: 'frame', label: 'Frame', icon: icon('frame'), kbd: 'F', tool: 'frame' },
   { id: 'line', label: 'Line', icon: icon('line'), kbd: 'L', tool: 'line', inShapeMenu: true },
-  { id: 'highlighter', label: 'Highlighter', icon: icon('highlighter'), kbd: '⇧P', tool: 'highlighter', inShapeMenu: true },
-  { id: 'laser', label: 'Laser pointer', icon: icon('laser'), kbd: 'K', tool: 'laser', inShapeMenu: true },
+  { id: 'laser', label: 'Laser pointer', icon: icon('laser'), kbd: 'K', tool: 'laser' },
   { id: 'comment', label: 'Comment', icon: icon('comment'), kbd: 'C', tool: 'comment' },
 ]
 
@@ -95,8 +95,8 @@ export class Toolbar {
   private setShapeButton(item: ToolbarItem) {
     this.lastShape = item.id
     this.shapeBtn.innerHTML = item.icon + `<span class="napkin-tool-caret">${ICONS.chevronDown}</span>`
-    this.shapeBtn.dataset.tip = platformKeys(item.kbd ? `${item.label} · ${item.kbd}` : item.label)
-    this.shapeBtn.setAttribute('aria-label', `${item.label} (more shapes)`)
+    this.shapeBtn.dataset.tip = 'Shapes'
+    this.shapeBtn.setAttribute('aria-label', `Shapes (${item.label})`)
     this.shapeBtn.dataset.lastTool = item.tool ?? ''
   }
 
