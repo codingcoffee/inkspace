@@ -3,6 +3,7 @@
  * presence and dialogs. Every part can be turned off, and hosts can add
  * toolbar items, menu entries, top-right actions and side panels.
  */
+import { Tooltips } from './tooltip'
 import type { Editor } from '../editor/Editor'
 import { atom, effect } from '../signals'
 import type { NapkinProvider } from '../sync/provider'
@@ -90,6 +91,7 @@ export class NapkinUI {
       if ((e.target as HTMLElement).closest('.napkin-side, .napkin-popover, .napkin-dialog')) e.stopPropagation()
     }, { passive: true })
     root.append(this.el)
+    this.parts.push(new Tooltips(this.el))
 
     if (o.menu) {
       const menu = new MainMenu(editor, root, {

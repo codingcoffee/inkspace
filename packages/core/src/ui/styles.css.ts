@@ -54,21 +54,16 @@ export const NAPKIN_UI_CSS = /* css */ `
 .napkin-txt { font-size: 12px; font-weight: 600; letter-spacing: .01em; }
 
 /* Tooltips -------------------------------------------------------------- */
-.napkin-ui [data-tip]:hover::after, .napkin-ui [data-tip]:focus-visible::after {
-  content: attr(data-tip);
-  position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%);
-  padding: 4px 8px; border-radius: 6px; white-space: nowrap;
+.napkin-tip {
+  position: absolute; left: 0; top: 0; z-index: 30; max-width: 280px;
+  padding: 4px 8px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   font-size: 12px; font-weight: 500; line-height: 1.3;
   color: var(--napkin-panel); background: var(--napkin-text);
-  pointer-events: none; z-index: 5;
-  animation: napkin-tip .15s ease .45s both;
+  pointer-events: none; opacity: 0; transition: opacity .12s ease;
 }
-.napkin-top-left [data-tip]:hover::after, .napkin-top-right [data-tip]:hover::after, .napkin-right [data-tip]:hover::after,
-.napkin-top-left [data-tip]:focus-visible::after, .napkin-top-right [data-tip]:focus-visible::after, .napkin-right [data-tip]:focus-visible::after { bottom: auto; top: calc(100% + 8px); }
-.napkin-right [data-tip]:hover::after { top: auto; bottom: calc(100% + 6px); }
-.napkin-popover [data-tip]:hover::after, .napkin-menu [data-tip]:hover::after { display: none; }
-@keyframes napkin-tip { from { opacity: 0; transform: translate(-50%, 3px); } to { opacity: 1; transform: translate(-50%, 0); } }
-@media (hover: none) { .napkin-ui [data-tip]::after { display: none !important; } }
+.napkin-tip[hidden] { display: none; }
+.napkin-tip.is-shown { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .napkin-tip { transition: none; } }
 
 /* Toolbar --------------------------------------------------------------- */
 .napkin-toolbar { padding: 5px; display: flex; align-items: center; }
