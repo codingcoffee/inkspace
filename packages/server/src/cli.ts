@@ -37,7 +37,8 @@ const napkin = await createNapkinServer({
   routes: [createAIRoute({ provider: ai }), createMcpRoute(), ...(staticDir ? [serveStatic(staticDir)] : [])],
 })
 
-const server = Bun.serve({ port, hostname, fetch: napkin.fetch, websocket: napkin.websocket })
+// idleTimeout is in seconds (Bun's default is 10, max 255); long AI turns also send heartbeats.
+const server = Bun.serve({ port, hostname, idleTimeout: 120, fetch: napkin.fetch, websocket: napkin.websocket })
 console.log(`[napkin] server on http://${server.hostname}:${server.port} (storage: ${storage.kind}, ai: ${ai.configured() ? `${ai.name} ${ai.model}` : 'off (see NAPKIN_AI_PROVIDER in .env.example)'})`)
 
 let closing = false

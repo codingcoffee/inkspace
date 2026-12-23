@@ -170,11 +170,22 @@ export function createAIRoute(options: AIRouteOptions = {}) {
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         const send = (e: AIStreamEvent) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(e)}\n\n`))
+        // Models can go quiet for a long time (reasoning, or writing a big tool
+        // call). A comment frame every few seconds keeps the connection from
+        // looking idle to Bun.serve, reverse proxies and load balancers.
+        const heartbeat = setInterval(() => {
+          try {
+            controller.enqueue(encoder.encode(': ping\n\n'))
+          } catch {
+            clearInterval(heartbeat)
+          }
+        }, HEARTBEAT_MS)
         try {
           await provider.streamTurn({ system, tools: AI_TOOLS, messages, signal: abort.signal, send })
         } catch (err) {
           if (!abort.signal.aborted) send({ type: 'error', error: describeError(provider, err) })
         } finally {
+          clearInterval(heartbeat)
           try {
             controller.close()
           } catch {
@@ -191,6 +202,8 @@ export function createAIRoute(options: AIRouteOptions = {}) {
     })
   }
 }
+
+const HEARTBEAT_MS = 5_000
 
 /** Only plain user/assistant turns; operators control the system prompt and tools. */
 function validateMessages(raw: unknown, max: number): AITurn['messages'] {
