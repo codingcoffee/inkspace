@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { analyzeLines, liveInline } from '../src/markdown/live-editor'
+import { analyzeLines, cellSafe, liveInline, renderTable, rowCells } from '../src/markdown/live-editor'
 
 /** Visible text of editable HTML, minus decorations (images, checkboxes). */
 const textOf = (html: string) =>
@@ -43,5 +43,33 @@ describe('live editor', () => {
 
   test('an unclosed fence runs to the end', () => {
     expect(analyzeLines(['```', 'a', 'b']).map((l) => l.kind)).toEqual(['fence', 'code', 'code'])
+  })
+
+  test('splits table rows into cells like the renderer', () => {
+    const cells = (l: string) => rowCells(l).map((c) => l.slice(c.from, c.to))
+    expect(cells('| a | b |')).toEqual(['a', 'b'])
+    expect(cells('a | b')).toEqual(['a', 'b'])
+    expect(cells('| a \\| x | **b** |')).toEqual(['a \\| x', '**b**'])
+    expect(cells('|  | b |')).toEqual(['', 'b'])
+    expect(rowCells('| a | b |').map((c) => c.closed)).toEqual([true, true])
+    expect(rowCells('a | b').map((c) => c.closed)).toEqual([true, false])
+    // An empty cell's caret sits after one space, inside the pipes.
+    const empty = rowCells('|   | b |')[0]!
+    expect([empty.from, empty.to]).toEqual([2, 2])
+  })
+
+  test('typed cell text keeps the row intact', () => {
+    expect(cellSafe('a|b\nc')).toBe('a\\|b c')
+    expect(cellSafe('a\\|b')).toBe('a\\|b')
+  })
+
+  test('grid cells carry their source offsets', () => {
+    const lines = ['| a | **b** |', '| --- | :-: |', '| 1 |']
+    const starts = [0, 14, 28]
+    const html = renderTable(lines, 0, 2, starts)
+    expect(html).toContain('data-from="2" data-to="3"')
+    expect(html).toContain('text-align:center')
+    expect(html).toContain('<strong>')
+    expect(html).toContain('md-cell-missing') // the short last row
   })
 })

@@ -84,6 +84,83 @@ export function analyzeLines(lines: string[]): LineInfo[] {
   return out
 }
 
+/** One cell of a table row: its content [from, to) and its segment [start, end) between pipes, as line offsets. */
+export interface RowCell {
+  from: number
+  to: number
+  start: number
+  end: number
+  /** Whether a real pipe closes the cell (only the last cell can lack one). */
+  closed: boolean
+}
+
+/** Split a table row into cells, by the renderer's rules (unescaped pipes; outer pipes optional). */
+export function rowCells(line: string): RowCell[] {
+  const pipes: number[] = []
+  for (let i = 0; i < line.length; i++) if (line[i] === '|' && line[i - 1] !== '\\') pipes.push(i)
+  const first = line.length - line.trimStart().length
+  const last = line.trimEnd().length - 1
+  const lead = pipes[0] === first
+  const trail = pipes.length > (lead ? 1 : 0) && pipes[pipes.length - 1] === last
+  const cuts = [lead ? pipes[0]! : -1, ...pipes.slice(lead ? 1 : 0, trail ? pipes.length - 1 : pipes.length), trail ? pipes[pipes.length - 1]! : line.length]
+  const out: RowCell[] = []
+  for (let k = 0; k + 1 < cuts.length; k++) {
+    const start = cuts[k]! + 1
+    const end = cuts[k + 1]!
+    let from = start
+    let to = end
+    while (from < end && /\s/.test(line[from]!)) from++
+    while (to > from && /\s/.test(line[to - 1]!)) to--
+    if (from === to) from = to = Math.min(start + 1, end)
+    out.push({ from, to, start, end, closed: k + 2 < cuts.length || trail })
+  }
+  return out
+}
+
+/** Text typed into a cell can't hold newlines or bare pipes. */
+export const cellSafe = (s: string) => s.replace(/\r?\n/g, ' ').replace(/(?<!\\)\|/g, '\\|')
+
+const alignOf = (c: string) => {
+  const t = c.trim()
+  return t.startsWith(':') && t.endsWith(':') ? 'center' : t.endsWith(':') ? 'right' : t.startsWith(':') ? 'left' : ''
+}
+
+/**
+ * A table as an editable grid. Each cell's text is exactly its markdown
+ * source, and `data-from`/`data-to` give that source's offsets in the doc.
+ */
+export function renderTable(lines: string[], first: number, last: number, starts: number[]): string {
+  const sep = lines[first + 1]!
+  const aligns = rowCells(sep).map((c) => alignOf(sep.slice(c.start, c.end)))
+  const cols = rowCells(lines[first]!).length
+  const row = (li: number, tag: 'th' | 'td') => {
+    const line = lines[li]!
+    const cells = rowCells(line)
+    let html = '<tr>'
+    for (let k = 0; k < cols; k++) {
+      const c = cells[k]
+      const style = aligns[k] ? ` style="text-align:${aligns[k]}"` : ''
+      if (!c) {
+        html += `<${tag} class="md-cell-missing" contenteditable="false" data-row="${li}" data-col="${k}"${style}></${tag}>`
+        continue
+      }
+      const at = starts[li]!
+      html += `<${tag} data-from="${at + c.from}" data-to="${at + c.to}"${style}>${liveInline(line.slice(c.from, c.to)) || '<br>'}</${tag}>`
+    }
+    return html + '</tr>'
+  }
+  const tools =
+    '<div class="md-table-tools" contenteditable="false" data-deco>' +
+    '<button type="button" data-op="add-row" data-tip="Add a row below">+ Row</button>' +
+    '<button type="button" data-op="add-col" data-tip="Add a column to the right">+ Column</button>' +
+    '<button type="button" data-op="del-row" data-tip="Delete this row">− Row</button>' +
+    '<button type="button" data-op="del-col" data-tip="Delete this column">− Column</button>' +
+    '</div>'
+  let html = `${tools}<table><thead>${row(first, 'th')}</thead><tbody>`
+  for (let li = first + 2; li <= last; li++) html += row(li, 'td')
+  return html + '</tbody></table>'
+}
+
 const mark = (s: string, extra = '') => `<span class="md-mark${extra}">${escapeHtml(s)}</span>`
 
 /** Inline markdown as editable HTML whose text content is exactly `src`. */
@@ -206,6 +283,23 @@ function lineText(el: Element): string {
   return s.replace(/\u200b/g, '')
 }
 
+/** Characters of `root`'s text (minus decorations) before the DOM position (node, offset). */
+function colIn(root: Element, node: Node, offset: number): number {
+  let col = 0
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  if (node.nodeType === Node.TEXT_NODE && !node.parentElement?.closest('[data-deco]')) {
+    col = offset
+    for (let t = walker.nextNode(); t && t !== node; t = walker.nextNode()) if (!t.parentElement?.closest('[data-deco]')) col += (t as Text).data.length
+    return col
+  }
+  const target = node.nodeType === Node.TEXT_NODE ? node : node.childNodes[offset] ?? null
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    if (target && (target === t || (target.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) || target.contains(t))) break
+    if (!t.parentElement?.closest('[data-deco]')) col += (t as Text).data.length
+  }
+  return col
+}
+
 const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 export class LiveMarkdownEditor {
@@ -222,6 +316,7 @@ export class LiveMarkdownEditor {
   private active: [number, number] = [-1, -1]
   private composing = false
   private compositionBase = ''
+  private compositionCell: [number, number, HTMLElement | null] | null = null
   private remoteDuringComposition: RemoteDeltaList[] = []
   private relSel: [Y.RelativePosition, Y.RelativePosition] | null = null
   private remoteCarets: RemoteCaret[] = []
@@ -272,6 +367,11 @@ export class LiveMarkdownEditor {
 
   get value() {
     return this.text
+  }
+
+  /** Markdown offset of the caret (or selection start). */
+  get caret() {
+    return this.ordered()[0]
   }
 
   focus() {
@@ -345,21 +445,20 @@ export class LiveMarkdownEditor {
     this.opts.onResize?.(this.content.offsetHeight)
   }
 
-  /** Rendered tables, shown in place of their source lines while the caret is elsewhere. */
+  /** Tables edit as grids; their source lines stay in the DOM, hidden. */
   private renderWidgets() {
     const keep = new Map<string, HTMLElement>()
     for (let i = 0; i < this.infos.length; i++) {
       const f = this.infos[i]!
       if (f.kind !== 'table' || f.block !== i) continue
       const src = this.lines.slice(i, f.blockEnd + 1).join('\n')
-      const key = `${i}\u0000${src}`
+      // Cells carry doc offsets, so a table rebuilds when text before it moves.
+      const key = `${this.starts[i]}\u0000${src}`
       let w = this.widgets.get(key)
       if (!w) {
         w = document.createElement('div')
         w.className = 'md-widget md-table-widget'
-        w.contentEditable = 'false'
-        w.dataset.deco = ''
-        w.innerHTML = renderMarkdown(src)
+        w.innerHTML = renderTable(this.lines, i, f.blockEnd, this.starts)
       }
       w.dataset.line = String(i)
       const first = this.lineEls[i]!
@@ -379,14 +478,11 @@ export class LiveMarkdownEditor {
       const f = this.infos[line]
       if (f) range = [f.block, f.blockEnd]
     }
+    this.markCell(sel && document.activeElement === this.content ? sel[1] : -1)
     if (range[0] === this.active[0] && range[1] === this.active[1]) return
     const [a0, a1] = this.active
     for (let i = Math.max(0, a0); i <= a1 && i < this.lineEls.length; i++) this.lineEls[i]!.classList.remove('is-active')
     for (let i = Math.max(0, range[0]); i <= range[1] && i < this.lineEls.length; i++) this.lineEls[i]!.classList.add('is-active')
-    for (const w of this.widgets.values()) {
-      const line = Number(w.dataset.line)
-      w.classList.toggle('is-hidden', line >= range[0] && line <= range[1])
-    }
     this.active = range
     this.opts.onResize?.(this.content.offsetHeight)
     this.renderCarets()
@@ -444,32 +540,36 @@ export class LiveMarkdownEditor {
       return null
     }
     const el = n as HTMLElement
-    if (el.classList?.contains('md-widget')) return this.starts[Number(el.dataset.line)] ?? 0
+    if (el.classList?.contains('md-widget')) {
+      // Inside a table grid: offsets count within the cell's source.
+      const start = Number(el.dataset.line)
+      const from = (node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element))?.closest<HTMLElement>('[data-from]')
+      if (from && el.contains(from)) return Math.min(Number(from.dataset.from) + colIn(from, node, offset), Number(from.dataset.to))
+      const child = node.nodeType === Node.ELEMENT_NODE ? (node as Element).childNodes[offset] : null
+      const next = child instanceof Element ? (child.matches('[data-from]') ? child : child.querySelector('[data-from]')) : null
+      if (next instanceof HTMLElement) return Number(next.dataset.from)
+      const cells = el.querySelectorAll<HTMLElement>('[data-from]')
+      const lastCell = cells[cells.length - 1]
+      return lastCell ? Number(lastCell.dataset.to) : this.starts[start] ?? 0
+    }
     const line = this.lineEls.indexOf(el)
     if (line < 0) return null
-    // Characters before (node, offset) within the line.
-    let col = 0
-    if (node.nodeType === Node.TEXT_NODE && !node.parentElement?.closest('[data-deco]')) {
-      col = offset
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
-      for (let t = walker.nextNode(); t && t !== node; t = walker.nextNode()) if (!t.parentElement?.closest('[data-deco]')) col += (t as Text).data.length
-    } else {
-      const target = node.nodeType === Node.TEXT_NODE ? node : node.childNodes[offset] ?? null
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
-      for (let t = walker.nextNode(); t; t = walker.nextNode()) {
-        if (target && (target === t || (target.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) || target.contains(t))) break
-        if (!t.parentElement?.closest('[data-deco]')) col += (t as Text).data.length
-      }
-    }
-    return this.starts[line]! + Math.min(col, this.lines[line]!.length)
+    return this.starts[line]! + Math.min(colIn(el, node, offset), this.lines[line]!.length)
   }
 
   /** The DOM position of a markdown offset. */
   private domAt(pos: number): [Node, number] | null {
     const line = this.lineAt(pos)
-    const el = this.lineEls[line]
-    if (!el) return null
+    let el: HTMLElement | undefined = this.lineEls[line]
     let col = pos - this.starts[line]!
+    if (this.infos[line]?.kind === 'table') {
+      const cell = this.cellEl(pos)
+      if (cell) {
+        el = cell
+        col = Math.max(0, Math.min(pos, Number(cell.dataset.to)) - Number(cell.dataset.from))
+      }
+    }
+    if (!el) return null
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
     let last: Text | null = null
     for (let t = walker.nextNode(); t; t = walker.nextNode()) {
@@ -512,33 +612,235 @@ export class LiveMarkdownEditor {
     const f = this.infos[this.lineAt(pos)]
     if (!f) return
     const range: [number, number] = [f.block, f.blockEnd]
+    this.markCell(pos)
     if (range[0] === this.active[0] && range[1] === this.active[1]) return
     for (let i = Math.max(0, this.active[0]); i <= this.active[1] && i < this.lineEls.length; i++) this.lineEls[i]!.classList.remove('is-active')
     for (let i = range[0]; i <= range[1]; i++) this.lineEls[i]?.classList.add('is-active')
-    for (const w of this.widgets.values()) {
-      const line = Number(w.dataset.line)
-      w.classList.toggle('is-hidden', line >= range[0] && line <= range[1])
-    }
     this.active = range
+  }
+
+  /** Show the markers of the table cell holding `pos`, and the tools of its table. */
+  private markCell(pos: number) {
+    const cell = pos >= 0 ? this.cellEl(pos, false) : null
+    for (const el of this.content.querySelectorAll('.md-table-widget .is-active, .md-table-widget.is-current')) {
+      if (el !== cell && !(cell && el.contains(cell))) el.classList.remove('is-active', 'is-current')
+    }
+    if (!cell) return
+    cell.classList.add('is-active')
+    cell.closest('.md-table-widget')?.classList.add('is-current')
+  }
+
+  // -------------------------------------------------------------------------
+  // Tables
+  // -------------------------------------------------------------------------
+
+  private widgetFor(line: number): HTMLElement | null {
+    const f = this.infos[line]
+    if (!f || f.kind !== 'table') return null
+    for (const w of this.widgets.values()) if (Number(w.dataset.line) === f.block) return w
+    return null
+  }
+
+  /** The grid cell showing `pos`: the one containing it or, with `nearest`, the closest. */
+  private cellEl(pos: number, nearest = true): HTMLElement | null {
+    const w = this.widgetFor(this.lineAt(pos))
+    if (!w) return null
+    let best: HTMLElement | null = null
+    let bestD = Infinity
+    for (const c of w.querySelectorAll<HTMLElement>('[data-from]')) {
+      const from = Number(c.dataset.from)
+      const to = Number(c.dataset.to)
+      const d = pos < from ? from - pos : pos > to ? pos - to : 0
+      if (d < bestD) [best, bestD] = [c, d]
+      if (d === 0) break
+    }
+    return bestD === 0 || nearest ? best : null
+  }
+
+  private inTable(pos: number) {
+    return this.infos[this.lineAt(pos)]?.kind === 'table'
+  }
+
+  /** The cell (row line, column, doc offsets) holding `pos`, from the model. */
+  private cellAt(pos: number): { line: number; col: number; from: number; to: number } | null {
+    const line = this.lineAt(pos)
+    const f = this.infos[line]
+    if (!f || f.kind !== 'table' || line === f.block + 1) return null
+    const at = this.starts[line]!
+    const cells = rowCells(this.lines[line]!)
+    const col = cells.findIndex((c) => pos - at >= c.from && pos - at <= c.to)
+    if (col < 0) return null
+    return { line, col, from: at + cells[col]!.from, to: at + cells[col]!.to }
+  }
+
+  /** Header and body rows of the table holding `line` (the separator is skipped). */
+  private tableRows(line: number): number[] {
+    const f = this.infos[line]!
+    const rows = [f.block]
+    for (let i = f.block + 2; i <= f.blockEnd; i++) rows.push(i)
+    return rows
+  }
+
+  /** Put the caret at the end of a cell, adding cells to a short row first. */
+  private focusCell(line: number, col: number) {
+    let cells = rowCells(this.lines[line]!)
+    if (col >= cells.length) {
+      const end = this.starts[line]! + this.lines[line]!.length
+      const pad = (cells[cells.length - 1]?.closed ? '' : ' |') + '  |'.repeat(col + 1 - cells.length)
+      this.applyEdits([{ from: end, to: end, insert: pad }])
+      cells = rowCells(this.lines[line]!)
+    }
+    const c = cells[Math.min(col, cells.length - 1)]!
+    this.setSelection(this.starts[line]! + c.to)
+    this.captureSelection()
+    this.scrollCaretIntoView()
+  }
+
+  private addRow(after: number, focusCol = 0) {
+    const f = this.infos[after]!
+    const at = after === f.block ? after + 1 : after // never between the header and the separator
+    const cols = rowCells(this.lines[f.block]!).length
+    const end = this.starts[at]! + this.lines[at]!.length
+    this.applyEdits([{ from: end, to: end, insert: '\n|' + '  |'.repeat(cols) }])
+    this.focusCell(at + 1, focusCol)
+  }
+
+  /** The table tools: add or delete the caret's row or column. */
+  private tableOp(op: string) {
+    const [s] = this.ordered()
+    const cell = this.cellAt(s)
+    if (!cell) return
+    const block = this.infos[cell.line]!.block
+    const rows = this.tableRows(cell.line)
+    const cols = rowCells(this.lines[block]!).length
+    if (op === 'add-row') return this.addRow(cell.line, cell.col)
+    if (op === 'del-row') {
+      if (cell.line === block) return // the header row stays
+      const from = this.starts[cell.line]! - 1
+      this.applyEdits([{ from, to: from + 1 + this.lines[cell.line]!.length, insert: '' }])
+      const r = rows.indexOf(cell.line)
+      const dest = r + 1 < rows.length ? cell.line : rows[r - 1]!
+      return this.focusCell(dest, cell.col)
+    }
+    if (op === 'add-col' || op === 'del-col') {
+      if (op === 'del-col' && cols <= 1) return
+      const edits: Edit[] = []
+      for (const li of [block, block + 1, ...rows.slice(1)]) {
+        const line = this.lines[li]!
+        const c = rowCells(line)[cell.col]
+        const at = this.starts[li]!
+        if (!c) continue
+        if (op === 'add-col') {
+          const fill = li === block + 1 ? ' --- ' : '  '
+          if (c.closed) edits.push({ from: at + c.end, to: at + c.end, insert: '|' + fill })
+          else edits.push({ from: at + line.length, to: at + line.length, insert: ' |' + fill + '|' })
+        } else if (c.closed) edits.push({ from: at + c.start, to: at + c.end + 1, insert: '' })
+        else edits.push({ from: at + c.start - 1, to: at + line.length, insert: '' })
+      }
+      this.applyEdits(edits)
+      return this.focusCell(cell.line, op === 'add-col' ? cell.col + 1 : Math.max(0, cell.col - 1))
+    }
+  }
+
+  /** Move between cells: Tab / Shift+Tab, and Enter to the cell below (adding a row at the end). */
+  private stepCell(dir: 'next' | 'prev' | 'down') {
+    const [s] = this.ordered()
+    const cell = this.cellAt(s)
+    if (!cell) return
+    const rows = this.tableRows(cell.line)
+    const r = rows.indexOf(cell.line)
+    const cols = rowCells(this.lines[rows[0]!]!).length
+    if (dir === 'down') return r + 1 < rows.length ? this.focusCell(rows[r + 1]!, cell.col) : this.addRow(cell.line, cell.col)
+    if (dir === 'next') {
+      if (cell.col + 1 < cols) return this.focusCell(cell.line, cell.col + 1)
+      return r + 1 < rows.length ? this.focusCell(rows[r + 1]!, 0) : this.addRow(cell.line, 0)
+    }
+    if (cell.col > 0) return this.focusCell(cell.line, cell.col - 1)
+    if (r > 0) this.focusCell(rows[r - 1]!, cols - 1)
+  }
+
+  /**
+   * Typing or deleting inside a table stays inside cells: newlines become
+   * spaces, pipes are escaped, and a selection across cells clears each part.
+   * Returns false for input it leaves to the normal path (undo, formatting).
+   */
+  private tableInput(type: string, s: number, t: number, data: string, target: [number, number] | null): boolean {
+    if (type === 'insertParagraph' || type === 'insertLineBreak') {
+      this.stepCell('down')
+      return true
+    }
+    const isInsert = type === 'insertText' || type === 'insertReplacementText' || type === 'insertFromPaste' || type === 'insertFromDrop'
+    if (!isInsert && !type.startsWith('delete')) return false
+    const a = this.cellAt(s)
+    const b = this.cellAt(t)
+    const insert = isInsert ? cellSafe(data) : ''
+    if (s !== t && !(a && b && a.line === b.line && a.col === b.col)) {
+      this.clearCells(s, t, insert)
+      return true
+    }
+    if (!a) return true
+    if (s !== t || isInsert) {
+      const r = type === 'insertReplacementText' && target ? target : [s, t]
+      this.replace(Math.max(a.from, r[0]), Math.min(a.to, r[1]), insert)
+      return true
+    }
+    // A collapsed delete never goes past the cell's edges.
+    const back = type.includes('Backward')
+    const one: [number, number] = back
+      ? [s - (/[\uDC00-\uDFFF]/.test(this.text[s - 1] ?? '') ? 2 : 1), s]
+      : [s, s + (/[\uD800-\uDBFF]/.test(this.text[s] ?? '') ? 2 : 1)]
+    const [from, to] = target && target[1] > target[0] ? target : one
+    const f = Math.max(a.from, from)
+    const e = Math.min(a.to, to)
+    if (e > f) this.replace(f, e, '')
+    return true
+  }
+
+  /** Delete the selected part of every cell in [s, t) and type `insert` into the first. */
+  private clearCells(s: number, t: number, insert: string) {
+    const edits: Edit[] = []
+    for (let li = this.lineAt(s); li <= this.lineAt(t); li++) {
+      const f = this.infos[li]
+      if (!f || f.kind !== 'table' || li === f.block + 1) continue
+      for (const c of rowCells(this.lines[li]!)) {
+        const from = Math.max(s, this.starts[li]! + c.from)
+        const to = Math.min(t, this.starts[li]! + c.to)
+        if (to > from || (to === from && !edits.length && from === s)) edits.push({ from, to, insert: '' })
+      }
+    }
+    if (!edits.length) return
+    edits.sort((x, y) => x.from - y.from)
+    edits[0]!.insert = insert
+    const caret = edits[0]!.from + insert.length
+    this.applyEdits(edits)
+    this.setSelection(caret)
+    this.captureSelection()
   }
 
   // -------------------------------------------------------------------------
   // Editing
   // -------------------------------------------------------------------------
 
+  /** Apply several non-overlapping edits as one change (one undo step). */
+  private applyEdits(edits: Edit[]) {
+    const sorted = [...edits].sort((x, y) => y.from - x.from)
+    let next = this.text
+    for (const e of sorted) next = next.slice(0, e.from) + e.insert + next.slice(e.to)
+    if (next === this.text) return
+    const { ytext, origin } = this.opts
+    ytext.doc!.transact(() => {
+      for (const e of sorted) {
+        if (e.to > e.from) ytext.delete(e.from, e.to - e.from)
+        if (e.insert) ytext.insert(e.from, e.insert)
+      }
+    }, origin)
+    this.text = next
+    this.render()
+  }
+
   /** Replace [from, to) of the markdown and put the caret (or selection) at the given offsets. */
   private replace(from: number, to: number, insert: string, selStart = from + insert.length, selEnd = selStart) {
-    const prev = this.text
-    const next = prev.slice(0, from) + insert + prev.slice(to)
-    if (next !== prev) {
-      const { ytext, origin } = this.opts
-      ytext.doc!.transact(() => {
-        if (to > from) ytext.delete(from, to - from)
-        if (insert) ytext.insert(from, insert)
-      }, origin)
-      this.text = next
-      this.render()
-    }
+    this.applyEdits([{ from, to, insert }])
     this.setSelection(selStart, selEnd)
     this.captureSelection()
     this.scrollCaretIntoView()
@@ -557,6 +859,8 @@ export class LiveMarkdownEditor {
       return a === null || b === null ? null : [Math.min(a, b), Math.max(a, b)]
     }
     const data = e.data ?? e.dataTransfer?.getData('text/plain') ?? ''
+    if ((this.inTable(s) || this.inTable(t)) && this.tableInput(e.inputType, s, t, data, fromTarget())) return
+    if (s === t && this.besideTable(s, e.inputType)) return
     switch (e.inputType) {
       case 'insertText':
       case 'insertReplacementText': {
@@ -605,6 +909,27 @@ export class LiveMarkdownEditor {
     }
   }
 
+  /**
+   * Backspace at the start of the line below a table, or Delete at the end of
+   * the line above one, would merge text into a row: step into the table
+   * instead (an empty line is just removed).
+   */
+  private besideTable(s: number, type: string): boolean {
+    const line = this.lineAt(s)
+    const empty = this.lines[line] === ''
+    if (type === 'deleteContentBackward' && s === this.starts[line] && line > 0 && this.infos[line - 1]!.kind === 'table') {
+      if (empty) this.replace(s - 1, s, '')
+      else this.focusCell(line - 1, rowCells(this.lines[line - 1]!).length - 1)
+      return true
+    }
+    const end = this.starts[line]! + this.lines[line]!.length
+    if (type === 'deleteContentForward' && s === end && this.infos[line + 1]?.kind === 'table') {
+      if (empty && line > 0) this.replace(s - 1, s, '')
+      return true
+    }
+    return false
+  }
+
   private onKeyDown = (e: KeyboardEvent) => {
     e.stopPropagation()
     if (this.composing || e.isComposing) return
@@ -634,32 +959,33 @@ export class LiveMarkdownEditor {
     }
     if (mod && e.shiftKey && k === 'x') return (e.preventDefault(), this.wrap('~~'))
     if (mod && e.shiftKey && k === 'h') return (e.preventDefault(), this.wrap('=='))
+    const inTable = this.inTable(this.ordered()[0])
     if (e.key === 'Enter') {
       e.preventDefault()
-      return this.newline(e.shiftKey)
+      return inTable ? this.stepCell('down') : this.newline(e.shiftKey)
     }
     if (e.key === 'Tab') {
       e.preventDefault()
-      return this.indent(e.shiftKey)
+      return inTable ? this.stepCell(e.shiftKey ? 'prev' : 'next') : this.indent(e.shiftKey)
     }
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.shiftKey && !mod && !e.altKey) this.stepIntoWidget(e)
+    if (inTable && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.shiftKey && !mod && !e.altKey) this.leaveTable(e)
   }
 
-  /** Arrowing onto a rendered table moves into its source instead of skipping over it. */
-  private stepIntoWidget(e: KeyboardEvent) {
-    const [s, t] = this.ordered()
-    if (s !== t) return
-    const line = this.lineAt(s)
-    const f = this.infos[line]!
-    const target = e.key === 'ArrowDown' ? f.blockEnd + 1 : f.block - 1
-    const g = this.infos[target]
-    if (!g || g.kind !== 'table') return
-    // Only when the table is not already revealed.
-    if (target >= this.active[0] && target <= this.active[1]) return
-    e.preventDefault()
-    const dest = e.key === 'ArrowDown' ? g.block : g.blockEnd
-    this.setSelection(this.starts[dest]!)
-    this.captureSelection()
+  /**
+   * Arrowing out of a table that starts or ends the doc adds a line to land
+   * on, so there is always somewhere to type above and below a table.
+   */
+  private leaveTable(e: KeyboardEvent) {
+    const cell = this.cellAt(this.ordered()[0])
+    if (!cell) return
+    const f = this.infos[cell.line]!
+    if (e.key === 'ArrowDown' && cell.line === f.blockEnd && f.blockEnd === this.lines.length - 1) {
+      e.preventDefault()
+      this.replace(this.text.length, this.text.length, '\n')
+    } else if (e.key === 'ArrowUp' && cell.line === f.block && f.block === 0) {
+      e.preventDefault()
+      this.replace(0, 0, '\n', 0)
+    }
   }
 
   private newline(soft: boolean) {
@@ -684,6 +1010,11 @@ export class LiveMarkdownEditor {
 
   private wrap(marker: string) {
     const [s, t] = this.ordered()
+    if (this.inTable(s) || this.inTable(t)) {
+      const a = this.cellAt(s)
+      const b = this.cellAt(t)
+      if (!a || !b || a.line !== b.line || a.col !== b.col) return
+    }
     const v = this.text
     const m = marker.length
     if (v.slice(s - m, s) === marker && v.slice(t, t + m) === marker) return this.replace(s - m, t + m, v.slice(s, t), s - m, t - m)
@@ -753,27 +1084,19 @@ export class LiveMarkdownEditor {
       this.replace(at, at + 1, m[1] === ' ' ? 'x' : ' ', s, t)
       return
     }
-    const widget = target.closest('.md-widget') as HTMLElement | null
-    if (widget) {
-      // Clicking a rendered table puts the caret in that cell's source.
+    const op = target.closest<HTMLElement>('[data-op]')
+    if (op) {
+      // Table tools act on the caret's cell; keep focus and selection.
+      e.preventDefault()
+      this.tableOp(op.dataset.op!)
+      return
+    }
+    const missing = target.closest<HTMLElement>('.md-cell-missing')
+    if (missing) {
+      // A short row: add the cells it lacks, then type in the clicked one.
       e.preventDefault()
       this.content.focus({ preventScroll: true })
-      const first = Number(widget.dataset.line)
-      const cell = target.closest('td, th') as HTMLTableCellElement | null
-      const row = cell?.parentElement as HTMLTableRowElement | null
-      let line = first
-      let col = 0
-      if (cell && row) {
-        const r = row.closest('thead') ? 0 : (row.sectionRowIndex ?? 0) + 2
-        line = Math.min(first + r, this.infos[first]!.blockEnd)
-        const src = this.lines[line]!
-        let pipes = 0
-        const want = cell.cellIndex + (src.trimStart().startsWith('|') ? 1 : 0)
-        for (; col < src.length && pipes < want; col++) if (src[col] === '|') pipes++
-        while (src[col] === ' ') col++
-      }
-      this.setSelection(this.starts[line]! + col)
-      this.captureSelection()
+      this.focusCell(Number(missing.dataset.row), Number(missing.dataset.col))
     }
   }
 
@@ -814,6 +1137,9 @@ export class LiveMarkdownEditor {
   private onCompositionStart = () => {
     this.composing = true
     this.compositionBase = this.text
+    const sel = this.readSelection()
+    const cell = sel ? this.cellAt(sel[1]) : null
+    this.compositionCell = cell ? [cell.from, cell.to, this.cellEl(cell.from)] : null
     this.remoteDuringComposition = []
   }
 
@@ -823,7 +1149,7 @@ export class LiveMarkdownEditor {
     const caretNode = sel?.focusNode ?? null
     // Read every line back; the browser may have touched more than one.
     const lineEls = [...this.content.children].filter((c) => c.classList.contains('md-line'))
-    const domText = lineEls.map(lineText).join('\n')
+    let domText = lineEls.map(lineText).join('\n')
     let caret: number | null = null
     if (caretNode) {
       let n: Node | null = caretNode
@@ -842,6 +1168,15 @@ export class LiveMarkdownEditor {
         }
         caret = lineEls.slice(0, li).reduce((sum, el) => sum + lineText(el).length + 1, 0) + col
       }
+    }
+    const inCell = this.compositionCell
+    this.compositionCell = null
+    if (inCell?.[2]?.isConnected) {
+      // Composed inside a table cell: only that cell's text changed.
+      const [from, to, cellNode] = inCell
+      const typed = cellSafe(lineText(cellNode))
+      domText = this.compositionBase.slice(0, from) + typed + this.compositionBase.slice(to)
+      caret = caretNode && cellNode.contains(caretNode) ? from + colIn(cellNode, caretNode, sel!.focusOffset) : from + typed.length
     }
     const { index, remove, insert } = simpleDiff(this.compositionBase, domText)
     // Rebuild the DOM from the model either way, so stray browser markup never lingers.
@@ -893,4 +1228,5 @@ export class LiveMarkdownEditor {
   }
 }
 
+type Edit = { from: number; to: number; insert: string }
 type RemoteDeltaList = { insert?: string | object; delete?: number; retain?: number }[]

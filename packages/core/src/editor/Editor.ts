@@ -29,7 +29,7 @@ import { Input } from './input'
 import { Overlay } from './overlay'
 import { Renderer } from './renderer'
 import { locateText } from './text-locate'
-import type { Shortcut } from './shortcuts'
+import { platformKeys, type Shortcut } from './shortcuts'
 import { NAPKIN_CSS } from './styles.css'
 import { createTools, type Tool, type ToolId } from '../tools'
 
@@ -1003,7 +1003,31 @@ export class Editor extends Emitter<EditorEvents> {
     }
     const ed = live ? new LiveMarkdownEditor(host, options) : new MarkdownEditor(host, options)
     this.textEditor = ed
+    if (s.type === 'doc') this.mountModeSwitch(id, live, (rich) => rich !== live && toggle(ed.caret))
     requestAnimationFrame(() => ed.focus())
+  }
+
+  /** The Rich / Markdown switch shown above a doc while it's being edited. */
+  private mountModeSwitch(id: string, live: boolean, pick: (rich: boolean) => void) {
+    const el = this.renderer.getElement(id)
+    if (!el) return
+    el.querySelector('.napkin-doc-mode')?.remove()
+    const bar = document.createElement('div')
+    bar.className = 'napkin-doc-mode'
+    bar.setAttribute('role', 'group')
+    bar.setAttribute('aria-label', 'Editing mode')
+    const tip = `${platformKeys("⌘/")} switches`
+    bar.innerHTML =
+      `<button type="button" data-rich="1" class="${live ? 'is-on' : ''}" aria-pressed="${live}" data-tip="Edit the formatted doc · ${tip}">Rich</button>` +
+      `<button type="button" data-rich="0" class="${live ? '' : 'is-on'}" aria-pressed="${!live}" data-tip="Edit the markdown source · ${tip}">Markdown</button>`
+    bar.addEventListener('pointerdown', (e) => {
+      e.stopPropagation()
+      e.preventDefault()
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-rich]')
+      if (b) pick(b.dataset.rich === '1')
+    })
+    bar.addEventListener('dblclick', (e) => e.stopPropagation())
+    el.append(bar)
   }
 
   /** Whether docs open in the plain markdown editor (toggled with Mod+/ while editing). */
@@ -1020,6 +1044,7 @@ export class Editor extends Emitter<EditorEvents> {
     if (!id) return
     this.textEditor?.destroy()
     this.textEditor = null
+    this.renderer.getElement(id)?.querySelector('.napkin-doc-mode')?.remove()
     const s = this.store.getShape(id)
     batch(() => this.editingId.set(null))
     this.setPresence({ editing: null })

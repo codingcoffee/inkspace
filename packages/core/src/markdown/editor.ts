@@ -120,6 +120,11 @@ export class MarkdownEditor {
     return this.textarea.value
   }
 
+  /** Offset of the caret (or selection start). */
+  get caret() {
+    return this.textarea.selectionStart
+  }
+
   // -------------------------------------------------------------------------
 
   private onInput = () => {

@@ -294,11 +294,23 @@ export const NAPKIN_CSS = /* css */ `
 .napkin-live .ml-code-first.ml-code-last { border-radius: 8px; }
 .napkin-live .ml-fence:not(.is-active) { display: none; }
 .napkin-live .ml-fence { color: var(--napkin-muted); }
-.napkin-live .ml-table:not(.is-active) { display: none; }
-.napkin-live .ml-table { font-family: var(--napkin-font-mono); font-size: .85em; line-height: 1.6; }
-.napkin-live .md-widget { cursor: text; user-select: none; white-space: normal; overflow-wrap: normal; }
-.napkin-live .md-widget.is-hidden { display: none; }
+.napkin-live .ml-table { display: none; }
+.napkin-live .md-widget { position: relative; white-space: normal; overflow-wrap: normal; }
 .napkin-live .md-widget table { margin: .4em 0; }
+.napkin-live .md-table-widget { width: fit-content; max-width: 100%; }
+.napkin-live .md-table-widget :is(th, td) { white-space: pre-wrap; min-width: 3em; cursor: text; }
+.napkin-live .md-table-widget :is(th, td):not(.is-active) .md-mark { display: none; }
+.napkin-live .md-table-widget :is(th, td).is-active .md-mark { color: var(--napkin-muted); opacity: .7; font-weight: 400; font-style: normal; text-decoration: none; background: none; }
+.napkin-live .md-table-widget :is(th, td).is-active { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--napkin-accent) 55%, transparent); }
+.napkin-live .md-table-widget .md-cell-missing { cursor: pointer; background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--napkin-muted) 10%, transparent) 6px 7px); }
+.napkin-live .md-table-tools { position: absolute; right: 0; top: .4em; transform: translateY(calc(-100% - 3px)); display: none; gap: 2px; padding: 2px; z-index: 2; background: var(--napkin-panel); border: 1px solid var(--napkin-panel-border); border-radius: 8px; box-shadow: var(--napkin-panel-shadow); font: 500 12px/1 var(--napkin-font-sans); user-select: none; }
+.napkin-live .md-table-widget.is-current .md-table-tools { display: flex; }
+.napkin-live .md-table-tools button { border: 0; background: none; color: var(--napkin-text); padding: 5px 8px; border-radius: 6px; cursor: pointer; font: inherit; white-space: nowrap; }
+.napkin-live .md-table-tools button:hover { background: var(--napkin-hover); }
+.napkin-doc-mode { position: absolute; right: 0; bottom: calc(100% + 8px); display: flex; gap: 2px; padding: 2px; pointer-events: auto; background: var(--napkin-panel); border: 1px solid var(--napkin-panel-border); border-radius: 9px; box-shadow: var(--napkin-panel-shadow); font: 500 12px/1 var(--napkin-font-sans); user-select: none; z-index: 5; }
+.napkin-doc-mode button { border: 0; background: none; color: var(--napkin-muted); padding: 6px 10px; border-radius: 7px; cursor: pointer; font: inherit; }
+.napkin-doc-mode button:hover { color: var(--napkin-text); background: var(--napkin-hover); }
+.napkin-doc-mode button.is-on { color: var(--napkin-accent-text); background: var(--napkin-accent); }
 .napkin-live .md-link { color: var(--napkin-accent); text-decoration: underline; text-underline-offset: 2px; }
 .napkin-live .md-line.is-active .md-url { color: var(--napkin-muted); text-decoration: none; }
 
