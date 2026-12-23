@@ -6,7 +6,7 @@
  * Temporary ids: any `id` starting with `$` (e.g. "$api") is replaced with a
  * fresh shape id and can be referenced by later ops in the same batch.
  */
-import { unionBoxes } from '../geometry/box'
+import { unionBoxes, type Box } from '../geometry/box'
 import { shapeBounds } from '../geometry/shape-geometry'
 import { layout, type LayoutAlgorithm, type LayoutDirection } from '../layout'
 import { indexBetween } from '../utils/fractional'
@@ -37,7 +37,7 @@ export type Op =
   | { op: 'connect'; from: string; to: string; id?: string; label?: string; props?: Record<string, unknown> }
   | { op: 'setText'; id: string; text: string }
   | { op: 'highlight'; id: string; quotes?: string[]; remove?: boolean; all?: boolean }
-  | { op: 'mark'; ids?: string[]; box?: { x: number; y: number; w: number; h: number }; style?: MarkStyle; color?: Color; size?: Size; id?: string; pageId?: string }
+  | { op: 'mark'; ids?: string[]; box?: { x: number; y: number; w: number; h: number }; shape?: string; quote?: string; style?: MarkStyle; color?: Color; size?: Size; id?: string; pageId?: string }
   | { op: 'move'; ids: string[]; dx?: number; dy?: number; x?: number; y?: number }
   | { op: 'group'; ids: string[]; id?: string }
   | { op: 'ungroup'; id: string }
@@ -66,6 +66,12 @@ export interface ApplyOptions {
   author?: { id: string; name: string }
   /** Extra meta merged into created shapes (e.g. `{ source: { agent: 'claude' } }`). */
   meta?: Record<string, unknown>
+  /**
+   * Where a quote from a shape's text is drawn, one page-space box per line.
+   * Only a live editor can tell (it depends on fonts and wrapping); without it,
+   * `mark` ops with a quote are rejected.
+   */
+  locateText?: (shapeId: string, quote: string) => { x: number; y: number; w: number; h: number }[] | null
 }
 
 export interface OpResult {
@@ -144,8 +150,9 @@ export const OP_SCHEMAS: Record<Op['op'], JSONSchema> = {
     description:
       'Draw with the highlighter pen over shapes or an area, like a person marking up the board: ' +
       'style "highlight" swipes across it (default), "underline" under it, "strike" through it, "circle" loops around it. ' +
-      'Give ids (one stroke per shape) or a page-space box. Creates highlighter draw shapes (color default yellow, size picked from the target). ' +
-      'For passages inside a doc or sticky use the highlight op instead; text reflows, pen strokes do not.',
+      'Targets: ids (one stroke per shape); shape + quote (words inside a doc, sticky or label: the pen lands exactly on them, line by line); or a page-space box. ' +
+      'Never guess a box over text: you cannot know where lines wrap, so use shape + quote. ' +
+      'Creates highlighter draw shapes (color default yellow, size picked from the target).',
     properties: {
       op: { const: 'mark' },
       ids: idList,
@@ -155,6 +162,8 @@ export const OP_SCHEMAS: Record<Op['op'], JSONSchema> = {
         required: ['x', 'y', 'w', 'h'],
         additionalProperties: false,
       },
+      shape: { type: 'string', description: 'Shape whose text contains the quote.' },
+      quote: { type: 'string', minLength: 1, maxLength: 5000, description: 'Words to mark, as they appear in the shape (markdown or plain text).' },
       style: { type: 'string', enum: [...MARK_STYLES] },
       color: { type: 'string', enum: [...COLORS] },
       size: { type: 'string', enum: [...SIZES] },
@@ -286,6 +295,7 @@ export function applyOps(store: NapkinStore, ops: Op[], options: ApplyOptions = 
   const knownThreads = new Set(store.getThreads().map((t) => t.id))
   const textTouched = new Set<string>()
   const markIds = new Map<number, string[]>()
+  const markLines = new Map<number, Box[]>()
   const resolve = (id: string) => result.ids[id] ?? id
   const err = (i: number, path: string, message: string) => result.errors.push({ op: i, path, message })
   const checkRef = (i: number, path: string, id: string) => {
@@ -355,9 +365,21 @@ export function applyOps(store: NapkinStore, ops: Op[], options: ApplyOptions = 
         case 'mark': {
           op.ids?.forEach((id, k) => checkRef(i, `/ids/${k}`, id))
           checkPage(i, '/pageId', op.pageId)
-          const targets = (op.ids?.length ?? 0) + (op.box ? 1 : 0)
-          if (!targets) err(i, '/ids', 'give ids or a box to mark')
-          if (op.id && targets !== 1) err(i, '/id', 'id needs exactly one target')
+          let lines: Box[] = []
+          if (op.quote !== undefined || op.shape !== undefined) {
+            if (!op.shape || !op.quote) err(i, op.shape ? '/quote' : '/shape', 'shape and quote go together')
+            else if (!parentOf.has(resolve(op.shape))) err(i, '/shape', `unknown shape "${op.shape}"`)
+            else if (!store.getShape(resolve(op.shape))) err(i, '/shape', 'mark text in a later apply_ops call, once the shape exists')
+            else if (!options.locateText) err(i, '/quote', 'marking quoted text needs a live editor (browser); use the highlight op for text instead')
+            else {
+              const found = options.locateText(resolve(op.shape), op.quote)
+              if (!found?.length) err(i, '/quote', `not found in the text of "${op.shape}": ${JSON.stringify(op.quote.length > 80 ? op.quote.slice(0, 80) + '…' : op.quote)} (quote words exactly as they appear)`)
+              else lines = (op.style ?? 'highlight') === 'circle' ? [unionBoxes(found)!] : found
+            }
+            markLines.set(i, lines)
+          }
+          const targets = (op.ids?.length ?? 0) + (op.box ? 1 : 0) + lines.length
+          if (!targets && !result.errors.some((e) => e.op === i)) err(i, '/ids', 'give ids, shape + quote, or a box to mark')
           if (targets) {
             const first = assignId(i, '/id', op.id)
             parentOf.set(first, null)
@@ -499,15 +521,17 @@ export function applyOps(store: NapkinStore, ops: Op[], options: ApplyOptions = 
           break
         case 'mark': {
           const style = op.style ?? 'highlight'
-          const targets: { box: { x: number; y: number; w: number; h: number }; pageId: string }[] = []
+          const targets: { box: Box; pageId: string; line?: boolean }[] = []
           for (const id of op.ids ?? []) {
             const shape = store.getShape(resolve(id))
             if (shape) targets.push({ box: shapeBounds(shape, store), pageId: shape.pageId })
           }
+          const host = op.shape ? store.getShape(resolve(op.shape)) : undefined
+          for (const box of markLines.get(i) ?? []) targets.push({ box, pageId: host?.pageId ?? pageId, line: style !== 'circle' })
           if (op.box) targets.push({ box: op.box, pageId: op.pageId ?? pageId })
           const ids = markIds.get(i) ?? []
           targets.forEach((t, k) => {
-            const m = markShape(t.box, style, op.size)
+            const m = markShape(t.box, style, op.size, t.line)
             const id = ids[k] ?? newShapeId()
             store.createShapes([store.normalizeShape({
               id, type: 'draw', pageId: t.pageId, x: m.x, y: m.y, w: m.w, h: m.h,

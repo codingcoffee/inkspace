@@ -95,7 +95,38 @@ describe('mark op', () => {
     expect(ok.errors).toEqual([])
     const line = store.getShape(ok.created[0]!)!
     expect(line.y).toBeGreaterThan(25)
-    expect(applyOps(store, [{ op: 'mark' }]).errors[0]!.message).toContain('ids or a box')
+    expect(applyOps(store, [{ op: 'mark' }]).errors[0]!.message).toContain('give ids, shape + quote, or a box')
     expect(applyOps(store, [{ op: 'mark', ids: ['shape:nope'] }]).errors[0]!.message).toContain('unknown shape')
+  })
+})
+
+describe('mark op over quoted text', () => {
+  const setup = () => {
+    const store = new NapkinStore()
+    const id = applyOps(store, [{ op: 'create', shape: { id: '$d', type: 'doc', x: 0, y: 0, text: 'alpha beta gamma' } }]).ids.$d!
+    return { store, id }
+  }
+
+  test('draws one stroke per located line, or one loop for circle', () => {
+    const { store, id } = setup()
+    const lines = [{ x: 10, y: 10, w: 200, h: 28 }, { x: 10, y: 40, w: 120, h: 28 }]
+    const locateText = (sid: string, quote: string) => (sid === id && quote === 'beta' ? lines : null)
+    const res = applyOps(store, [{ op: 'mark', shape: id, quote: 'beta' }], { locateText })
+    expect(res.errors).toEqual([])
+    expect(res.created.length).toBe(2)
+    const first = store.getShape(res.created[0]!)!
+    // One swipe inside the line, pen no wider than the line.
+    expect(first.y).toBeGreaterThan(10)
+    expect(first.y + first.h).toBeLessThan(38)
+    expect(first.x).toBeGreaterThanOrEqual(10)
+    const ring = applyOps(store, [{ op: 'mark', shape: id, quote: 'beta', style: 'circle' }], { locateText })
+    expect(ring.created.length).toBe(1)
+  })
+
+  test('rejects quotes it cannot find, and needs a live editor', () => {
+    const { store, id } = setup()
+    expect(applyOps(store, [{ op: 'mark', shape: id, quote: 'zeta' }], { locateText: () => null }).errors[0]!.message).toContain('not found')
+    expect(applyOps(store, [{ op: 'mark', shape: id, quote: 'beta' }]).errors[0]!.message).toContain('live editor')
+    expect(applyOps(store, [{ op: 'mark', quote: 'beta' }]).errors[0]!.message).toContain('shape and quote')
   })
 })

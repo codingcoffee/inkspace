@@ -27,6 +27,7 @@ import { exportPng, exportSvg, type ExportOptions } from './export'
 import { Input } from './input'
 import { Overlay } from './overlay'
 import { Renderer } from './renderer'
+import { locateText } from './text-locate'
 import type { Shortcut } from './shortcuts'
 import { NAPKIN_CSS } from './styles.css'
 import { createTools, type Tool, type ToolId } from '../tools'
@@ -433,6 +434,9 @@ export class Editor extends Emitter<EditorEvents> {
   // ---------------------------------------------------------------------------
   // Coordinates and camera
   // ---------------------------------------------------------------------------
+
+  /** Where a quote from a shape's text is drawn: one page-space box per line, or null. */
+  readonly locateText = (shapeId: string, quote: string) => locateText(this, shapeId, quote)
 
   screenToPage(p: Vec): Vec {
     const c = this.camera.peek()
@@ -1149,7 +1153,7 @@ export class Editor extends Emitter<EditorEvents> {
   readonly agent = {
     apply: (ops: Op[], opts: ApplyOptions = {}): OpResult => {
       this.mark()
-      const res = applyOps(this.store, ops, { pageId: this.pageId.peek(), origin: this.origin, ...opts })
+      const res = applyOps(this.store, ops, { pageId: this.pageId.peek(), origin: this.origin, locateText: this.locateText, ...opts })
       this.mark()
       return res
     },

@@ -32,7 +32,7 @@ const seedOf = (b: Box) => Math.round(b.x * 31 + b.y * 17 + b.w * 7 + b.h * 3)
 export const highlighterWidth = (size: Size) => STROKE_WIDTH[size] * 4.5
 
 /** Absolute page points [x, y, pressure, ...] for a mark over `box`. */
-export function markPoints(box: Box, style: MarkStyle, size: Size): number[] {
+export function markPoints(box: Box, style: MarkStyle, size: Size, oneLine = false): number[] {
   const sw = highlighterWidth(size)
   const jitter = rng(seedOf(box))
   const pts: number[] = []
@@ -46,12 +46,14 @@ export function markPoints(box: Box, style: MarkStyle, size: Size): number[] {
     }
   }
   const { x, y, w, h } = box
+  // Over text, keep the round pen tips on the words instead of spilling onto neighbours.
+  const tip = oneLine ? Math.min(sw / 2, w / 4) : -sw * 0.2
   switch (style) {
     case 'underline':
-      line(x - sw * 0.2, x + w + sw * 0.2, y + h + sw * 0.35)
+      line(x + tip, x + w - tip, oneLine ? y + h - sw * 0.15 : y + h + sw * 0.35, oneLine ? sw * 0.08 : sw * 0.15)
       break
     case 'strike':
-      line(x - sw * 0.2, x + w + sw * 0.2, y + h / 2)
+      line(x + tip, x + w - tip, y + h * (oneLine ? 0.55 : 0.5), oneLine ? sw * 0.08 : sw * 0.15)
       break
     case 'circle': {
       // A loop a bit past one full turn, padded outside the box.
@@ -71,11 +73,11 @@ export function markPoints(box: Box, style: MarkStyle, size: Size): number[] {
     }
     default: {
       // Back-and-forth swipes that cover the box, overlapping a little.
-      const rows = Math.min(MAX_ROWS, Math.max(1, Math.ceil(h / (sw * 0.85))))
+      const rows = oneLine ? 1 : Math.min(MAX_ROWS, Math.max(1, Math.ceil(h / (sw * 0.85))))
       const step = rows > 1 ? (h - sw * 0.5) / (rows - 1) : 0
       for (let r = 0; r < rows; r++) {
         const ry = rows > 1 ? y + sw * 0.25 + r * step : y + h / 2
-        const [a, b] = r % 2 ? [x + w, x] : [x, x + w]
+        const [a, b] = r % 2 ? [x + w - Math.max(0, tip), x + Math.max(0, tip)] : [x + Math.max(0, tip), x + w - Math.max(0, tip)]
         line(a, b, ry, sw * 0.08)
       }
     }
@@ -84,7 +86,10 @@ export function markPoints(box: Box, style: MarkStyle, size: Size): number[] {
 }
 
 /** The pen size that makes a highlight look right over `box` when none is given. */
-export function autoMarkSize(box: Box, style: MarkStyle): Size {
+export function autoMarkSize(box: Box, style: MarkStyle, line = false): Size {
+  // A line of text: the broadest pen that stays within the line, one swipe.
+  if (line && (style === 'underline' || style === 'strike')) return 's'
+  if (line && style !== 'circle') return (['xl', 'l', 'm', 's'] as const).find((s) => highlighterWidth(s) <= box.h * 1.05) ?? 's'
   if (style !== 'highlight') return box.h > 160 || box.w > 400 ? 'l' : 'm'
   // One swipe covers short things (a label, a line of text); taller areas use a broad pen.
   if (box.h <= highlighterWidth('m') * 1.2) return 'm'
@@ -92,10 +97,10 @@ export function autoMarkSize(box: Box, style: MarkStyle): Size {
   return box.h / highlighterWidth('l') > MAX_ROWS ? 'xl' : 'l'
 }
 
-/** A `draw` shape record (position, size, props) for a mark. */
-export function markShape(box: Box, style: MarkStyle, size?: Size) {
-  const s = size ?? autoMarkSize(box, style)
-  const abs = markPoints(box, style, s)
+/** A `draw` shape record (position, size, props) for a mark. `line`: the box is one line of text. */
+export function markShape(box: Box, style: MarkStyle, size?: Size, line = false) {
+  const s = size ?? autoMarkSize(box, style, line)
+  const abs = markPoints(box, style, s, line)
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
   for (let i = 0; i < abs.length; i += 3) {
     minX = Math.min(minX, abs[i]!)

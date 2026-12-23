@@ -146,6 +146,25 @@ export class Renderer {
     }
   }
 
+  /**
+   * Run `fn` against a shape's up-to-date element, even when it is culled
+   * off-screen (it is laid out invisibly for the measurement).
+   */
+  measure<T>(id: string, fn: (el: HTMLElement) => T): T | null {
+    const e = this.entries.get(id)
+    if (!e || !this.editor.getShape(id)) return null
+    if (!e.visible || !e.shape) this.update(id, !e.shape)
+    if (e.visible) return fn(e.el)
+    e.el.style.visibility = 'hidden'
+    e.el.style.display = ''
+    try {
+      return fn(e.el)
+    } finally {
+      e.el.style.display = 'none'
+      e.el.style.visibility = ''
+    }
+  }
+
   /** Force a re-render of one shape now (e.g. entering or leaving edit mode). */
   update(id: string, force = false) {
     const e = this.entries.get(id)

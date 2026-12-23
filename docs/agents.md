@@ -44,7 +44,7 @@ operation is invalid, nothing is applied and the errors say which one failed.
 | `connect` | `from`, `to`, `label?`, `id?`, `props?` | Add an arrow bound to two shapes |
 | `setText` | `id`, `text` | Replace a shape's markdown |
 | `highlight` | `id`, `quotes?`, `remove?`, `all?` | Highlight quoted passages of a shape's text (`==…==`) in place; `remove` clears them |
-| `mark` | `ids` or `box`, `style?: highlight \| underline \| strike \| circle`, `color?`, `size?`, `id?` | Draw a highlighter-pen stroke over shapes or an area (one per target) |
+| `mark` | `ids`, `shape` + `quote`, or `box`; `style?: highlight \| underline \| strike \| circle`, `color?`, `size?`, `id?` | Draw a highlighter-pen stroke over shapes, quoted words (one stroke per rendered line; needs a live editor, so not over REST/MCP) or an area |
 | `move` | `ids`, `dx`/`dy` or `x`/`y` | Move shapes by an offset or to a position |
 | `group` / `ungroup` | `ids` / `id` | Group or ungroup shapes |
 | `reorder` | `ids`, `to: front \| back` | Change z-order |
