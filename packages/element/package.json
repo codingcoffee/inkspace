@@ -1,16 +1,16 @@
 {
-  "name": "@napkin/element",
+  "name": "@inkspace/element",
   "version": "0.1.0",
-  "description": "<napkin-canvas>: napkin as a framework-free custom element, plus a single-file <script> bundle.",
+  "description": "<inkspace-canvas>: inkspace as a framework-free custom element, plus a single-file <script> bundle.",
   "license": "MIT",
   "type": "module",
   "exports": {
     ".": { "types": "./src/index.ts", "bun": "./src/index.ts", "default": "./src/index.ts" }
   },
   "scripts": {
-    "build": "bun build ./src/iife.ts --format=iife --minify --sourcemap=linked --outdir=dist --entry-naming=napkin.iife.js"
+    "build": "bun build ./src/iife.ts --format=iife --minify --sourcemap=linked --outdir=dist --entry-naming=inkspace.iife.js"
   },
   "dependencies": {
-    "@napkin/core": "workspace:*"
+    "@inkspace/core": "workspace:*"
   }
 }

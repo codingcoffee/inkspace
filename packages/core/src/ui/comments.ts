@@ -9,7 +9,7 @@ import { markdownToPlain, renderMarkdown } from '../markdown/render'
 import type { CommentAnchor, CommentMessage, CommentThread } from '../model/schema'
 import { closePopover, h, initials, popover, Scope, timeAgo } from './dom'
 import { ICONS } from './icons'
-import type { NapkinUI, SidePanel } from './index'
+import type { InkspaceUI, SidePanel } from './index'
 
 export interface CommentEvent {
   kind: 'thread' | 'reply'
@@ -33,7 +33,7 @@ export function extractMentions(body: string): string[] {
 /** Markdown for comments: rendered safely, with @mentions highlighted. */
 function renderBody(body: string) {
   const html = renderMarkdown(body, { breaks: true })
-  return html.replace(/(^|[\s(>])@([\w.-]{1,40})/g, '$1<span class="napkin-mention">@$2</span>')
+  return html.replace(/(^|[\s(>])@([\w.-]{1,40})/g, '$1<span class="inkspace-mention">@$2</span>')
 }
 
 export class CommentsUI {
@@ -50,9 +50,9 @@ export class CommentsUI {
   private panelFilter: 'open' | 'resolved' | 'all' = 'open'
   private removeAction: (() => void) | null = null
 
-  constructor(private editor: Editor, private ui: NapkinUI, private options: CommentsOptions = {}) {
-    this.layer = h('div', { class: 'napkin-comments-layer' })
-    this.regionEl = h('div', { class: 'napkin-comment-region', hidden: true })
+  constructor(private editor: Editor, private ui: InkspaceUI, private options: CommentsOptions = {}) {
+    this.layer = h('div', { class: 'inkspace-comments-layer' })
+    this.regionEl = h('div', { class: 'inkspace-comment-region', hidden: true })
     this.layer.append(this.regionEl)
     ui.el.prepend(this.layer)
     this.scope.add(editor.on('comment-request', ({ anchor, screen }) => this.openComposer(anchor, screen)))
@@ -130,9 +130,9 @@ export class CommentsUI {
         pin.style.translate = `${p.x}px ${p.y}px`
       } else {
         const el = h('button', {
-          class: 'napkin-pin napkin-pin-cluster', type: 'button', 'aria-label': `${g.items.length} comments`,
+          class: 'inkspace-pin inkspace-pin-cluster', type: 'button', 'aria-label': `${g.items.length} comments`,
           style: `translate: ${g.x}px ${g.y}px`,
-        }, h('span', { class: 'napkin-pin-face' }, String(g.items.length)))
+        }, h('span', { class: 'inkspace-pin-face' }, String(g.items.length)))
         el.onclick = () => {
           const pts = g.items.map((i) => ed.screenToPage(i.p))
           const xs = pts.map((p) => p.x)
@@ -156,7 +156,7 @@ export class CommentsUI {
 
   private createPin(id: string) {
     const ed = this.editor
-    const pin = h('button', { class: 'napkin-pin', type: 'button', 'data-thread': id }, h('span', { class: 'napkin-pin-face' }))
+    const pin = h('button', { class: 'inkspace-pin', type: 'button', 'data-thread': id }, h('span', { class: 'inkspace-pin-face' }))
     // Click opens the thread; dragging moves it (and re-attaches to the shape under the drop point).
     pin.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return
@@ -266,7 +266,7 @@ export class CommentsUI {
         this.schedule()
       }
     })
-    this.openPop.el.classList.add('napkin-thread-pop')
+    this.openPop.el.classList.add('inkspace-thread-pop')
     if (opts.focus !== false) (content.querySelector('textarea') as HTMLTextAreaElement | null)?.focus()
   }
 
@@ -279,11 +279,11 @@ export class CommentsUI {
       closePopover()
       return
     }
-    const old = pop.el.querySelector('.napkin-thread')
-    const draft = (old?.querySelector('.napkin-composer textarea') as HTMLTextAreaElement | null)?.value ?? ''
-    const hadFocus = !!old?.querySelector('.napkin-composer textarea:focus')
+    const old = pop.el.querySelector('.inkspace-thread')
+    const draft = (old?.querySelector('.inkspace-composer textarea') as HTMLTextAreaElement | null)?.value ?? ''
+    const hadFocus = !!old?.querySelector('.inkspace-composer textarea:focus')
     const view = this.threadView(t)
-    const ta = view.querySelector('.napkin-composer textarea') as HTMLTextAreaElement | null
+    const ta = view.querySelector('.inkspace-composer textarea') as HTMLTextAreaElement | null
     if (ta) ta.value = draft
     old?.replaceWith(view)
     if (hadFocus) ta?.focus()
@@ -294,10 +294,10 @@ export class CommentsUI {
     const ed = this.editor
     const me = ed.user.peek()
     const ro = ed.readOnly.peek()
-    const header = h('header', { class: 'napkin-thread-head' },
-      h('span', { class: 'napkin-thread-title' }, t.resolved ? 'Resolved' : 'Comment'),
+    const header = h('header', { class: 'inkspace-thread-head' },
+      h('span', { class: 'inkspace-thread-title' }, t.resolved ? 'Resolved' : 'Comment'),
       ro ? null : h('button', {
-        class: `napkin-btn napkin-btn-sm${t.resolved ? ' is-active' : ''}`, type: 'button',
+        class: `inkspace-btn inkspace-btn-sm${t.resolved ? ' is-active' : ''}`, type: 'button',
         'aria-label': t.resolved ? 'Reopen' : 'Resolve', 'data-tip': t.resolved ? 'Reopen' : 'Resolve', html: ICONS.resolve,
         on: { click: () => {
           ed.store.setThreadResolved(t.id, !t.resolved, ed.commentOrigin)
@@ -305,50 +305,50 @@ export class CommentsUI {
         } },
       }),
       ro || t.messages[0]?.authorId !== me.id ? null : h('button', {
-        class: 'napkin-btn napkin-btn-sm', type: 'button', 'aria-label': 'Delete thread', 'data-tip': 'Delete thread', html: ICONS.trash,
+        class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': 'Delete thread', 'data-tip': 'Delete thread', html: ICONS.trash,
         on: { click: () => {
           if (!confirm('Delete this comment thread?')) return
           closePopover()
           ed.store.deleteThread(t.id, ed.commentOrigin)
         } },
       }),
-      h('button', { class: 'napkin-btn napkin-btn-sm', type: 'button', 'aria-label': 'Close', html: ICONS.close, on: { click: () => closePopover() } }),
+      h('button', { class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': 'Close', html: ICONS.close, on: { click: () => closePopover() } }),
     )
-    const list = h('div', { class: 'napkin-messages' }, t.messages.map((m) => this.messageView(t, m)))
+    const list = h('div', { class: 'inkspace-messages' }, t.messages.map((m) => this.messageView(t, m)))
     const composer = ro ? null : this.composer('Reply…', (body) => {
       const msg = ed.replyToComment(t.id, body)
       const thread = ed.store.getThread(t.id)
       if (msg && thread) this.options.onComment?.({ kind: 'reply', thread, message: msg, mentions: extractMentions(body) })
     })
-    return h('div', { class: 'napkin-thread' }, header, list, composer)
+    return h('div', { class: 'inkspace-thread' }, header, list, composer)
   }
 
   private messageView(t: CommentThread, m: CommentMessage) {
     const ed = this.editor
     const mine = m.authorId === ed.user.peek().id && !ed.readOnly.peek()
-    const body = h('div', { class: 'napkin-message-body napkin-md', html: renderBody(m.body) })
-    const el = h('article', { class: 'napkin-message' },
-      h('div', { class: 'napkin-message-meta' },
-        h('span', { class: 'napkin-message-avatar', style: `--avatar: ${this.colorFor(m.authorId)}` }, initials(m.authorName)),
+    const body = h('div', { class: 'inkspace-message-body inkspace-md', html: renderBody(m.body) })
+    const el = h('article', { class: 'inkspace-message' },
+      h('div', { class: 'inkspace-message-meta' },
+        h('span', { class: 'inkspace-message-avatar', style: `--avatar: ${this.colorFor(m.authorId)}` }, initials(m.authorName)),
         h('strong', null, m.authorName),
         h('time', { datetime: new Date(m.createdAt).toISOString(), title: new Date(m.createdAt).toLocaleString() }, timeAgo(m.createdAt) + (m.editedAt ? ' · edited' : '')),
       ),
       body,
     )
     if (mine) {
-      const actions = h('div', { class: 'napkin-message-actions' },
-        h('button', { class: 'napkin-btn napkin-btn-sm', type: 'button', 'aria-label': 'Edit', html: ICONS.draw, on: { click: () => {
+      const actions = h('div', { class: 'inkspace-message-actions' },
+        h('button', { class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': 'Edit', html: ICONS.draw, on: { click: () => {
           const editor = this.composer('Edit message', (next) => ed.store.editMessage(t.id, m.id, next, ed.commentOrigin), m.body, () => this.refreshOpenThread())
           body.replaceWith(editor)
           actions.remove()
           ;(editor.querySelector('textarea') as HTMLTextAreaElement).focus()
         } } }),
-        h('button', { class: 'napkin-btn napkin-btn-sm', type: 'button', 'aria-label': 'Delete', html: ICONS.trash, on: { click: () => {
+        h('button', { class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': 'Delete', html: ICONS.trash, on: { click: () => {
           if (t.messages.length === 1) closePopover()
           ed.store.deleteMessage(t.id, m.id, ed.commentOrigin)
         } } }),
       )
-      el.querySelector('.napkin-message-meta')!.append(actions)
+      el.querySelector('.inkspace-message-meta')!.append(actions)
     }
     return el
   }
@@ -357,7 +357,7 @@ export class CommentsUI {
   private composer(placeholder: string, onSubmit: (body: string) => void, initial = '', onCancel?: () => void) {
     const ta = h('textarea', { rows: 1, placeholder, 'aria-label': placeholder }) as HTMLTextAreaElement
     ta.value = initial
-    const send = h('button', { class: 'napkin-btn napkin-btn-sm napkin-send', type: 'button', 'aria-label': 'Send', html: ICONS.send })
+    const send = h('button', { class: 'inkspace-btn inkspace-btn-sm inkspace-send', type: 'button', 'aria-label': 'Send', html: ICONS.send })
     const grow = () => {
       ta.style.height = 'auto'
       ta.style.height = `${Math.min(ta.scrollHeight, 180)}px`
@@ -382,7 +382,7 @@ export class CommentsUI {
     })
     send.onclick = submit
     queueMicrotask(grow)
-    return h('div', { class: 'napkin-composer' }, ta, send)
+    return h('div', { class: 'inkspace-composer' }, ta, send)
   }
 
   /** New-thread composer at the clicked point. */
@@ -390,7 +390,7 @@ export class CommentsUI {
     const ed = this.editor
     if (ed.readOnly.peek()) return
     closePopover()
-    const ghost = h('div', { class: 'napkin-pin is-ghost', style: `translate: ${screen.x}px ${screen.y}px; --pin: ${ed.user.peek().color}` }, h('span', { class: 'napkin-pin-face' }, initials(ed.user.peek().name)))
+    const ghost = h('div', { class: 'inkspace-pin is-ghost', style: `translate: ${screen.x}px ${screen.y}px; --pin: ${ed.user.peek().color}` }, h('span', { class: 'inkspace-pin-face' }, initials(ed.user.peek().name)))
     this.layer.append(ghost)
     if (anchor.kind === 'region') {
       const a = ed.pageToScreen({ x: anchor.x, y: anchor.y })
@@ -398,7 +398,7 @@ export class CommentsUI {
       this.regionEl.hidden = false
       Object.assign(this.regionEl.style, { transform: `translate(${a.x}px, ${a.y}px)`, width: `${anchor.w * z}px`, height: `${anchor.h * z}px` })
     }
-    const content = h('div', { class: 'napkin-thread' },
+    const content = h('div', { class: 'inkspace-thread' },
       this.composer('Add a comment… (markdown, @name)', (body) => {
         const thread = ed.addComment(anchor, body)
         this.options.onComment?.({ kind: 'thread', thread, message: thread.messages[0]!, mentions: extractMentions(body) })
@@ -411,16 +411,16 @@ export class CommentsUI {
       ghost.remove()
       this.updateRegion()
     })
-    pop.el.classList.add('napkin-thread-pop')
+    pop.el.classList.add('inkspace-thread-pop')
     ;(content.querySelector('textarea') as HTMLTextAreaElement).focus()
   }
 
   // Sidebar ---------------------------------------------------------------------------
 
   panel(): SidePanel {
-    const filters = h('div', { class: 'napkin-seg napkin-comment-filter', role: 'tablist' },
+    const filters = h('div', { class: 'inkspace-seg inkspace-comment-filter', role: 'tablist' },
       (['open', 'resolved', 'all'] as const).map((f) =>
-        h('button', { class: `napkin-btn${this.panelFilter === f ? ' is-active' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(this.panelFilter === f), 'data-filter': f, on: { click: () => {
+        h('button', { class: `inkspace-btn${this.panelFilter === f ? ' is-active' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(this.panelFilter === f), 'data-filter': f, on: { click: () => {
           this.panelFilter = f
           this.showResolved = f !== 'open'
           filters.querySelectorAll('button').forEach((b) => {
@@ -432,12 +432,12 @@ export class CommentsUI {
         } } }, f[0]!.toUpperCase() + f.slice(1)),
       ),
     )
-    this.panelList = h('div', { class: 'napkin-comment-list' })
+    this.panelList = h('div', { class: 'inkspace-comment-list' })
     this.renderPanelList()
     return {
       id: 'comments',
       title: 'Comments',
-      el: h('div', { class: 'napkin-comments-panel' }, filters, this.panelList),
+      el: h('div', { class: 'inkspace-comments-panel' }, filters, this.panelList),
       onClose: () => {
         this.panelList = null
         this.showResolved = false
@@ -456,7 +456,7 @@ export class CommentsUI {
       .filter((t) => (this.panelFilter === 'open' ? !t.resolved : this.panelFilter === 'resolved' ? t.resolved : true))
       .sort((a, b) => b.createdAt - a.createdAt)
     if (!threads.length) {
-      list.replaceChildren(h('p', { class: 'napkin-empty' }, this.panelFilter === 'open' ? 'No open comments. Press C and click anywhere on the canvas to start a thread.' : 'Nothing here yet.'))
+      list.replaceChildren(h('p', { class: 'inkspace-empty' }, this.panelFilter === 'open' ? 'No open comments. Press C and click anywhere on the canvas to start a thread.' : 'Nothing here yet.'))
       return
     }
     list.replaceChildren(...threads.map((t) => {
@@ -464,14 +464,14 @@ export class CommentsUI {
       const page = ed.getAnchorPage(t.anchor)
       const shape = t.anchor.kind === 'shape' ? ed.getShape(t.anchor.shapeId) : null
       const context = shape ? (shape.text?.split('\n')[0]?.replace(/[#*_`>]/g, '').trim() || shape.type) : t.anchor.kind === 'region' ? 'Area' : null
-      return h('button', { class: `napkin-comment-item${t.resolved ? ' is-resolved' : ''}`, type: 'button', on: { click: () => this.openThread(t.id, { focus: false }) } },
-        h('div', { class: 'napkin-message-meta' },
-          h('span', { class: 'napkin-message-avatar', style: `--avatar: ${this.colorFor(first?.authorId ?? '')}` }, initials(first?.authorName ?? '?')),
+      return h('button', { class: `inkspace-comment-item${t.resolved ? ' is-resolved' : ''}`, type: 'button', on: { click: () => this.openThread(t.id, { focus: false }) } },
+        h('div', { class: 'inkspace-message-meta' },
+          h('span', { class: 'inkspace-message-avatar', style: `--avatar: ${this.colorFor(first?.authorId ?? '')}` }, initials(first?.authorName ?? '?')),
           h('strong', null, first?.authorName ?? 'Unknown'),
           h('time', null, timeAgo(first?.createdAt ?? t.createdAt)),
         ),
-        h('div', { class: 'napkin-comment-snippet' }, markdownToPlain(first?.body ?? '')),
-        h('div', { class: 'napkin-comment-foot' },
+        h('div', { class: 'inkspace-comment-snippet' }, markdownToPlain(first?.body ?? '')),
+        h('div', { class: 'inkspace-comment-foot' },
           pages.size > 1 && page ? h('span', null, pages.get(page) ?? '') : null,
           context ? h('span', null, `on ${context.slice(0, 40)}`) : null,
           t.messages.length > 1 ? h('span', null, `${t.messages.length - 1} ${t.messages.length === 2 ? 'reply' : 'replies'}`) : null,

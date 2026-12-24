@@ -8,7 +8,7 @@ import type { Editor } from '../editor/Editor'
 import { exportMermaid } from '../model/mermaid'
 import { closePopover, download, pickFiles, popover } from './dom'
 import { ICONS } from './icons'
-import type { NapkinUI } from './index'
+import type { InkspaceUI } from './index'
 import { menuList, type MenuEntry } from './menu'
 
 /** File types the import picker offers (anything else can still be dropped). */
@@ -17,8 +17,8 @@ export const IMPORT_ACCEPT = 'image/*,.svg,.md,.markdown,.mdx,.mmd,.mermaid,.txt
 type Notify = (message: string, kind?: 'error' | 'success') => void
 
 function fileBase(ed: Editor) {
-  const page = ed.store.getPage(ed.pageId.peek())?.name ?? 'napkin'
-  return page.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'napkin'
+  const page = ed.store.getPage(ed.pageId.peek())?.name ?? 'inkspace'
+  return page.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'inkspace'
 }
 
 /** Export entries: images of the selection (or page), and the page as text formats. */
@@ -33,7 +33,7 @@ export function exportItems(ed: Editor, notify: Notify): MenuEntry[] {
       await fn()
       if (done) notify(done, 'success')
     } catch (err) {
-      console.warn('[napkin] export failed', err)
+      console.warn('[inkspace] export failed', err)
       notify(err instanceof Error && err.name === 'NotAllowedError' ? 'The browser blocked clipboard access.' : 'Export failed.', 'error')
     }
   }
@@ -49,8 +49,8 @@ export function exportItems(ed: Editor, notify: Notify): MenuEntry[] {
     { label: 'Markdown (page)', icon: ICONS.markdown, run: guard(() => download(`${fileBase(ed)}.md`, ed.agent.markdown(), 'text/markdown')) },
     { label: 'Mermaid (page)', icon: ICONS.mermaid, run: guard(() => download(`${fileBase(ed)}.mmd`, exportMermaid(ed.store, ed.pageId.peek()), 'text/plain')) },
     ids.length
-      ? { label: `napkin JSON${scope}`, icon: ICONS.download, run: guard(() => download(`${base}.napkin.json`, JSON.stringify(ed.clipboard.serialize(ids), null, 2), 'application/json')) }
-      : { label: 'napkin JSON (whole board)', icon: ICONS.download, run: guard(() => download(`${fileBase(ed)}.napkin.json`, JSON.stringify(ed.store.toJSON(), null, 2), 'application/json')) },
+      ? { label: `inkspace JSON${scope}`, icon: ICONS.download, run: guard(() => download(`${base}.inkspace.json`, JSON.stringify(ed.clipboard.serialize(ids), null, 2), 'application/json')) }
+      : { label: 'inkspace JSON (whole board)', icon: ICONS.download, run: guard(() => download(`${fileBase(ed)}.inkspace.json`, JSON.stringify(ed.store.toJSON(), null, 2), 'application/json')) },
   ]
 }
 
@@ -60,7 +60,7 @@ export async function importFromPicker(ed: Editor, notify: Notify) {
   const files = await pickFiles(IMPORT_ACCEPT)
   if (!files.length) return
   const res = await ed.clipboard.insertFiles(files, ed.clipboard.pastePoint())
-  if (res.skipped.length) notify(`Couldn't import ${res.skipped.join(', ')}: use images, Markdown, Mermaid, CSV, text or napkin JSON.`, 'error')
+  if (res.skipped.length) notify(`Couldn't import ${res.skipped.join(', ')}: use images, Markdown, Mermaid, CSV, text or inkspace JSON.`, 'error')
   else if (res.created.length) notify(`Imported ${files.length === 1 ? files[0]!.name : `${files.length} files`}`, 'success')
   if (res.created.length) ensureVisible(ed, res.created)
 }
@@ -80,7 +80,7 @@ export class ImportExport {
   private removeAction: () => void
   private notify: Notify
 
-  constructor(private editor: Editor, private ui: NapkinUI) {
+  constructor(private editor: Editor, private ui: InkspaceUI) {
     this.notify = (message, kind) => ui.toast(message, kind === 'error' ? { kind: 'error' } : undefined)
     this.removeAction = ui.addAction({ id: 'io', label: 'Import / Export', icon: ICONS.transfer, order: 25, onClick: (btn) => this.open(btn) })
     const mod = (e: KeyboardEvent) => e.metaKey || e.ctrlKey

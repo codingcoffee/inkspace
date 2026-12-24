@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import * as Y from 'yjs'
-import { applyOps, compareIndex, isValidIndex, exportMarkdown, exportMermaid, importMermaid, indexBetween, indicesBetween, NapkinStore, parseMermaid, routeArrow, toAgentContext, validate } from '../src/model'
+import { applyOps, compareIndex, isValidIndex, exportMarkdown, exportMermaid, importMermaid, indexBetween, indicesBetween, InkspaceStore, parseMermaid, routeArrow, toAgentContext, validate } from '../src/model'
 
 describe('fractional index', () => {
   test('between, before, after', () => {
@@ -45,7 +45,7 @@ describe('fractional index', () => {
 
 describe('store', () => {
   test('create / update / delete with cached plain records', () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     store.ensureDefaultPage()
     const s = store.createShape({ type: 'rect', x: 10, y: 20, text: 'Hello' })
     expect(store.getShape(s.id)?.text).toBe('Hello')
@@ -60,7 +60,7 @@ describe('store', () => {
   })
 
   test('change events carry origin and are merged per transaction', () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     const events: any[] = []
     store.on('change', (c) => events.push(c))
     store.transact(() => {
@@ -73,9 +73,9 @@ describe('store', () => {
   })
 
   test('concurrent text edits merge', () => {
-    const a = new NapkinStore()
+    const a = new InkspaceStore()
     const s = a.createShape({ type: 'doc', text: 'Hello' })
-    const b = new NapkinStore(new Y.Doc())
+    const b = new InkspaceStore(new Y.Doc())
     Y.applyUpdate(b.ydoc, Y.encodeStateAsUpdate(a.ydoc))
     a.setText(s.id, 'Hello world')
     b.setText(s.id, '# Hello')
@@ -86,9 +86,9 @@ describe('store', () => {
   })
 
   test('concurrent prop edits on different keys both survive', () => {
-    const a = new NapkinStore()
+    const a = new InkspaceStore()
     const s = a.createShape({ type: 'rect' })
-    const b = new NapkinStore(new Y.Doc())
+    const b = new InkspaceStore(new Y.Doc())
     Y.applyUpdate(b.ydoc, Y.encodeStateAsUpdate(a.ydoc))
     a.updateShape(s.id, { props: { color: 'red' } })
     b.updateShape(s.id, { x: 300 })
@@ -101,7 +101,7 @@ describe('store', () => {
   })
 
   test('deleting a bound shape frees arrows and deletes children', () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     store.ensureDefaultPage()
     const res = applyOps(store, [
       { op: 'create', shape: { id: '$frame', type: 'frame', x: 0, y: 0 } },
@@ -118,12 +118,12 @@ describe('store', () => {
   })
 
   test('snapshot round trip', () => {
-    const a = new NapkinStore()
+    const a = new InkspaceStore()
     applyOps(a, [
       { op: 'create', shape: { id: '$x', type: 'sticky', text: 'note' } },
       { op: 'comment', anchor: { kind: 'shape', shapeId: '$x', dx: 0, dy: 0 }, body: 'hi' },
     ])
-    const b = new NapkinStore()
+    const b = new InkspaceStore()
     b.loadSnapshot(a.toJSON())
     expect(b.toJSON()).toEqual(a.toJSON())
   })
@@ -131,7 +131,7 @@ describe('store', () => {
 
 describe('ops', () => {
   test('rejects invalid ops atomically', () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     const res = applyOps(store, [
       { op: 'create', shape: { type: 'rect' } },
       { op: 'create', shape: { type: 'rect', props: { color: 'chartreuse' } } } as any,
@@ -141,13 +141,13 @@ describe('ops', () => {
     expect(store.allShapes().length).toBe(0)
   })
   test('unknown references are reported', () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     const res = applyOps(store, [{ op: 'connect', from: 'shape:nope', to: '$x' }])
     expect(res.ok).toBe(false)
     expect(res.errors.length).toBe(2)
   })
   test('build a small architecture and lay it out', () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     const res = applyOps(store, [
       { op: 'create', shape: { id: '$web', type: 'node', text: 'Web', props: { icon: 'browser' } } },
       { op: 'create', shape: { id: '$api', type: 'rect', text: 'API gateway' } },
@@ -172,7 +172,7 @@ describe('ops', () => {
     expect(ctx).toContain('→')
   })
   test('arrow routes clip to target outlines', () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     const res = applyOps(store, [
       { op: 'create', shape: { id: '$a', type: 'rect', x: 0, y: 0, w: 100, h: 100 } },
       { op: 'create', shape: { id: '$b', type: 'rect', x: 300, y: 0, w: 100, h: 100 } },
@@ -211,7 +211,7 @@ describe('mermaid', () => {
     expect(g.subgraphs[0]!.nodes.sort()).toEqual(['cache', 'db'])
   })
   test('import → export round trip', () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     importMermaid(store, src)
     const pageId = store.getPages()[0]!.id
     const frames = store.getPageShapes(pageId).filter((s) => s.type === 'frame')
@@ -233,7 +233,7 @@ describe('validator', () => {
 
 describe('markdown export', () => {
   test('reading order with frames as sections', () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     applyOps(store, [
       { op: 'create', shape: { id: '$f', type: 'frame', x: 0, y: 0, w: 600, h: 400, props: { name: 'Plan' } } },
       { op: 'create', shape: { type: 'doc', x: 20, y: 40, parentId: '$f', text: '## Goals\n- ship' } },
@@ -247,7 +247,7 @@ describe('markdown export', () => {
 
 describe('applyOps batch integrity', () => {
   const setup = () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     store.ensureDefaultPage()
     const r = applyOps(store, [
       { op: 'create', shape: { id: 'shape:a', type: 'rect', x: 0, y: 0 } },
@@ -256,7 +256,7 @@ describe('applyOps batch integrity', () => {
     expect(r.ok).toBe(true)
     return store
   }
-  const snapshot = (store: NapkinStore) => JSON.stringify(store.toJSON())
+  const snapshot = (store: InkspaceStore) => JSON.stringify(store.toJSON())
 
   test('referring to a shape deleted earlier in the batch rejects the whole batch', () => {
     const store = setup()
@@ -315,7 +315,7 @@ describe('applyOps batch integrity', () => {
 
 describe('single-page boards', () => {
   test('createPage ops are rejected when pages are off, and nothing in the batch applies', () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     const res = applyOps(store, [{ op: 'create', shape: { type: 'rect' } }, { op: 'createPage', name: 'Two' }], { pages: false })
     expect(res.errors[0]!.message).toContain('single page')
     expect(store.getPages().length).toBeLessThanOrEqual(1)

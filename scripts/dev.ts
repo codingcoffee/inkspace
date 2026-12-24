@@ -1,10 +1,10 @@
 #!/usr/bin/env bun
 /**
- * Dev setup: the napkin server (sync, REST, MCP, AI proxy) in watch mode plus
+ * Dev setup: the inkspace server (sync, REST, MCP, AI proxy) in watch mode plus
  * the Vite demo app with live reload. Open http://localhost:8000.
  *
  * Environment: DEMO_PORT (8000), DEMO_HOST (127.0.0.1; 0.0.0.0 in containers),
- * SERVER_PORT (8787), and everything napkin-server reads (NAPKIN_DB_URL,
+ * SERVER_PORT (8787), and everything inkspace-server reads (INKSPACE_DB_URL,
  * ANTHROPIC_API_KEY, ...).
  */
 import { resolve } from 'node:path'
@@ -55,8 +55,8 @@ process.on('SIGTERM', () => void stop(0))
 run('server', ['bun', '--watch', 'packages/server/src/cli.ts'], root, {
   PORT: serverPort,
   HOST: '127.0.0.1',
-  NAPKIN_DB_URL: process.env.NAPKIN_DB_URL ?? resolve(root, 'data/napkin.db'),
+  INKSPACE_DB_URL: process.env.INKSPACE_DB_URL ?? resolve(root, 'data/inkspace.db'),
 })
 run('demo', ['bun', '--bun', 'x', 'vite'], resolve(root, 'apps/demo'), {
-  NAPKIN_SERVER_URL: `http://127.0.0.1:${serverPort}`,
+  INKSPACE_SERVER_URL: `http://127.0.0.1:${serverPort}`,
 })

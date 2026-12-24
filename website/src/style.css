@@ -73,8 +73,8 @@ h1 {
 .copy-state { font-size: 14px; font-weight: 600; min-width: 4.6em; text-align: right; }
 .ghost { font-weight: 600; font-size: 17px; }
 
-/* The napkin: quilted emboss, an embossed border band, and two fold creases. */
-.napkin {
+/* The inkspace: quilted emboss, an embossed border band, and two fold creases. */
+.inkspace {
   position: relative;
   margin: 0;
   border-radius: 3px;
@@ -93,14 +93,14 @@ h1 {
     0 18px 40px -18px rgba(35, 64, 176, 0.28),
     0 40px 80px -40px rgba(42, 45, 51, 0.25);
 }
-.napkin .board { position: absolute; inset: 0; --napkin-label-bg: var(--sheet); }
-.napkin-hero { height: clamp(440px, 62vh, 680px); }
+.inkspace .board { position: absolute; inset: 0; --inkspace-label-bg: var(--sheet); }
+.inkspace-hero { height: clamp(440px, 62vh, 680px); }
 .wake {
   position: absolute; right: 24px; bottom: -44px;
   font: 600 24px/1 var(--hand); color: var(--ink); transform: rotate(-1.5deg);
   transition: opacity 0.2s ease;
 }
-.napkin.is-awake .wake { opacity: 0.45; }
+.inkspace.is-awake .wake { opacity: 0.45; }
 
 /* Sections ---------------------------------------------------------------- */
 section:not(.hero) { width: var(--page); margin: 0 auto; padding: 96px 0; }
@@ -147,7 +147,7 @@ pre code { font-size: inherit; }
 .ops-json { max-height: 260px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .json-line { display: block; }
 .json-line.is-op { padding-left: 4ch; text-indent: -2ch; }
-.napkin-small { height: 300px; }
+.inkspace-small { height: 300px; }
 .empty-note { position: absolute; inset: 0; display: grid; place-items: center; padding: 32px; text-align: center; font: 600 26px/1.2 var(--hand); color: var(--pencil); pointer-events: none; }
 .empty-note[hidden] { display: none; }
 
@@ -175,8 +175,8 @@ pre code { font-size: inherit; }
   body { font-size: 17px; }
   .top nav { display: none; }
   .lede { font-size: 18px; }
-  .napkin-hero { height: 520px; }
-  .napkin-hero { margin-bottom: 52px; }
+  .inkspace-hero { height: 520px; }
+  .inkspace-hero { margin-bottom: 52px; }
   .wake { left: 4px; right: auto; bottom: -48px; font-size: 21px; }
 }
 @media (prefers-reduced-motion: reduce) {

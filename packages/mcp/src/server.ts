@@ -1,12 +1,12 @@
 /**
- * The napkin MCP server: tools for reading and editing canvases through a
- * napkin server's REST API. Every edit goes through the CRDT, so people with
+ * The inkspace MCP server: tools for reading and editing canvases through a
+ * inkspace server's REST API. Every edit goes through the CRDT, so people with
  * the document open see agent changes live (with the agent's cursor).
  */
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { anchorSchema, opsSchema } from '@napkin/core/model'
-import { NapkinApiError, type NapkinClient } from './client'
+import { anchorSchema, opsSchema } from '@inkspace/core/model'
+import { InkspaceApiError, type InkspaceClient } from './client'
 
 const docId = { type: 'string', description: 'Document id (see list_documents).' }
 const page = { type: 'string', description: 'Page id or name. Defaults to the first page.' }
@@ -17,17 +17,17 @@ interface ToolDef {
   description: string
   inputSchema: { type: 'object'; properties: Record<string, unknown>; required?: string[] }
   readOnly: boolean
-  run: (client: NapkinClient, args: Record<string, unknown>) => Promise<unknown>
+  run: (client: InkspaceClient, args: Record<string, unknown>) => Promise<unknown>
 }
 
 const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
 const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : undefined)
 
-export const NAPKIN_MCP_TOOLS: ToolDef[] = [
+export const INKSPACE_MCP_TOOLS: ToolDef[] = [
   {
     name: 'list_documents',
     title: 'List documents',
-    description: 'List napkin documents (canvases) with ids, names and last-updated times.',
+    description: 'List inkspace documents (canvases) with ids, names and last-updated times.',
     inputSchema: { type: 'object', properties: {} },
     readOnly: true,
     run: (c) => c.listDocuments(),
@@ -35,7 +35,7 @@ export const NAPKIN_MCP_TOOLS: ToolDef[] = [
   {
     name: 'create_document',
     title: 'Create document',
-    description: 'Create a new, empty napkin document.',
+    description: 'Create a new, empty inkspace document.',
     inputSchema: { type: 'object', properties: { name: { type: 'string' }, id: { type: 'string', description: 'Optional id (letters, digits, - and _).' } }, required: ['name'] },
     readOnly: false,
     run: (c, a) => c.createDocument(String(a.name), str(a.id)),
@@ -145,14 +145,14 @@ export interface McpServerOptions {
   readOnly?: boolean
 }
 
-export function createMcpServer(client: NapkinClient, options: McpServerOptions = {}): Server {
-  const tools = NAPKIN_MCP_TOOLS.filter((t) => !options.readOnly || t.readOnly)
+export function createMcpServer(client: InkspaceClient, options: McpServerOptions = {}): Server {
+  const tools = INKSPACE_MCP_TOOLS.filter((t) => !options.readOnly || t.readOnly)
   const server = new Server(
-    { name: options.name ?? 'napkin', version: options.version ?? '0.1.0' },
+    { name: options.name ?? 'inkspace', version: options.version ?? '0.1.0' },
     {
       capabilities: { tools: {} },
       instructions:
-        'napkin is a collaborative infinite canvas. Use list_documents to find a canvas, read_canvas to see it (shape ids, positions, text), ' +
+        'inkspace is a collaborative infinite canvas. Use list_documents to find a canvas, read_canvas to see it (shape ids, positions, text), ' +
         'then edit with apply_ops or import_mermaid. People editing the same document see your changes live.',
     },
   )
@@ -172,7 +172,7 @@ export function createMcpServer(client: NapkinClient, options: McpServerOptions 
       const out = await tool.run(client, (req.params.arguments ?? {}) as Record<string, unknown>)
       return { content: [{ type: 'text', text: typeof out === 'string' ? out : JSON.stringify(out, null, 1) }] }
     } catch (err) {
-      const text = err instanceof NapkinApiError
+      const text = err instanceof InkspaceApiError
         ? `${err.message}${err.details && typeof err.details === 'object' && 'errors' in err.details ? `\n${JSON.stringify((err.details as { errors: unknown }).errors, null, 1)}` : ''}`
         : err instanceof Error ? err.message : String(err)
       return { isError: true, content: [{ type: 'text', text }] }

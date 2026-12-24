@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useEditor, useValue } from '@napkin/vue'
+import { useEditor, useValue } from '@inkspace/vue'
 
 const editor = useEditor()
 const selected = useValue(editor.selectedIds)

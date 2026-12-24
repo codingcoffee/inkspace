@@ -3,8 +3,8 @@
 # reload live. Configure an AI provider in .env (see .env.example) to enable the AI panel.
 #
 #   docker compose --profile postgres up    # Postgres instead of SQLite
-#                                           # (set NAPKIN_DB_URL, see .env.example)
-name: napkin
+#                                           # (set INKSPACE_DB_URL, see .env.example)
+name: inkspace
 
 services:
   app:
@@ -17,12 +17,12 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       DEMO_HOST: 0.0.0.0
-      NAPKIN_DB_URL: ${NAPKIN_DB_URL:-/data/napkin.db}
-      NAPKIN_AI_PROVIDER: ${NAPKIN_AI_PROVIDER:-}
-      NAPKIN_AI_MODEL: ${NAPKIN_AI_MODEL:-}
-      NAPKIN_AI_MAX_TOKENS: ${NAPKIN_AI_MAX_TOKENS:-}
-      NAPKIN_AI_MODELS: ${NAPKIN_AI_MODELS:-}
-      NAPKIN_AI_REASONING_EFFORT: ${NAPKIN_AI_REASONING_EFFORT:-}
+      INKSPACE_DB_URL: ${INKSPACE_DB_URL:-/data/inkspace.db}
+      INKSPACE_AI_PROVIDER: ${INKSPACE_AI_PROVIDER:-}
+      INKSPACE_AI_MODEL: ${INKSPACE_AI_MODEL:-}
+      INKSPACE_AI_MAX_TOKENS: ${INKSPACE_AI_MAX_TOKENS:-}
+      INKSPACE_AI_MODELS: ${INKSPACE_AI_MODELS:-}
+      INKSPACE_AI_REASONING_EFFORT: ${INKSPACE_AI_REASONING_EFFORT:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -82,14 +82,14 @@ services:
     image: docker.io/library/postgres:17-alpine
     profiles: [postgres]
     environment:
-      POSTGRES_USER: napkin
+      POSTGRES_USER: inkspace
       # Dev-only placeholder; override via .env. Not published on the host.
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-napkin_dev_only}
-      POSTGRES_DB: napkin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-inkspace_dev_only}
+      POSTGRES_DB: inkspace
     volumes:
       - pg:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U napkin -d napkin"]
+      test: ["CMD-SHELL", "pg_isready -U inkspace -d inkspace"]
       interval: 3s
       timeout: 3s
       retries: 20

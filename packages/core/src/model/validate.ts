@@ -1,5 +1,5 @@
 /**
- * A small JSON Schema validator covering the subset napkin uses:
+ * A small JSON Schema validator covering the subset inkspace uses:
  * type, enum, const, properties, required, additionalProperties, items,
  * min/maxItems, minimum/maximum, maxLength, pattern, anyOf, oneOf, $ref (#/$defs).
  */

@@ -40,14 +40,14 @@ let uid = 0
 
 /** Open the command list anchored to `anchor`; returns a function that closes it. */
 export function openCommand(root: HTMLElement, anchor: HTMLElement, options: CommandOptions): () => void {
-  const listId = `napkin-cmd-${++uid}`
+  const listId = `inkspace-cmd-${++uid}`
   const input = h('input', {
-    class: 'napkin-cmd-input', type: 'text', placeholder: options.placeholder ?? 'Search…', spellcheck: 'false', autocomplete: 'off',
+    class: 'inkspace-cmd-input', type: 'text', placeholder: options.placeholder ?? 'Search…', spellcheck: 'false', autocomplete: 'off',
     role: 'combobox', 'aria-expanded': 'true', 'aria-controls': listId, 'aria-autocomplete': 'list',
   }) as HTMLInputElement
-  const list = h('div', { class: 'napkin-cmd-list', id: listId, role: 'listbox', 'aria-label': options.label ?? 'Results' })
-  const box = h('div', { class: 'napkin-cmd' },
-    h('div', { class: 'napkin-cmd-search' }, h('span', { class: 'napkin-cmd-search-icon', html: SEARCH_ICON }), input),
+  const list = h('div', { class: 'inkspace-cmd-list', id: listId, role: 'listbox', 'aria-label': options.label ?? 'Results' })
+  const box = h('div', { class: 'inkspace-cmd' },
+    h('div', { class: 'inkspace-cmd-search' }, h('span', { class: 'inkspace-cmd-search-icon', html: SEARCH_ICON }), input),
     list,
   )
   let items: CommandItem[] = []
@@ -80,17 +80,17 @@ export function openCommand(root: HTMLElement, anchor: HTMLElement, options: Com
     }
     const children: HTMLElement[] = []
     for (const [g, groupItems] of groups) {
-      const groupEl = h('div', { class: 'napkin-cmd-group', role: 'group', ...(g ? { 'aria-label': g } : {}) })
-      if (g) groupEl.append(h('div', { class: 'napkin-cmd-heading', 'aria-hidden': 'true' }, g))
+      const groupEl = h('div', { class: 'inkspace-cmd-group', role: 'group', ...(g ? { 'aria-label': g } : {}) })
+      if (g) groupEl.append(h('div', { class: 'inkspace-cmd-heading', 'aria-hidden': 'true' }, g))
       for (const it of groupItems) {
         const idx = shown.length
-        const el = h('div', { class: `napkin-cmd-item${it.current ? ' is-current' : ''}`, id: `${listId}-${idx}`, role: 'option', 'aria-selected': 'false' },
-          it.icon ? h('span', { class: 'napkin-cmd-icon', html: it.icon }) : null,
-          h('span', { class: 'napkin-cmd-label' }, highlight(it.label, terms)),
-          it.hint ? h('span', { class: 'napkin-cmd-hint' }, it.hint) : null,
+        const el = h('div', { class: `inkspace-cmd-item${it.current ? ' is-current' : ''}`, id: `${listId}-${idx}`, role: 'option', 'aria-selected': 'false' },
+          it.icon ? h('span', { class: 'inkspace-cmd-icon', html: it.icon }) : null,
+          h('span', { class: 'inkspace-cmd-label' }, highlight(it.label, terms)),
+          it.hint ? h('span', { class: 'inkspace-cmd-hint' }, it.hint) : null,
         )
         if (it.onDelete) {
-          const del = h('button', { class: 'napkin-cmd-delete', type: 'button', 'aria-label': it.deleteLabel ?? `Delete ${it.label}`, title: it.deleteLabel ?? 'Delete', html: ICONS.trash, tabindex: '-1' })
+          const del = h('button', { class: 'inkspace-cmd-delete', type: 'button', 'aria-label': it.deleteLabel ?? `Delete ${it.label}`, title: it.deleteLabel ?? 'Delete', html: ICONS.trash, tabindex: '-1' })
           del.addEventListener('pointerdown', (e) => e.preventDefault()) // keep focus in the search box
           del.addEventListener('click', async (e) => {
             e.stopPropagation()
@@ -110,7 +110,7 @@ export function openCommand(root: HTMLElement, anchor: HTMLElement, options: Com
       }
       children.push(groupEl)
     }
-    if (!shown.length) children.push(h('div', { class: 'napkin-cmd-empty' }, loading ? 'Loading…' : (options.empty ?? 'No results.')))
+    if (!shown.length) children.push(h('div', { class: 'inkspace-cmd-empty' }, loading ? 'Loading…' : (options.empty ?? 'No results.')))
     list.replaceChildren(...children)
     setActive(Math.min(active, shown.length - 1), false)
     pop.place()

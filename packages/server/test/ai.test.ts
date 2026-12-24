@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { createAIRoute, createNapkinServer, SqliteStorage } from '../src'
+import { createAIRoute, createInkspaceServer, SqliteStorage } from '../src'
 
 // A stand-in for the Messages API that streams one tool call.
 let upstreamBody: Record<string, unknown> | null = null
@@ -32,8 +32,8 @@ let base = ''
 let http: ReturnType<typeof Bun.serve>
 beforeAll(async () => {
   const client = new Anthropic({ apiKey: 'test-key-not-real', baseURL: `http://127.0.0.1:${upstream.port}`, maxRetries: 0 })
-  const napkin = await createNapkinServer({ storage: new SqliteStorage(), routes: [createAIRoute({ client })] })
-  http = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: napkin.fetch, websocket: napkin.websocket })
+  const inkspace = await createInkspaceServer({ storage: new SqliteStorage(), routes: [createAIRoute({ client })] })
+  http = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: inkspace.fetch, websocket: inkspace.websocket })
   base = `http://127.0.0.1:${http.port}`
 })
 afterAll(() => {
@@ -64,7 +64,7 @@ describe('/api/ai', () => {
 
     expect(upstreamBody!.model).toBe('claude-opus-5-5')
     expect(upstreamBody!.fallbacks).toBe('default')
-    expect(String(upstreamBody!.system)).toContain('napkin')
+    expect(String(upstreamBody!.system)).toContain('inkspace')
     expect((upstreamBody!.tools as { name: string; eager_input_streaming: boolean }[]).map((t) => t.name)).toEqual(['apply_ops', 'read_canvas', 'write_doc', 'import_mermaid'])
   })
 

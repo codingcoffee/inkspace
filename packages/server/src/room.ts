@@ -7,8 +7,8 @@ import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
 import * as Y from 'yjs'
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
-import { NapkinStore, shapeBounds, unionBoxes, type AnyShape, type CommentThread, type StoreChange } from '@napkin/core/model'
-import { decodeMessage, encodeAuthDenied, encodeAwareness, encodeSession, encodeSyncStep1, encodeUpdate, handleSync, type SessionInfo } from '@napkin/core/sync'
+import { InkspaceStore, shapeBounds, unionBoxes, type AnyShape, type CommentThread, type StoreChange } from '@inkspace/core/model'
+import { decodeMessage, encodeAuthDenied, encodeAwareness, encodeSession, encodeSyncStep1, encodeUpdate, handleSync, type SessionInfo } from '@inkspace/core/sync'
 import type { CommentRow, ShapeRow, StorageAdapter } from './storage/types'
 
 /** Anything that can receive binary frames (Bun's ServerWebSocket fits). */
@@ -33,12 +33,12 @@ export interface RoomOptions {
   onError?: (err: unknown) => void
 }
 
-const LOAD_ORIGIN = Symbol('napkin-load')
+const LOAD_ORIGIN = Symbol('inkspace-load')
 const AGENT_PRESENCE_MS = 6000
 
 export class Room {
   readonly doc = new Y.Doc({ gc: true })
-  readonly store: NapkinStore
+  readonly store: InkspaceStore
   readonly awareness: Awareness
   readonly conns = new Map<Connection, ConnectionInfo & { clients: Set<number> }>()
   private pending: Uint8Array[] = []
@@ -58,7 +58,7 @@ export class Room {
 
   private constructor(readonly docId: string, readonly storage: StorageAdapter, options: RoomOptions) {
     this.opts = { persistDelay: 150, projectionDelay: 500, compactEvery: 200, ...options }
-    this.store = new NapkinStore(this.doc)
+    this.store = new InkspaceStore(this.doc)
     this.awareness = new Awareness(this.doc)
     // The server itself has no presence.
     this.awareness.setLocalState(null)

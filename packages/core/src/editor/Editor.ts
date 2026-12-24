@@ -1,5 +1,5 @@
 /**
- * The Editor ties a NapkinStore (Y.Doc) to a DOM container: camera, tools,
+ * The Editor ties a InkspaceStore (Y.Doc) to a DOM container: camera, tools,
  * selection, rendering, input, undo/redo, presence and the agent API.
  */
 import * as Y from 'yjs'
@@ -14,7 +14,7 @@ import { exportMarkdown, toAgentContext, toAgentJSON, type ContextOptions } from
 import { importMermaid } from '../model/mermaid'
 import { applyOps, layoutShapes, translateShapes, type ApplyOptions, type Op, type OpResult } from '../model/ops'
 import { isBuiltinType, TEXT_TYPES, type AnyShape, type CommentAnchor, type Terminal } from '../model/schema'
-import { DEFAULT_PAGE_ID, NapkinStore, type ShapeInput, type ShapePatch, type StoreChange } from '../model/store'
+import { DEFAULT_PAGE_ID, InkspaceStore, type ShapeInput, type ShapePatch, type StoreChange } from '../model/store'
 import { BUILTIN_SHAPES, invalidateMarkdown } from '../shapes/builtin'
 import { THEMES, themeToCss, type Theme } from '../shapes/styles'
 import type { ShapeUtil } from '../shapes/types'
@@ -30,7 +30,7 @@ import { Overlay } from './overlay'
 import { Renderer } from './renderer'
 import { locateText } from './text-locate'
 import { platformKeys, type Shortcut } from './shortcuts'
-import { NAPKIN_CSS } from './styles.css'
+import { INKSPACE_CSS } from './styles.css'
 import { createTools, type Tool, type ToolId } from '../tools'
 
 export interface Camera {
@@ -39,7 +39,7 @@ export interface Camera {
   z: number
 }
 
-export interface NapkinUser {
+export interface InkspaceUser {
   id: string
   name: string
   color: string
@@ -48,7 +48,7 @@ export interface NapkinUser {
 }
 
 export interface PresenceState {
-  user: NapkinUser
+  user: InkspaceUser
   pageId?: string
   cursor?: Vec | null
   selection?: string[]
@@ -60,10 +60,10 @@ export interface PresenceState {
 export interface EditorOptions {
   container: HTMLElement
   /** An existing store or Y.Doc to edit. A fresh local document is created otherwise. */
-  store?: NapkinStore
+  store?: InkspaceStore
   doc?: Y.Doc
   awareness?: Awareness
-  user?: Partial<NapkinUser>
+  user?: Partial<InkspaceUser>
   /** Built-in theme name, 'system' (follows prefers-color-scheme) or a Theme object. */
   theme?: string | Theme
   readOnly?: boolean
@@ -75,7 +75,7 @@ export interface EditorOptions {
   wheel?: 'pan' | 'zoom'
   showGrid?: boolean
   gridSize?: number
-  /** Inject napkin's CSS into the container's root (document or shadow root). Default true. */
+  /** Inject inkspace's CSS into the container's root (document or shadow root). Default true. */
   injectStyles?: boolean
   /**
    * Create the first page when the document has none (default true). Collaborative
@@ -116,10 +116,10 @@ const MAX_ZOOM = 8
 const ZOOM_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8]
 
 /** localStorage key: docs open in the plain markdown editor. */
-const DOC_SOURCE_KEY = 'napkin:doc-source'
+const DOC_SOURCE_KEY = 'inkspace:doc-source'
 
 export class Editor extends Emitter<EditorEvents> {
-  readonly store: NapkinStore
+  readonly store: InkspaceStore
   readonly ydoc: Y.Doc
   readonly awareness: Awareness
   readonly container: HTMLElement
@@ -128,7 +128,7 @@ export class Editor extends Emitter<EditorEvents> {
   readonly world: HTMLDivElement
   readonly options: EditorOptions
   /** Transaction origin for this editor's edits (tracked by undo). */
-  readonly origin = { source: 'napkin-editor' }
+  readonly origin = { source: 'inkspace-editor' }
   readonly undoManager: Y.UndoManager
 
   // State -------------------------------------------------------------------
@@ -161,7 +161,7 @@ export class Editor extends Emitter<EditorEvents> {
   readonly nextStyles = atom<Record<string, unknown>>({})
   readonly canUndo = atom(false)
   readonly canRedo = atom(false)
-  readonly user: Atom<NapkinUser>
+  readonly user: Atom<InkspaceUser>
   /** Remote presence states (excluding ours), keyed by client id. */
   readonly peers = atom<Map<number, PresenceState>>(new Map())
   /** Bumped on every document change, for computeds over document content. */
@@ -195,7 +195,7 @@ export class Editor extends Emitter<EditorEvents> {
     super()
     this.options = options
     this.container = options.container
-    this.store = options.store ?? new NapkinStore(options.doc ?? new Y.Doc())
+    this.store = options.store ?? new InkspaceStore(options.doc ?? new Y.Doc())
     this.ydoc = this.store.ydoc
     this.awareness = options.awareness ?? new Awareness(this.ydoc)
 
@@ -210,7 +210,7 @@ export class Editor extends Emitter<EditorEvents> {
     this.showGrid = atom(options.showGrid ?? true)
     this.theme = atom(resolveTheme(options.theme))
     this.setTheme(options.theme ?? 'system')
-    this.user = atom<NapkinUser>({
+    this.user = atom<InkspaceUser>({
       id: options.user?.id ?? `user-${Math.random().toString(36).slice(2, 10)}`,
       name: options.user?.name ?? 'Anonymous',
       color: options.user?.color ?? randomUserColor(),
@@ -244,14 +244,14 @@ export class Editor extends Emitter<EditorEvents> {
     // DOM ---------------------------------------------------------------------
     if (options.injectStyles !== false) injectStyles(this.container)
     this.root = document.createElement('div')
-    this.root.className = 'napkin'
+    this.root.className = 'inkspace'
     this.root.tabIndex = 0
     this.root.setAttribute('role', 'application')
-    this.root.setAttribute('aria-label', 'Napkin canvas')
+    this.root.setAttribute('aria-label', 'Inkspace canvas')
     this.canvas = document.createElement('div')
-    this.canvas.className = 'napkin-canvas'
+    this.canvas.className = 'inkspace-canvas'
     this.world = document.createElement('div')
-    this.world.className = 'napkin-world'
+    this.world.className = 'inkspace-world'
     this.canvas.append(this.world)
     this.root.append(this.canvas)
     this.container.append(this.root)
@@ -1021,7 +1021,7 @@ export class Editor extends Emitter<EditorEvents> {
     const options: MarkdownEditorOptions = {
       ytext,
       origin: this.origin,
-      className: `napkin-md-${s.type}`,
+      className: `inkspace-md-${s.type}`,
       placeholder: s.type === 'doc' ? '# Title\n\nWrite in markdown…' : s.type === 'arrow' ? 'Label' : '',
       selectAll: opts.selectAll ?? (!opts.created && s.type !== 'doc' && s.type !== 'sticky'),
       caret: opts.caret,
@@ -1043,9 +1043,9 @@ export class Editor extends Emitter<EditorEvents> {
   private mountModeSwitch(id: string, live: boolean, pick: (rich: boolean) => void) {
     const el = this.renderer.getElement(id)
     if (!el) return
-    el.querySelector('.napkin-doc-mode')?.remove()
+    el.querySelector('.inkspace-doc-mode')?.remove()
     const bar = document.createElement('div')
-    bar.className = 'napkin-doc-mode'
+    bar.className = 'inkspace-doc-mode'
     bar.setAttribute('role', 'group')
     bar.setAttribute('aria-label', 'Editing mode')
     const tip = `${platformKeys("⌘/")} switches`
@@ -1076,7 +1076,7 @@ export class Editor extends Emitter<EditorEvents> {
     if (!id) return
     this.textEditor?.destroy()
     this.textEditor = null
-    this.renderer.getElement(id)?.querySelector('.napkin-doc-mode')?.remove()
+    this.renderer.getElement(id)?.querySelector('.inkspace-doc-mode')?.remove()
     const s = this.store.getShape(id)
     batch(() => this.editingId.set(null))
     this.setPresence({ editing: null })
@@ -1104,7 +1104,7 @@ export class Editor extends Emitter<EditorEvents> {
     if (!s) return
     if (s.type === 'text') {
       const el = this.renderer.getElement(id)
-      const host = el?.querySelector('.napkin-md-highlight') as HTMLElement | null
+      const host = el?.querySelector('.inkspace-md-highlight') as HTMLElement | null
       const patch: ShapePatch = {}
       if (Math.abs(contentHeight - s.h) > 0.5) patch.h = contentHeight
       if (s.props.autoSize && host) {
@@ -1272,7 +1272,7 @@ export class Editor extends Emitter<EditorEvents> {
   // ---------------------------------------------------------------------------
 
   /** Origin for comment edits: deliberately not tracked by undo (like other comment tools). */
-  readonly commentOrigin = { source: 'napkin-comments' }
+  readonly commentOrigin = { source: 'inkspace-comments' }
 
   addComment(anchor: CommentAnchor, body: string) {
     const u = this.user.peek()
@@ -1365,7 +1365,7 @@ export class Editor extends Emitter<EditorEvents> {
         name = decodeURIComponent(name)
       } catch {}
       const dest = [...shapeEl.querySelectorAll<HTMLElement>('[data-anchor]')].find((el) => el.dataset.anchor === name)
-      const body = dest?.closest<HTMLElement>('.napkin-doc-body')
+      const body = dest?.closest<HTMLElement>('.inkspace-doc-body')
       if (dest && body) {
         const box = body.getBoundingClientRect()
         const scale = box.height / (body.offsetHeight || 1) || 1
@@ -1417,15 +1417,15 @@ function resolveTheme(t: string | Theme | undefined): Theme {
 }
 
 const injected = new WeakSet<Node>()
-/** Add napkin's stylesheet to the document or shadow root that holds `el`. */
+/** Add inkspace's stylesheet to the document or shadow root that holds `el`. */
 export function injectStyles(el: HTMLElement) {
   const root = el.getRootNode() as Document | ShadowRoot
   const target = root instanceof ShadowRoot ? root : document
   if (injected.has(target)) return
   injected.add(target)
   const style = document.createElement('style')
-  style.dataset.napkin = ''
-  style.textContent = NAPKIN_CSS
+  style.dataset.inkspace = ''
+  style.textContent = INKSPACE_CSS
   if (target instanceof ShadowRoot) target.prepend(style)
   else document.head.prepend(style)
 }

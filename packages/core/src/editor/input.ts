@@ -105,7 +105,7 @@ export class Input {
     const ed = this.editor
     const target = e.target as Element
     // Let embedded editors and interactive content handle their own events.
-    if (target.closest('.napkin-md-editor, .napkin-ui, .is-interactive iframe')) return
+    if (target.closest('.inkspace-md-editor, .inkspace-ui, .is-interactive iframe')) return
     if (document.activeElement !== ed.root && !ed.root.contains(document.activeElement)) ed.root.focus({ preventScroll: true })
     else if (ed.editingId.peek() && !target.closest('.is-editing')) {
       ed.stopEditing()
@@ -252,7 +252,7 @@ export class Input {
 
   private onWheel = (e: WheelEvent) => {
     const ed = this.editor
-    if ((e.target as Element).closest('.napkin-ui')) return
+    if ((e.target as Element).closest('.inkspace-ui')) return
     e.preventDefault()
     const screen = ed.clientToScreen(e.clientX, e.clientY)
     let dx = e.deltaX
@@ -291,7 +291,7 @@ export class Input {
   }
 
   private onContextMenu = (e: MouseEvent) => {
-    if ((e.target as Element).closest('.napkin-ui, .napkin-md-editor')) return
+    if ((e.target as Element).closest('.inkspace-ui, .inkspace-md-editor')) return
     e.preventDefault()
     // A right-button press we're tracking opens the menu on release instead (so it can become a pan).
     // Linux/macOS fire contextmenu on press, Windows on release; both are swallowed here.

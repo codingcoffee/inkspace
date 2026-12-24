@@ -1,36 +1,36 @@
 #!/usr/bin/env bun
 /**
- * napkin-server: run the sync + REST server.
+ * inkspace-server: run the sync + REST server.
  *
  * Environment:
  *   PORT                  listen port (default 8787)
  *   HOST                  listen address (default 127.0.0.1; set 0.0.0.0 inside containers)
- *   NAPKIN_DB_URL         postgres://… or a SQLite file path (default data/napkin.db)
- *   NAPKIN_CORS_ORIGINS   comma-separated origins allowed cross-origin ("*" for any)
- *   NAPKIN_STATIC_DIR     serve a built front-end from this directory
- *   NAPKIN_ALLOWED_HOSTS  comma-separated host names to answer to (default: localhost,
+ *   INKSPACE_DB_URL         postgres://… or a SQLite file path (default data/inkspace.db)
+ *   INKSPACE_CORS_ORIGINS   comma-separated origins allowed cross-origin ("*" for any)
+ *   INKSPACE_STATIC_DIR     serve a built front-end from this directory
+ *   INKSPACE_ALLOWED_HOSTS  comma-separated host names to answer to (default: localhost,
  *                         127.0.0.1, [::1]). This CLI has no access control, so it only
  *                         answers loopback names unless you list your own ("*" for any).
- *   NAPKIN_AI_PROVIDER    'anthropic' or 'openai' (any OpenAI-compatible API); see providerFromEnv in ai.ts
- *   NAPKIN_AI_MODEL       model for the AI panel (required for 'openai'; default claude-opus-5-5)
+ *   INKSPACE_AI_PROVIDER    'anthropic' or 'openai' (any OpenAI-compatible API); see providerFromEnv in ai.ts
+ *   INKSPACE_AI_MODEL       model for the AI panel (required for 'openai'; default claude-opus-5-5)
  *   OPENAI_BASE_URL       OpenAI-compatible API base, e.g. https://openrouter.ai/api/v1
  *   OPENAI_API_KEY        key for that API
  *   ANTHROPIC_API_KEY     key for Claude (keys stay on the server, never sent to browsers)
  */
 import { join, normalize, resolve, sep } from 'node:path'
-import { createMcpRoute } from '@napkin/mcp'
-import { createAIRoute, providerFromEnv, createNapkinServer, LOCAL_HOSTS, storageFromUrl } from './index'
+import { createMcpRoute } from '@inkspace/mcp'
+import { createAIRoute, providerFromEnv, createInkspaceServer, LOCAL_HOSTS, storageFromUrl } from './index'
 
 const port = Number(process.env.PORT ?? 8787)
 const hostname = process.env.HOST ?? '127.0.0.1'
-const storage = storageFromUrl(process.env.NAPKIN_DB_URL)
+const storage = storageFromUrl(process.env.INKSPACE_DB_URL)
 const ai = providerFromEnv()
-const corsEnv = process.env.NAPKIN_CORS_ORIGINS?.trim()
-const hostsEnv = process.env.NAPKIN_ALLOWED_HOSTS?.trim()
+const corsEnv = process.env.INKSPACE_CORS_ORIGINS?.trim()
+const hostsEnv = process.env.INKSPACE_ALLOWED_HOSTS?.trim()
 const allowedHosts = !hostsEnv ? LOCAL_HOSTS : hostsEnv === '*' ? '*' : hostsEnv.split(',').map((h) => h.trim()).filter(Boolean)
-const staticDir = process.env.NAPKIN_STATIC_DIR ? resolve(process.env.NAPKIN_STATIC_DIR) : null
+const staticDir = process.env.INKSPACE_STATIC_DIR ? resolve(process.env.INKSPACE_STATIC_DIR) : null
 
-const napkin = await createNapkinServer({
+const inkspace = await createInkspaceServer({
   storage,
   allowedHosts,
   cors: corsEnv ? { origins: corsEnv === '*' ? '*' : corsEnv.split(',').map((s) => s.trim()) } : undefined,
@@ -38,16 +38,16 @@ const napkin = await createNapkinServer({
 })
 
 // idleTimeout is in seconds (Bun's default is 10, max 255); long AI turns also send heartbeats.
-const server = Bun.serve({ port, hostname, idleTimeout: 120, fetch: napkin.fetch, websocket: napkin.websocket })
-console.log(`[napkin] server on http://${server.hostname}:${server.port} (storage: ${storage.kind}, ai: ${ai.configured() ? `${ai.name} ${ai.model}` : 'off (see NAPKIN_AI_PROVIDER in .env.example)'})`)
+const server = Bun.serve({ port, hostname, idleTimeout: 120, fetch: inkspace.fetch, websocket: inkspace.websocket })
+console.log(`[inkspace] server on http://${server.hostname}:${server.port} (storage: ${storage.kind}, ai: ${ai.configured() ? `${ai.name} ${ai.model}` : 'off (see INKSPACE_AI_PROVIDER in .env.example)'})`)
 
 let closing = false
 async function shutdown() {
   if (closing) return
   closing = true
-  console.log('[napkin] shutting down…')
+  console.log('[inkspace] shutting down…')
   await server.stop()
-  await napkin.close()
+  await inkspace.close()
   process.exit(0)
 }
 process.on('SIGINT', shutdown)

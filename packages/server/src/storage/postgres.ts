@@ -8,33 +8,33 @@ import type { CommentRow, DocumentInfo, PageRow, ProjectionDelta, ShapeQuery, Sh
 
 const MIGRATIONS = [
   /* sql */ `
-  CREATE TABLE IF NOT EXISTS napkin_documents (
+  CREATE TABLE IF NOT EXISTS inkspace_documents (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     created_at BIGINT NOT NULL,
     updated_at BIGINT NOT NULL
   );
-  CREATE TABLE IF NOT EXISTS napkin_updates (
+  CREATE TABLE IF NOT EXISTS inkspace_updates (
     seq BIGSERIAL PRIMARY KEY,
-    doc_id TEXT NOT NULL REFERENCES napkin_documents(id) ON DELETE CASCADE,
+    doc_id TEXT NOT NULL REFERENCES inkspace_documents(id) ON DELETE CASCADE,
     data BYTEA NOT NULL,
     created_at BIGINT NOT NULL
   );
-  CREATE INDEX IF NOT EXISTS napkin_updates_doc ON napkin_updates(doc_id, seq);
-  CREATE TABLE IF NOT EXISTS napkin_snapshots (
-    doc_id TEXT PRIMARY KEY REFERENCES napkin_documents(id) ON DELETE CASCADE,
+  CREATE INDEX IF NOT EXISTS inkspace_updates_doc ON inkspace_updates(doc_id, seq);
+  CREATE TABLE IF NOT EXISTS inkspace_snapshots (
+    doc_id TEXT PRIMARY KEY REFERENCES inkspace_documents(id) ON DELETE CASCADE,
     state BYTEA NOT NULL,
     updated_at BIGINT NOT NULL
   );
-  CREATE TABLE IF NOT EXISTS napkin_pages (
-    doc_id TEXT NOT NULL REFERENCES napkin_documents(id) ON DELETE CASCADE,
+  CREATE TABLE IF NOT EXISTS inkspace_pages (
+    doc_id TEXT NOT NULL REFERENCES inkspace_documents(id) ON DELETE CASCADE,
     id TEXT NOT NULL,
     name TEXT NOT NULL,
     idx TEXT NOT NULL,
     PRIMARY KEY (doc_id, id)
   );
-  CREATE TABLE IF NOT EXISTS napkin_shapes (
-    doc_id TEXT NOT NULL REFERENCES napkin_documents(id) ON DELETE CASCADE,
+  CREATE TABLE IF NOT EXISTS inkspace_shapes (
+    doc_id TEXT NOT NULL REFERENCES inkspace_documents(id) ON DELETE CASCADE,
     id TEXT NOT NULL,
     page_id TEXT NOT NULL,
     parent_id TEXT,
@@ -49,10 +49,10 @@ const MIGRATIONS = [
     updated_at BIGINT NOT NULL,
     PRIMARY KEY (doc_id, id)
   );
-  CREATE INDEX IF NOT EXISTS napkin_shapes_page ON napkin_shapes(doc_id, page_id);
-  CREATE INDEX IF NOT EXISTS napkin_shapes_type ON napkin_shapes(doc_id, type);
-  CREATE TABLE IF NOT EXISTS napkin_comments (
-    doc_id TEXT NOT NULL REFERENCES napkin_documents(id) ON DELETE CASCADE,
+  CREATE INDEX IF NOT EXISTS inkspace_shapes_page ON inkspace_shapes(doc_id, page_id);
+  CREATE INDEX IF NOT EXISTS inkspace_shapes_type ON inkspace_shapes(doc_id, type);
+  CREATE TABLE IF NOT EXISTS inkspace_comments (
+    doc_id TEXT NOT NULL REFERENCES inkspace_documents(id) ON DELETE CASCADE,
     id TEXT NOT NULL,
     page_id TEXT,
     shape_id TEXT,
@@ -80,15 +80,15 @@ export class PostgresStorage implements StorageAdapter {
 
   async init() {
     const sql = this.sql
-    await sql`CREATE TABLE IF NOT EXISTS napkin_migrations (version INTEGER PRIMARY KEY, applied_at BIGINT NOT NULL)`
+    await sql`CREATE TABLE IF NOT EXISTS inkspace_migrations (version INTEGER PRIMARY KEY, applied_at BIGINT NOT NULL)`
     // Serialize migrations across server instances.
     await sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(727274)`
-      const done = new Set((await tx`SELECT version FROM napkin_migrations`).map((r: Row) => Number(r.version)))
+      const done = new Set((await tx`SELECT version FROM inkspace_migrations`).map((r: Row) => Number(r.version)))
       for (let i = 0; i < MIGRATIONS.length; i++) {
         if (done.has(i + 1)) continue
         await tx.unsafe(MIGRATIONS[i]!)
-        await tx`INSERT INTO napkin_migrations (version, applied_at) VALUES (${i + 1}, ${Date.now()})`
+        await tx`INSERT INTO inkspace_migrations (version, applied_at) VALUES (${i + 1}, ${Date.now()})`
       }
     })
   }
@@ -98,40 +98,40 @@ export class PostgresStorage implements StorageAdapter {
   }
 
   async listDocuments(): Promise<DocumentInfo[]> {
-    return (await this.sql`SELECT id, name, created_at, updated_at FROM napkin_documents ORDER BY updated_at DESC`).map(toDoc)
+    return (await this.sql`SELECT id, name, created_at, updated_at FROM inkspace_documents ORDER BY updated_at DESC`).map(toDoc)
   }
 
   async getDocument(id: string) {
-    const [row] = await this.sql`SELECT id, name, created_at, updated_at FROM napkin_documents WHERE id = ${id}`
+    const [row] = await this.sql`SELECT id, name, created_at, updated_at FROM inkspace_documents WHERE id = ${id}`
     return row ? toDoc(row) : null
   }
 
   async createDocument(id: string, name: string) {
     const now = Date.now()
-    await this.sql`INSERT INTO napkin_documents (id, name, created_at, updated_at) VALUES (${id}, ${name}, ${now}, ${now}) ON CONFLICT (id) DO NOTHING`
+    await this.sql`INSERT INTO inkspace_documents (id, name, created_at, updated_at) VALUES (${id}, ${name}, ${now}, ${now}) ON CONFLICT (id) DO NOTHING`
     return (await this.getDocument(id))!
   }
 
   async renameDocument(id: string, name: string) {
-    await this.sql`UPDATE napkin_documents SET name = ${name}, updated_at = ${Date.now()} WHERE id = ${id}`
+    await this.sql`UPDATE inkspace_documents SET name = ${name}, updated_at = ${Date.now()} WHERE id = ${id}`
   }
 
   async deleteDocument(id: string) {
-    await this.sql`DELETE FROM napkin_documents WHERE id = ${id}`
+    await this.sql`DELETE FROM inkspace_documents WHERE id = ${id}`
   }
 
   async loadState(id: string): Promise<StoredState> {
-    const [snap] = await this.sql`SELECT state FROM napkin_snapshots WHERE doc_id = ${id}`
-    const updates = await this.sql`SELECT data FROM napkin_updates WHERE doc_id = ${id} ORDER BY seq`
+    const [snap] = await this.sql`SELECT state FROM inkspace_snapshots WHERE doc_id = ${id}`
+    const updates = await this.sql`SELECT data FROM inkspace_updates WHERE doc_id = ${id} ORDER BY seq`
     return { snapshot: snap ? toBytes(snap.state) : null, updates: updates.map((r: Row) => toBytes(r.data)) }
   }
 
   async appendUpdates(id: string, updates: Uint8Array[]) {
     const now = Date.now()
     return this.sql.begin(async (tx) => {
-      for (const u of updates) await tx`INSERT INTO napkin_updates (doc_id, data, created_at) VALUES (${id}, ${u}, ${now})`
-      await tx`UPDATE napkin_documents SET updated_at = ${now} WHERE id = ${id}`
-      const [row] = await tx`SELECT COUNT(*)::int AS n FROM napkin_updates WHERE doc_id = ${id}`
+      for (const u of updates) await tx`INSERT INTO inkspace_updates (doc_id, data, created_at) VALUES (${id}, ${u}, ${now})`
+      await tx`UPDATE inkspace_documents SET updated_at = ${now} WHERE id = ${id}`
+      const [row] = await tx`SELECT COUNT(*)::int AS n FROM inkspace_updates WHERE doc_id = ${id}`
       return Number(row.n)
     })
   }
@@ -139,9 +139,9 @@ export class PostgresStorage implements StorageAdapter {
   async compact(id: string, snapshot: Uint8Array) {
     const now = Date.now()
     await this.sql.begin(async (tx) => {
-      await tx`INSERT INTO napkin_snapshots (doc_id, state, updated_at) VALUES (${id}, ${snapshot}, ${now})
+      await tx`INSERT INTO inkspace_snapshots (doc_id, state, updated_at) VALUES (${id}, ${snapshot}, ${now})
         ON CONFLICT (doc_id) DO UPDATE SET state = EXCLUDED.state, updated_at = EXCLUDED.updated_at`
-      await tx`DELETE FROM napkin_updates WHERE doc_id = ${id}`
+      await tx`DELETE FROM inkspace_updates WHERE doc_id = ${id}`
     })
   }
 
@@ -149,7 +149,7 @@ export class PostgresStorage implements StorageAdapter {
     const now = Date.now()
     await this.sql.begin(async (tx) => {
       await upsertShapes(tx, id, delta.upsertShapes, now)
-      if (delta.removeShapes.length) await tx`DELETE FROM napkin_shapes WHERE doc_id = ${id} AND id IN ${tx(delta.removeShapes)}`
+      if (delta.removeShapes.length) await tx`DELETE FROM inkspace_shapes WHERE doc_id = ${id} AND id IN ${tx(delta.removeShapes)}`
       if (delta.pages) await replacePages(tx, id, delta.pages)
       if (delta.comments) await replaceComments(tx, id, delta.comments)
     })
@@ -158,7 +158,7 @@ export class PostgresStorage implements StorageAdapter {
   async replaceProjection(id: string, shapes: ShapeRow[], pages: PageRow[], comments: CommentRow[]) {
     const now = Date.now()
     await this.sql.begin(async (tx) => {
-      await tx`DELETE FROM napkin_shapes WHERE doc_id = ${id}`
+      await tx`DELETE FROM inkspace_shapes WHERE doc_id = ${id}`
       await upsertShapes(tx, id, shapes, now)
       await replacePages(tx, id, pages)
       await replaceComments(tx, id, comments)
@@ -169,7 +169,7 @@ export class PostgresStorage implements StorageAdapter {
     const sql = this.sql
     const limit = Math.min(Math.max(1, q.limit ?? 500), 5000)
     const rows = await sql`
-      SELECT * FROM napkin_shapes WHERE doc_id = ${id}
+      SELECT * FROM inkspace_shapes WHERE doc_id = ${id}
       ${q.pageId ? sql`AND page_id = ${q.pageId}` : sql``}
       ${q.type ? sql`AND type = ${q.type}` : sql``}
       ${q.parentId ? sql`AND parent_id = ${q.parentId}` : sql``}
@@ -179,7 +179,7 @@ export class PostgresStorage implements StorageAdapter {
   }
 
   async listComments(id: string): Promise<CommentRow[]> {
-    const rows = await this.sql`SELECT * FROM napkin_comments WHERE doc_id = ${id} ORDER BY created_at`
+    const rows = await this.sql`SELECT * FROM inkspace_comments WHERE doc_id = ${id} ORDER BY created_at`
     return rows.map((r: Row) => ({
       id: String(r.id),
       pageId: (r.page_id as string | null) ?? null,
@@ -201,7 +201,7 @@ async function upsertShapes(tx: SQL, id: string, shapes: ShapeRow[], now: number
       props: JSON.stringify(s.props), meta: JSON.stringify(s.meta), updated_at: now,
     }))
     await tx`
-      INSERT INTO napkin_shapes ${tx(rows)}
+      INSERT INTO inkspace_shapes ${tx(rows)}
       ON CONFLICT (doc_id, id) DO UPDATE SET
         page_id = EXCLUDED.page_id, parent_id = EXCLUDED.parent_id, type = EXCLUDED.type, idx = EXCLUDED.idx,
         x = EXCLUDED.x, y = EXCLUDED.y, w = EXCLUDED.w, h = EXCLUDED.h, rotation = EXCLUDED.rotation, locked = EXCLUDED.locked,
@@ -210,18 +210,18 @@ async function upsertShapes(tx: SQL, id: string, shapes: ShapeRow[], now: number
 }
 
 async function replacePages(tx: SQL, id: string, pages: PageRow[]) {
-  await tx`DELETE FROM napkin_pages WHERE doc_id = ${id}`
-  if (pages.length) await tx`INSERT INTO napkin_pages ${tx(pages.map((p) => ({ doc_id: id, id: p.id, name: p.name, idx: p.index })))}`
+  await tx`DELETE FROM inkspace_pages WHERE doc_id = ${id}`
+  if (pages.length) await tx`INSERT INTO inkspace_pages ${tx(pages.map((p) => ({ doc_id: id, id: p.id, name: p.name, idx: p.index })))}`
 }
 
 async function replaceComments(tx: SQL, id: string, comments: CommentRow[]) {
-  await tx`DELETE FROM napkin_comments WHERE doc_id = ${id}`
+  await tx`DELETE FROM inkspace_comments WHERE doc_id = ${id}`
   for (let i = 0; i < comments.length; i += CHUNK) {
     const rows = comments.slice(i, i + CHUNK).map((c) => ({
       doc_id: id, id: c.id, page_id: c.pageId, shape_id: c.shapeId, anchor: JSON.stringify(c.anchor), resolved: c.resolved,
       messages: JSON.stringify(c.messages), created_at: c.createdAt, updated_at: c.updatedAt,
     }))
-    await tx`INSERT INTO napkin_comments ${tx(rows)}`
+    await tx`INSERT INTO inkspace_comments ${tx(rows)}`
   }
 }
 

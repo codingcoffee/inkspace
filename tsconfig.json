@@ -3,28 +3,28 @@
   "compilerOptions": {
     "noEmit": true,
     "paths": {
-      "@napkin/core": [
+      "@inkspace/core": [
         "./packages/core/src/index.ts"
       ],
-      "@napkin/core/*": [
+      "@inkspace/core/*": [
         "./packages/core/src/*"
       ],
-      "@napkin/server": [
+      "@inkspace/server": [
         "./packages/server/src/index.ts"
       ],
-      "@napkin/react": [
+      "@inkspace/react": [
         "./packages/react/src/index.tsx"
       ],
-      "@napkin/vue": [
+      "@inkspace/vue": [
         "./packages/vue/src/index.ts"
       ],
-      "@napkin/element": [
+      "@inkspace/element": [
         "./packages/element/src/index.ts"
       ],
-      "@napkin/mcp": [
+      "@inkspace/mcp": [
         "./packages/mcp/src/index.ts"
       ],
-      "@napkin/svelte": [
+      "@inkspace/svelte": [
         "./packages/svelte/src/index.ts"
       ]
     }

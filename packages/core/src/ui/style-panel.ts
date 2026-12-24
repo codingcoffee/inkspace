@@ -33,7 +33,7 @@ const ROUTE_ICONS: Record<string, string> = {
   curve: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 16C4 8 10 4 16 4"/></svg>',
   elbow: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v-6h12V4"/></svg>',
 }
-const FONT_SAMPLE: Record<string, string> = { sans: 'var(--napkin-font-sans)', serif: 'var(--napkin-font-serif)', mono: 'var(--napkin-font-mono)', hand: 'var(--napkin-font-hand)' }
+const FONT_SAMPLE: Record<string, string> = { sans: 'var(--inkspace-font-sans)', serif: 'var(--inkspace-font-serif)', mono: 'var(--inkspace-font-mono)', hand: 'var(--inkspace-font-hand)' }
 
 export class StylePanel {
   readonly el: HTMLElement
@@ -41,7 +41,7 @@ export class StylePanel {
   private lastKey = ''
 
   constructor(private editor: Editor) {
-    this.el = h('div', { class: 'napkin-style-panel napkin-panel', role: 'region', 'aria-label': 'Style' })
+    this.el = h('div', { class: 'inkspace-style-panel inkspace-panel', role: 'region', 'aria-label': 'Style' })
     this.el.addEventListener('pointerdown', (e) => e.stopPropagation())
     const state = computed(() => this.computeState())
     this.scope.effect(() => {
@@ -109,12 +109,12 @@ export class StylePanel {
     if ('color' in v) {
       const sticky = !!v.stickyPalette
       sections.push(
-        h('div', { class: 'napkin-swatches', role: 'radiogroup', 'aria-label': 'Color' },
+        h('div', { class: 'inkspace-swatches', role: 'radiogroup', 'aria-label': 'Color' },
           COLORS.filter((c) => !(sticky && (c === 'black' || c === 'white' || c === 'grey'))).map((c) =>
             h('button', {
-              class: `napkin-swatch${v.color === c ? ' is-active' : ''}`,
+              class: `inkspace-swatch${v.color === c ? ' is-active' : ''}`,
               type: 'button', role: 'radio', 'aria-checked': String(v.color === c), 'aria-label': c, 'data-tip': c,
-              style: `--swatch: var(--napkin-${c}${sticky ? '-semi' : ''})`,
+              style: `--swatch: var(--inkspace-${c}${sticky ? '-semi' : ''})`,
               on: { click: () => set('color', c) },
             }),
           ),
@@ -122,37 +122,37 @@ export class StylePanel {
       )
     }
     const seg = (prop: string, options: readonly string[], label: string, render: (o: string) => string, cls = '') =>
-      h('div', { class: `napkin-seg ${cls}`, role: 'radiogroup', 'aria-label': label },
+      h('div', { class: `inkspace-seg ${cls}`, role: 'radiogroup', 'aria-label': label },
         options.map((o) =>
           h('button', {
-            class: `napkin-btn${v[prop] === o ? ' is-active' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(v[prop] === o),
+            class: `inkspace-btn${v[prop] === o ? ' is-active' : ''}`, type: 'button', role: 'radio', 'aria-checked': String(v[prop] === o),
             'aria-label': `${label}: ${o}`, 'data-tip': `${label}: ${o}`, html: render(o), on: { click: () => set(prop, o) },
           }),
         ),
       )
-    const row = (label: string, ...els: HTMLElement[]) => h('div', { class: 'napkin-style-row' }, h('span', { class: 'napkin-style-label' }, label), ...els)
+    const row = (label: string, ...els: HTMLElement[]) => h('div', { class: 'inkspace-style-row' }, h('span', { class: 'inkspace-style-label' }, label), ...els)
     if ('fill' in v) sections.push(row('Fill', seg('fill', FILLS, 'Fill', (o) => FILL_ICONS[o]!)))
     if ('dash' in v) sections.push(row('Stroke', seg('dash', DASHES, 'Stroke', (o) => DASH_ICONS[o]!)))
-    if ('size' in v) sections.push(row('Size', seg('size', SIZES, 'Size', (o) => `<span class="napkin-txt">${o.toUpperCase()}</span>`)))
-    if ('font' in v) sections.push(row('Font', seg('font', FONTS, 'Font', (o) => `<span class="napkin-txt" style="font-family:${FONT_SAMPLE[o]}">Aa</span>`)))
+    if ('size' in v) sections.push(row('Size', seg('size', SIZES, 'Size', (o) => `<span class="inkspace-txt">${o.toUpperCase()}</span>`)))
+    if ('font' in v) sections.push(row('Font', seg('font', FONTS, 'Font', (o) => `<span class="inkspace-txt" style="font-family:${FONT_SAMPLE[o]}">Aa</span>`)))
     if ('align' in v) sections.push(row('Align', seg('align', ALIGNS, 'Align', (o) => ALIGN_ICONS[o]!)))
     if ('route' in v) sections.push(row('Route', seg('route', ROUTES, 'Route', (o) => ROUTE_ICONS[o]!)))
     if ('startHead' in v) {
       const heads = (prop: string, label: string) =>
-        h('select', { class: 'napkin-select', 'aria-label': label, on: { change: (e) => set(prop, (e.target as HTMLSelectElement).value) } },
+        h('select', { class: 'inkspace-select', 'aria-label': label, on: { change: (e) => set(prop, (e.target as HTMLSelectElement).value) } },
           v[prop] === MIXED ? h('option', { value: '', selected: true, disabled: true }, 'Mixed') : null,
           ARROWHEADS.map((a) => h('option', { value: a, selected: v[prop] === a }, `${HEAD_LABELS[a]}  ${a}`)),
         )
       sections.push(row('Ends', heads('startHead', 'Start'), heads('endHead', 'End')))
     }
     if ('style' in v) {
-      sections.push(row('Style', seg('style', ['clean', 'sketch'], 'Style', (o) => `<span class="napkin-txt">${o === 'clean' ? 'Clean' : 'Sketch'}</span>`, 'napkin-seg-wide')))
+      sections.push(row('Style', seg('style', ['clean', 'sketch'], 'Style', (o) => `<span class="inkspace-txt">${o === 'clean' ? 'Clean' : 'Sketch'}</span>`, 'inkspace-seg-wide')))
     }
     if ('icon' in v) {
       sections.push(
-        h('div', { class: 'napkin-icon-grid', role: 'radiogroup', 'aria-label': 'Icon' },
+        h('div', { class: 'inkspace-icon-grid', role: 'radiogroup', 'aria-label': 'Icon' },
           NODE_ICONS.map((i) =>
-            h('button', { class: `napkin-btn${v.icon === i ? ' is-active' : ''}`, type: 'button', role: 'radio', 'aria-label': i, 'data-tip': i, html: nodeIconSvg(i, 18), on: { click: () => set('icon', i) } }),
+            h('button', { class: `inkspace-btn${v.icon === i ? ' is-active' : ''}`, type: 'button', role: 'radio', 'aria-label': i, 'data-tip': i, html: nodeIconSvg(i, 18), on: { click: () => set('icon', i) } }),
           ),
         ),
       )
@@ -164,14 +164,14 @@ export class StylePanel {
   private actions(count: number) {
     const ed = this.editor
     const btn = (icon: string, label: string, fn: () => void) =>
-      h('button', { class: 'napkin-btn', type: 'button', 'aria-label': label, 'data-tip': label, html: icon, on: { click: () => { ed.mark(); fn(); ed.root.focus() } } })
+      h('button', { class: 'inkspace-btn', type: 'button', 'aria-label': label, 'data-tip': label, html: icon, on: { click: () => { ed.mark(); fn(); ed.root.focus() } } })
     const ids = ed.selectedIds.peek()
     const locked = ids.some((id) => ed.getShape(id)?.locked)
     const isGroup = ids.length === 1 && ed.getShape(ids[0]!)?.type === 'group'
     const rows: HTMLElement[] = []
     if (count >= 2) {
       rows.push(
-        h('div', { class: 'napkin-actions' },
+        h('div', { class: 'inkspace-actions' },
           btn(ICONS.alignLeft, 'Align left', () => ed.align('left')),
           btn(ICONS.alignCenterH, 'Align center', () => ed.align('center-h')),
           btn(ICONS.alignRight, 'Align right', () => ed.align('right')),
@@ -185,7 +185,7 @@ export class StylePanel {
       )
     }
     rows.push(
-      h('div', { class: 'napkin-actions' },
+      h('div', { class: 'inkspace-actions' },
         btn(ICONS.front, 'Bring to front · ⌘]', () => ed.bringToFront()),
         btn(ICONS.back, 'Send to back · ⌘[', () => ed.sendToBack()),
         count >= 2 ? btn(ICONS.group, 'Group · ⌘G', () => ed.group()) : isGroup ? btn(ICONS.group, 'Ungroup · ⇧⌘G', () => ed.ungroup()) : null,
@@ -194,7 +194,7 @@ export class StylePanel {
         btn(ICONS.trash, 'Delete · ⌫', () => ed.deleteShapes()),
       ),
     )
-    return h('div', { class: 'napkin-style-actions' }, rows)
+    return h('div', { class: 'inkspace-style-actions' }, rows)
   }
 
   destroy() {

@@ -125,10 +125,10 @@ function geoUtil(type: GeoType): ShapeUtil {
   return {
     type,
     mount(el, shape) {
-      const s = svg('svg', { class: 'napkin-geo', overflow: 'visible' })
+      const s = svg('svg', { class: 'inkspace-geo', overflow: 'visible' })
       const defs = svg('defs')
-      s.append(defs, svg('path', { class: 'napkin-fill' }), svg('path', { class: 'napkin-hatch' }), svg('path', { class: 'napkin-stroke' }), svg('path', { class: 'napkin-detail' }))
-      el.append(s, div('napkin-label'))
+      s.append(defs, svg('path', { class: 'inkspace-fill' }), svg('path', { class: 'inkspace-hatch' }), svg('path', { class: 'inkspace-stroke' }), svg('path', { class: 'inkspace-detail' }))
+      el.append(s, div('inkspace-label'))
       void shape
     },
     update(el, shape, prev) {
@@ -142,7 +142,7 @@ function geoUtil(type: GeoType): ShapeUtil {
         setAttrs(fill, { d: paths.fill, fill: fillFor(p.fill, p.color) })
         const hatch = s.children[2] as SVGPathElement
         if (p.fill === 'pattern') {
-          const pid = `napkin-hatch-${shape.id.replace(/\W/g, '')}`
+          const pid = `inkspace-hatch-${shape.id.replace(/\W/g, '')}`
           const defs = s.children[0]!
           defs.innerHTML = `<pattern id="${pid}" width="${sw * 3 + 6}" height="${sw * 3 + 6}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${sw * 3 + 6}" stroke="${colorVar(p.color)}" stroke-width="${Math.max(1.25, sw * 0.5)}" opacity=".5"/></pattern>`
           setAttrs(hatch, { d: paths.fill, fill: `url(#${pid})` })
@@ -154,18 +154,18 @@ function geoUtil(type: GeoType): ShapeUtil {
         })
         setAttrs(s.children[4]!, { d: paths.detail ?? '', fill: 'none', stroke: colorVar(p.color), 'stroke-width': sw, 'stroke-dasharray': dashArray(p.dash, sw) })
       }
-      const label = q(el, '.napkin-label')
+      const label = q(el, '.inkspace-label')
       const st = label.style
       st.fontSize = `${FONT_SIZE[p.size as Size]}px`
       st.fontFamily = FONT_FAMILY[p.font as keyof typeof FONT_FAMILY]
       st.justifyContent = labelAlign[p.valign as keyof typeof labelAlign]
       st.textAlign = textAlign[p.align as keyof typeof textAlign]
-      st.color = p.fill === 'solid' ? onSolidVar(p.color) : 'var(--napkin-text)'
+      st.color = p.fill === 'solid' ? onSolidVar(p.color) : 'var(--inkspace-text)'
       if (type === 'cylinder') st.paddingTop = `${Math.min(shape.h / 6, shape.w / 4) * 2}px`
       if (type === 'triangle') st.paddingTop = `${shape.h * 0.35}px`
       setMarkdown(label, shape.text)
     },
-    getTextHost: (el) => q(el, '.napkin-label'),
+    getTextHost: (el) => q(el, '.inkspace-label'),
     canEditText: () => true,
     toSvg(shape, ctx) {
       const p = shape.props
@@ -195,19 +195,19 @@ function geoUtil(type: GeoType): ShapeUtil {
 const textUtil: ShapeUtil = {
   type: 'text',
   mount(el) {
-    el.append(div('napkin-text napkin-prose'))
+    el.append(div('inkspace-text inkspace-prose'))
   },
   update(el, shape) {
     const p = shape.props
-    const t = q(el, '.napkin-text')
+    const t = q(el, '.inkspace-text')
     t.style.fontSize = `${FONT_SIZE[p.size as Size]}px`
     t.style.fontFamily = FONT_FAMILY[p.font as keyof typeof FONT_FAMILY]
-    t.style.color = p.color === 'black' ? 'var(--napkin-text)' : colorVar(p.color)
+    t.style.color = p.color === 'black' ? 'var(--inkspace-text)' : colorVar(p.color)
     t.style.textAlign = textAlign[p.align as keyof typeof textAlign]
     el.toggleAttribute('data-autosize', !!p.autoSize)
     setMarkdown(t, shape.text)
   },
-  getTextHost: (el) => q(el, '.napkin-text'),
+  getTextHost: (el) => q(el, '.inkspace-text'),
   canEditText: () => true,
   canBind: () => true,
   onResize(shape, info) {
@@ -231,31 +231,31 @@ const textUtil: ShapeUtil = {
 // Sticky
 // ---------------------------------------------------------------------------
 
-/** Size of the folded-over corner, in page units (kept in sync with .napkin-sticky in styles.css.ts). */
+/** Size of the folded-over corner, in page units (kept in sync with .inkspace-sticky in styles.css.ts). */
 const STICKY_FOLD = 22
 
 const stickyUtil: ShapeUtil = {
   type: 'sticky',
   mount(el) {
     // Paper (clipped at the folded corner), the fold itself, a shadow and a pushpin, all plain CSS.
-    const note = div('napkin-sticky')
-    note.append(div('napkin-sticky-shadow'), div('napkin-sticky-paper'), div('napkin-sticky-fold'), div('napkin-sticky-pin'), div('napkin-sticky-text napkin-prose'))
+    const note = div('inkspace-sticky')
+    note.append(div('inkspace-sticky-shadow'), div('inkspace-sticky-paper'), div('inkspace-sticky-fold'), div('inkspace-sticky-pin'), div('inkspace-sticky-text inkspace-prose'))
     el.append(note)
   },
   update(el, shape) {
     const p = shape.props
-    const note = q(el, '.napkin-sticky')
-    note.style.setProperty('--sticky-bg', p.color === 'white' ? 'var(--napkin-doc-fill)' : semiVar(p.color))
+    const note = q(el, '.inkspace-sticky')
+    note.style.setProperty('--sticky-bg', p.color === 'white' ? 'var(--inkspace-doc-fill)' : semiVar(p.color))
     note.style.setProperty('--sticky-accent', colorVar(p.color))
     // A red pin disappears on a red note.
-    note.style.setProperty('--sticky-pin', p.color === 'red' || p.color === 'pink' ? 'var(--napkin-blue)' : 'var(--napkin-red)')
-    const t = q(el, '.napkin-sticky-text')
+    note.style.setProperty('--sticky-pin', p.color === 'red' || p.color === 'pink' ? 'var(--inkspace-blue)' : 'var(--inkspace-red)')
+    const t = q(el, '.inkspace-sticky-text')
     t.style.fontSize = `${STICKY_FONT_SIZE[p.size as Size]}px`
     t.style.fontFamily = FONT_FAMILY[p.font as keyof typeof FONT_FAMILY]
     t.style.textAlign = textAlign[p.align as keyof typeof textAlign]
     setMarkdown(t, shape.text)
   },
-  getTextHost: (el) => q(el, '.napkin-sticky-text'),
+  getTextHost: (el) => q(el, '.inkspace-sticky-text'),
   canEditText: () => true,
   toSvg(shape, ctx) {
     const p = shape.props
@@ -280,24 +280,24 @@ const stickyUtil: ShapeUtil = {
 const docUtil: ShapeUtil = {
   type: 'doc',
   mount(el) {
-    const card = div('napkin-doc')
-    card.append(div('napkin-doc-body napkin-prose'))
+    const card = div('inkspace-doc')
+    card.append(div('inkspace-doc-body inkspace-prose'))
     el.append(card)
   },
   update(el, shape) {
-    const card = q(el, '.napkin-doc')
+    const card = q(el, '.inkspace-doc')
     const color = shape.props.color as Color
     card.style.setProperty('--doc-accent', color === 'white' || color === 'black' ? 'transparent' : colorVar(color))
-    const body = q(el, '.napkin-doc-body')
+    const body = q(el, '.inkspace-doc-body')
     setMarkdown(body, shape.text, true)
     body.classList.toggle('is-empty', !shape.text.trim())
   },
-  getTextHost: (el) => q(el, '.napkin-doc-body'),
+  getTextHost: (el) => q(el, '.inkspace-doc-body'),
   canEditText: () => true,
   toSvg(shape, ctx) {
     const html = renderMarkdown(shape.text)
     return `<rect width="${shape.w}" height="${shape.h}" rx="12" fill="${ctx.theme.ui.docFill}" stroke="${ctx.theme.ui.panelBorder}"/>` +
-      `<foreignObject x="0" y="0" width="${shape.w}" height="${shape.h}"><div xmlns="http://www.w3.org/1999/xhtml" class="napkin-export-doc" style="padding:20px 24px;font:15px/1.6 ${xml(ctx.theme.fonts.sans)};color:${ctx.theme.ui.text};overflow:hidden;height:100%;box-sizing:border-box">${html}</div></foreignObject>`
+      `<foreignObject x="0" y="0" width="${shape.w}" height="${shape.h}"><div xmlns="http://www.w3.org/1999/xhtml" class="inkspace-export-doc" style="padding:20px 24px;font:15px/1.6 ${xml(ctx.theme.fonts.sans)};color:${ctx.theme.ui.text};overflow:hidden;height:100%;box-sizing:border-box">${html}</div></foreignObject>`
   },
   minSize: { w: 160, h: 80 },
 }
@@ -309,17 +309,17 @@ const docUtil: ShapeUtil = {
 const frameUtil: ShapeUtil = {
   type: 'frame',
   mount(el) {
-    el.append(div('napkin-frame'), div('napkin-frame-title'))
+    el.append(div('inkspace-frame'), div('inkspace-frame-title'))
   },
   update(el, shape, _prev, ctx) {
-    const title = q(el, '.napkin-frame-title')
+    const title = q(el, '.inkspace-frame-title')
     const name = shape.props.name || 'Frame'
     if (title.textContent !== name) title.textContent = name
     // Keep the title a constant size on screen.
     title.style.fontSize = `${12.5 / ctx.zoom}px`
     title.style.transform = `translateY(-100%) translateY(${-4 / ctx.zoom}px)`
-    const frame = q(el, '.napkin-frame')
-    frame.style.setProperty('--frame-color', shape.props.color === 'grey' ? 'var(--napkin-panel-border)' : colorVar(shape.props.color))
+    const frame = q(el, '.inkspace-frame')
+    frame.style.setProperty('--frame-color', shape.props.color === 'grey' ? 'var(--inkspace-panel-border)' : colorVar(shape.props.color))
   },
   canBind: () => true,
   isFilled: () => false,
@@ -338,7 +338,7 @@ const imageUtil: ShapeUtil = {
   type: 'image',
   mount(el) {
     const img = document.createElement('img')
-    img.className = 'napkin-image'
+    img.className = 'inkspace-image'
     img.draggable = false
     img.decoding = 'async'
     el.append(img)
@@ -363,13 +363,13 @@ const imageUtil: ShapeUtil = {
 const nodeUtil: ShapeUtil = {
   type: 'node',
   mount(el) {
-    const box = div('napkin-node')
-    box.append(div('napkin-node-icon'), div('napkin-node-label napkin-label'))
+    const box = div('inkspace-node')
+    box.append(div('inkspace-node-icon'), div('inkspace-node-label inkspace-label'))
     el.append(box)
   },
   update(el, shape, prev) {
     const p = shape.props
-    const icon = q(el, '.napkin-node-icon')
+    const icon = q(el, '.inkspace-node-icon')
     if (!prev || prev.props.icon !== p.icon) icon.innerHTML = nodeIconSvg(p.icon, 24, 1.6)
     const size = Math.max(24, Math.min(shape.w, shape.h) * 0.56)
     icon.style.width = icon.style.height = `${size}px`
@@ -378,12 +378,12 @@ const nodeUtil: ShapeUtil = {
     icon.style.borderColor = colorVar(p.color)
     icon.style.borderStyle = p.dash === 'dashed' ? 'dashed' : 'solid'
     icon.classList.toggle('is-sketch', p.style === 'sketch')
-    const label = q(el, '.napkin-node-label')
+    const label = q(el, '.inkspace-node-label')
     label.style.fontSize = `${Math.round(FONT_SIZE[p.size as Size] * 0.8)}px`
     label.style.fontFamily = FONT_FAMILY[p.font as keyof typeof FONT_FAMILY]
     setMarkdown(label, shape.text)
   },
-  getTextHost: (el) => q(el, '.napkin-node-label'),
+  getTextHost: (el) => q(el, '.inkspace-node-label'),
   canEditText: () => true,
   toSvg(shape, ctx) {
     const p = shape.props
@@ -407,13 +407,13 @@ const nodeUtil: ShapeUtil = {
 const embedUtil: ShapeUtil = {
   type: 'embed',
   mount(el) {
-    const wrap = div('napkin-embed')
+    const wrap = div('inkspace-embed')
     const frame = document.createElement('iframe')
     // No allow-same-origin: embedded pages can never touch the host page.
     frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-forms allow-presentation')
     frame.setAttribute('referrerpolicy', 'no-referrer')
     frame.setAttribute('loading', 'lazy')
-    wrap.append(frame, div('napkin-embed-shield'))
+    wrap.append(frame, div('inkspace-embed-shield'))
     el.append(wrap)
   },
   update(el, shape, _prev, ctx) {
@@ -468,8 +468,8 @@ function drawPathFor(shape: AnyShape): string {
 const drawUtil: ShapeUtil = {
   type: 'draw',
   mount(el) {
-    const s = svg('svg', { class: 'napkin-draw', overflow: 'visible' })
-    s.append(svg('path', { class: 'napkin-draw-fill' }), svg('path', { class: 'napkin-draw-stroke' }))
+    const s = svg('svg', { class: 'inkspace-draw', overflow: 'visible' })
+    s.append(svg('path', { class: 'inkspace-draw-fill' }), svg('path', { class: 'inkspace-draw-stroke' }))
     el.append(s)
   },
   update(el, shape, prev) {
@@ -550,11 +550,11 @@ function arrowGeometry(shape: AnyShape, lookup: Parameters<typeof routeArrow>[1]
 const arrowUtil: ShapeUtil = {
   type: 'arrow',
   mount(el) {
-    const s = svg('svg', { class: 'napkin-arrow', overflow: 'visible' })
+    const s = svg('svg', { class: 'inkspace-arrow', overflow: 'visible' })
     const g = svg('g')
-    g.append(svg('path', { class: 'napkin-arrow-line' }), svg('path', { class: 'napkin-arrow-heads-fill' }), svg('path', { class: 'napkin-arrow-heads' }))
+    g.append(svg('path', { class: 'inkspace-arrow-line' }), svg('path', { class: 'inkspace-arrow-heads-fill' }), svg('path', { class: 'inkspace-arrow-heads' }))
     s.append(g)
-    el.append(s, div('napkin-arrow-label napkin-prose'))
+    el.append(s, div('inkspace-arrow-label inkspace-prose'))
   },
   update(el, shape, _prev, ctx) {
     const p = shape.props
@@ -570,7 +570,7 @@ const arrowUtil: ShapeUtil = {
     })
     setAttrs(g.children[1]!, { d: heads.filter((h) => h.fill).map((h) => h.d).join(''), fill: color, stroke: color, 'stroke-width': sw, 'stroke-linejoin': 'round' })
     setAttrs(g.children[2]!, { d: heads.filter((h) => !h.fill).map((h) => h.d).join(''), fill: 'none', stroke: color, 'stroke-width': sw, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
-    const label = q(el, '.napkin-arrow-label')
+    const label = q(el, '.inkspace-arrow-label')
     label.style.left = `${route.mid.x - box.x}px`
     label.style.top = `${route.mid.y - box.y}px`
     label.style.fontSize = `${ARROW_LABEL_SIZE[p.size as Size]}px`
@@ -582,7 +582,7 @@ const arrowUtil: ShapeUtil = {
     const route = routeArrow(shape, editor.store)
     return expandBox(boxFromPoints(route.control ? [...route.samples, route.control] : route.samples), ARROW_PAD)
   },
-  getTextHost: (el) => q(el, '.napkin-arrow-label'),
+  getTextHost: (el) => q(el, '.inkspace-arrow-label'),
   canEditText: () => true,
   canBind: () => false,
   canRotate: () => false,

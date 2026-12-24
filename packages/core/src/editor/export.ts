@@ -14,7 +14,7 @@ export interface ExportOptions {
   theme?: Theme | string
 }
 
-const EXPORT_CSS = `.napkin-export-doc h1{font-size:1.6em;margin:.2em 0 .4em}.napkin-export-doc h2{font-size:1.3em;margin:.6em 0 .3em}.napkin-export-doc h3{font-size:1.1em;margin:.6em 0 .2em}.napkin-export-doc p{margin:.4em 0}.napkin-export-doc ul,.napkin-export-doc ol{margin:.4em 0;padding-left:1.4em}.napkin-export-doc code{font-family:ui-monospace,monospace;font-size:.9em}.napkin-export-doc pre{padding:8px 10px;border-radius:6px;background:rgba(127,127,127,.12);overflow:hidden}.napkin-export-doc table{border-collapse:collapse}.napkin-export-doc td,.napkin-export-doc th{border:1px solid rgba(127,127,127,.3);padding:2px 6px}`
+const EXPORT_CSS = `.inkspace-export-doc h1{font-size:1.6em;margin:.2em 0 .4em}.inkspace-export-doc h2{font-size:1.3em;margin:.6em 0 .3em}.inkspace-export-doc h3{font-size:1.1em;margin:.6em 0 .2em}.inkspace-export-doc p{margin:.4em 0}.inkspace-export-doc ul,.inkspace-export-doc ol{margin:.4em 0;padding-left:1.4em}.inkspace-export-doc code{font-family:ui-monospace,monospace;font-size:.9em}.inkspace-export-doc pre{padding:8px 10px;border-radius:6px;background:rgba(127,127,127,.12);overflow:hidden}.inkspace-export-doc table{border-collapse:collapse}.inkspace-export-doc td,.inkspace-export-doc th{border:1px solid rgba(127,127,127,.3);padding:2px 6px}`
 
 export function exportSvg(editor: Editor, opts: ExportOptions = {}): string {
   const theme = typeof opts.theme === 'string' ? (THEMES[opts.theme] ?? editor.theme.peek()) : (opts.theme ?? editor.theme.peek())
@@ -44,7 +44,7 @@ export function exportSvg(editor: Editor, opts: ExportOptions = {}): string {
     color: (c: Color) => theme.colors[c]?.solid ?? c,
     semi: (c: Color) => theme.colors[c]?.semi ?? c,
     onSolid: (c: Color) => theme.colors[c]?.onSolid ?? '#fff',
-    uid: () => `napkin-export-${++n}`,
+    uid: () => `inkspace-export-${++n}`,
   }
   const body: string[] = []
   for (const s of shapes) {

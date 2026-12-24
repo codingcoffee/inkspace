@@ -53,9 +53,9 @@ export class Toolbar {
   private lastShape = 'rect'
 
   constructor(private editor: Editor, private root: HTMLElement, private items: ToolbarItem[] = DEFAULT_TOOLBAR) {
-    this.bar = h('div', { class: 'napkin-toolbar-tools', role: 'toolbar', 'aria-label': 'Tools' })
-    this.shapeBtn = h('button', { class: 'napkin-btn napkin-tool napkin-tool-shapes', type: 'button', 'aria-haspopup': 'menu' })
-    this.el = h('div', { class: 'napkin-toolbar napkin-panel' }, this.bar)
+    this.bar = h('div', { class: 'inkspace-toolbar-tools', role: 'toolbar', 'aria-label': 'Tools' })
+    this.shapeBtn = h('button', { class: 'inkspace-btn inkspace-tool inkspace-tool-shapes', type: 'button', 'aria-haspopup': 'menu' })
+    this.el = h('div', { class: 'inkspace-toolbar inkspace-panel' }, this.bar)
     this.render()
     this.scope.effect(() => {
       const tool = editor.tool.get()
@@ -92,17 +92,17 @@ export class Toolbar {
     const first = menu.find((m) => m.id === this.lastShape) ?? menu[0]
     if (first) this.setShapeButton(first)
     this.shapeBtn.onclick = () => this.openShapeMenu()
-    const lock = h('button', { class: 'napkin-btn napkin-tool napkin-tool-lock', type: 'button', 'aria-label': 'Keep tool active', 'data-tip': `Keep tool active · ${formatKeys(["Q"])}`, html: ICONS.lockTool })
+    const lock = h('button', { class: 'inkspace-btn inkspace-tool inkspace-tool-lock', type: 'button', 'aria-label': 'Keep tool active', 'data-tip': `Keep tool active · ${formatKeys(["Q"])}`, html: ICONS.lockTool })
     lock.onclick = () => this.editor.toolLocked.update((v) => !v)
     this.scope.effect(() => {
       lock.classList.toggle('is-active', this.editor.toolLocked.get())
     })
-    this.bar.append(h('span', { class: 'napkin-sep' }), lock)
+    this.bar.append(h('span', { class: 'inkspace-sep' }), lock)
   }
 
   private setShapeButton(item: ToolbarItem) {
     this.lastShape = item.id
-    this.shapeBtn.innerHTML = item.icon + `<span class="napkin-tool-caret">${ICONS.chevronDown}</span>`
+    this.shapeBtn.innerHTML = item.icon + `<span class="inkspace-tool-caret">${ICONS.chevronDown}</span>`
     this.shapeBtn.dataset.tip = 'Shapes'
     this.shapeBtn.setAttribute('aria-label', `Shapes (${item.label})`)
     this.shapeBtn.dataset.lastTool = item.tool ?? ''
@@ -115,19 +115,19 @@ export class Toolbar {
       this.editor.setTool(tool)
       return
     }
-    const grid = h('div', { class: 'napkin-shape-grid', role: 'menu' }, this.items.filter((i) => i.inShapeMenu).map((i) => this.button(i, true)))
+    const grid = h('div', { class: 'inkspace-shape-grid', role: 'menu' }, this.items.filter((i) => i.inShapeMenu).map((i) => this.button(i, true)))
     popover(this.root, this.shapeBtn, grid, 'top')
   }
 
   private button(item: ToolbarItem, inMenu = false) {
     const tip = item.kbd ? `${item.label} · ${item.kbd}` : item.label
-    const b = h('button', { class: 'napkin-btn napkin-tool', type: 'button', 'aria-label': item.label, 'data-tip': tip, html: item.icon, role: inMenu ? 'menuitem' : undefined })
+    const b = h('button', { class: 'inkspace-btn inkspace-tool', type: 'button', 'aria-label': item.label, 'data-tip': tip, html: item.icon, role: inMenu ? 'menuitem' : undefined })
     if (item.tool) b.dataset.tool = item.tool
     b.onclick = () => {
       if (item.onSelect) item.onSelect(this.editor, b)
       else if (item.tool) this.editor.setTool(item.tool)
       if (inMenu) {
-        this.root.querySelector('.napkin-popover')?.remove()
+        this.root.querySelector('.inkspace-popover')?.remove()
         this.editor.root.focus()
       }
     }

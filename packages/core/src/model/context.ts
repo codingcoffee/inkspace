@@ -6,7 +6,7 @@
 import { boxesOverlap, type Box } from '../geometry/box'
 import { shapeBounds } from '../geometry/shape-geometry'
 import { DEFAULT_PROPS, isBuiltinType, type AnyShape, type CommentThread, type Terminal } from './schema'
-import type { NapkinStore } from './store'
+import type { InkspaceStore } from './store'
 
 export interface ContextOptions {
   pageId?: string
@@ -36,7 +36,7 @@ export function nonDefaultProps(s: AnyShape): Record<string, unknown> {
   return out
 }
 
-function selectShapes(store: NapkinStore, opts: ContextOptions): { pageId: string; shapes: AnyShape[] } {
+function selectShapes(store: InkspaceStore, opts: ContextOptions): { pageId: string; shapes: AnyShape[] } {
   const pageId = opts.pageId ?? store.getPages()[0]?.id ?? ''
   let shapes = store.getPageShapes(pageId)
   if (opts.ids) {
@@ -58,7 +58,7 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
 const oneLine = (text: string, max = 120) => clip(text.replace(/\s+/g, ' ').trim(), max)
 
 /** A readable outline of a page for an LLM prompt. */
-export function toAgentContext(store: NapkinStore, opts: ContextOptions = {}): string {
+export function toAgentContext(store: InkspaceStore, opts: ContextOptions = {}): string {
   const { pageId, shapes } = selectShapes(store, opts)
   const page = store.getPage(pageId)
   const maxText = opts.maxText ?? 2000
@@ -128,7 +128,7 @@ function describeThread(t: CommentThread): string {
 }
 
 /** Trimmed JSON records (defaults stripped) for agents that prefer structured input. */
-export function toAgentJSON(store: NapkinStore, opts: ContextOptions = {}) {
+export function toAgentJSON(store: InkspaceStore, opts: ContextOptions = {}) {
   const { pageId, shapes } = selectShapes(store, opts)
   return {
     page: store.getPage(pageId),
@@ -153,7 +153,7 @@ export function toAgentJSON(store: NapkinStore, opts: ContextOptions = {}) {
 }
 
 /** All text on a page as one markdown document, frames as sections, in reading order. */
-export function exportMarkdown(store: NapkinStore, pageId?: string): string {
+export function exportMarkdown(store: InkspaceStore, pageId?: string): string {
   const pid = pageId ?? store.getPages()[0]?.id ?? ''
   const page = store.getPage(pid)
   const shapes = store.getPageShapes(pid)

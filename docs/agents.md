@@ -1,6 +1,6 @@
 # Agents
 
-Agents edit napkin boards the same way people do: through the CRDT. Their changes show
+Agents edit inkspace boards the same way people do: through the CRDT. Their changes show
 up live for everyone, with the agent's name on the change and its own cursor.
 
 There are four ways in, all of which use the same operations:
@@ -32,7 +32,7 @@ operation is invalid, nothing is applied and the errors say which one failed.
 - **Temporary ids.** An id starting with `$` is created for the batch, and later ops can
   refer to it. The result maps each one to its real id:
   `"ids": { "$api": "shape:prp7v7zr680i", … }`.
-- **No coordinates needed.** Leave out `x`/`y` and add a `layout` op; napkin places the
+- **No coordinates needed.** Leave out `x`/`y` and add a `layout` op; inkspace places the
   shapes. Shape sizes default per type.
 - **Text is markdown** for every shape (`text`, `setText`).
 
@@ -91,7 +91,7 @@ lays it out.
 
 ## MCP
 
-`@napkin/mcp` exposes these tools:
+`@inkspace/mcp` exposes these tools:
 
 | Tool | Read-only |
 | --- | --- |
@@ -100,22 +100,22 @@ lays it out.
 
 ### Over HTTP, from a running server
 
-`napkin-server` serves MCP at `/mcp` (Streamable HTTP). With the dev setup running:
+`inkspace-server` serves MCP at `/mcp` (Streamable HTTP). With the dev setup running:
 
 ```sh
-claude mcp add --transport http napkin http://localhost:8000/mcp
+claude mcp add --transport http inkspace http://localhost:8000/mcp
 ```
 
-The MCP endpoint sends your request's `Authorization` and cookie headers on to napkin's
+The MCP endpoint sends your request's `Authorization` and cookie headers on to inkspace's
 own authorization, so it has exactly the access the caller has.
 
 ### Over stdio
 
 ```sh
-claude mcp add napkin \
-  --env NAPKIN_URL=http://127.0.0.1:8787 \
-  --env NAPKIN_AGENT=Claude \
-  -- bun /path/to/napkin/packages/mcp/src/cli.ts
+claude mcp add inkspace \
+  --env INKSPACE_URL=http://127.0.0.1:8787 \
+  --env INKSPACE_AGENT=Claude \
+  -- bun /path/to/inkspace/packages/mcp/src/cli.ts
 ```
 
 Or in a client's JSON config:
@@ -123,10 +123,10 @@ Or in a client's JSON config:
 ```json
 {
   "mcpServers": {
-    "napkin": {
+    "inkspace": {
       "command": "bun",
-      "args": ["/path/to/napkin/packages/mcp/src/cli.ts"],
-      "env": { "NAPKIN_URL": "http://127.0.0.1:8787", "NAPKIN_AGENT": "Claude" }
+      "args": ["/path/to/inkspace/packages/mcp/src/cli.ts"],
+      "env": { "INKSPACE_URL": "http://127.0.0.1:8787", "INKSPACE_AGENT": "Claude" }
     }
   }
 }
@@ -134,10 +134,10 @@ Or in a client's JSON config:
 
 | Variable | Meaning |
 | --- | --- |
-| `NAPKIN_URL` | napkin server base URL (default `http://127.0.0.1:8787`) |
-| `NAPKIN_TOKEN` | bearer token sent to the server, if your `authorize` hook needs one |
-| `NAPKIN_AGENT` | name shown on the agent's edits and cursor (default `MCP agent`) |
-| `NAPKIN_READONLY` | `1` exposes only the read-only tools |
+| `INKSPACE_URL` | inkspace server base URL (default `http://127.0.0.1:8787`) |
+| `INKSPACE_TOKEN` | bearer token sent to the server, if your `authorize` hook needs one |
+| `INKSPACE_AGENT` | name shown on the agent's edits and cursor (default `MCP agent`) |
+| `INKSPACE_READONLY` | `1` exposes only the read-only tools |
 
 `bun packages/mcp/src/cli.ts --http 8788` runs a standalone HTTP MCP server on
 `127.0.0.1` instead.
@@ -160,11 +160,11 @@ All routes are under `/api` and accept or return JSON.
 | `GET /docs/:id/comments` · `POST` | List threads (`?status=open\|resolved`), start one (`{ anchor, body }`) |
 | `POST /docs/:id/comments/:tid` · `PATCH` | Reply (`{ body }`), resolve or reopen (`{ resolved }`) |
 
-Set `x-napkin-agent: <name>` to label the edits. The label is the caller's own claim, so on a server with sign-in it never replaces the user's name: a comment shows as `deploy-bot (via Ada)`.
+Set `x-inkspace-agent: <name>` to label the edits. The label is the caller's own claim, so on a server with sign-in it never replaces the user's name: a comment shows as `deploy-bot (via Ada)`.
 
 ```sh
 curl -s localhost:8000/api/docs/roadmap/ops \
-  -H 'content-type: application/json' -H 'x-napkin-agent: deploy-bot' \
+  -H 'content-type: application/json' -H 'x-inkspace-agent: deploy-bot' \
   -d '{"ops":[{"op":"create","shape":{"type":"sticky","text":"Deployed **v1.4**"}}]}'
 ```
 
@@ -188,7 +188,7 @@ People see the work as it happens:
 
 Pick the provider **in code** when you embed the server (see below and
 [sdk.md](sdk.md#the-server-configured-in-code)), or with **environment variables** when you
-run the bundled `napkin-server` CLI. Either way, the server then enables `POST /api/ai`.
+run the bundled `inkspace-server` CLI. Either way, the server then enables `POST /api/ai`.
 With the CLI:
 
 - **Any OpenAI-compatible API**, such as OpenAI, OpenRouter, Groq, Together, vLLM, Ollama or LiteLLM.
@@ -196,27 +196,27 @@ With the CLI:
   ```sh
   OPENAI_BASE_URL=https://openrouter.ai/api/v1
   OPENAI_API_KEY=...
-  NAPKIN_AI_MODEL=provider/model-name
+  INKSPACE_AI_MODEL=provider/model-name
   ```
-- **Claude:** `ANTHROPIC_API_KEY`, and optionally `NAPKIN_AI_MODEL` (default `claude-opus-5-5`).
+- **Claude:** `ANTHROPIC_API_KEY`, and optionally `INKSPACE_AI_MODEL` (default `claude-opus-5-5`).
 
 Below the message box are a **model picker**, which you can search, and a **thinking level**
 picker. The choices are remembered in the browser. The server decides what can be picked:
-- **Models:** the provider's model list, or `NAPKIN_AI_MODELS` (comma separated) to restrict it.
+- **Models:** the provider's model list, or `INKSPACE_AI_MODELS` (comma separated) to restrict it.
   Requests for any other model are rejected.
 - **Thinking levels:** Claude offers `low` to `max`. OpenAI-compatible APIs offer
-  `low`/`medium`/`high`, sent as `reasoning_effort`. Set `NAPKIN_AI_REASONING_EFFORT=off` if
+  `low`/`medium`/`high`, sent as `reasoning_effort`. Set `INKSPACE_AI_REASONING_EFFORT=off` if
   yours rejects that parameter.
 
-`NAPKIN_AI_PROVIDER=openai|anthropic` makes the choice explicit. If you build your
+`INKSPACE_AI_PROVIDER=openai|anthropic` makes the choice explicit. If you build your
 own server, add the route yourself and pass the provider in code. Environment variables are
 then not read:
 
 ```ts
-import { createAIRoute, createNapkinServer, openAICompatibleProvider, storageFromUrl } from '@napkin/server'
+import { createAIRoute, createInkspaceServer, openAICompatibleProvider, storageFromUrl } from '@inkspace/server'
 
-const napkin = await createNapkinServer({
-  storage: storageFromUrl(process.env.NAPKIN_DB_URL),
+const inkspace = await createInkspaceServer({
+  storage: storageFromUrl(process.env.INKSPACE_DB_URL),
   authorize, // your own: who can read and write which document
   routes: [
     createAIRoute({
@@ -250,9 +250,9 @@ A provider is a small object with `streamTurn()`. See `AIProvider` in
 In the browser:
 
 ```ts
-import { createNapkin, httpAdapter } from '@napkin/core'
+import { createInkspace, httpAdapter } from '@inkspace/core'
 
-createNapkin(el, { sync, ui: { ai: { adapter: httpAdapter() } } })
+createInkspace(el, { sync, ui: { ai: { adapter: httpAdapter() } } })
 ```
 
 `mockAdapter()` gives the panel a scripted, offline model for demos and tests. Your own
@@ -266,9 +266,9 @@ declines can be retried on a fallback model instead of failing.
 ## In the browser
 
 ```ts
-import { applyOps } from '@napkin/core'
+import { applyOps } from '@inkspace/core'
 
-const result = applyOps(napkin.editor.store, ops, { origin: napkin.editor.origin })
+const result = applyOps(inkspace.editor.store, ops, { origin: inkspace.editor.origin })
 ```
 
 Using the editor's origin puts the change in the user's undo history. Pass
@@ -276,7 +276,7 @@ Using the editor's origin puts the change in the user's undo history. Pass
 
 ## Access control
 
-`createNapkinServer({ authorize })` decides who can read and write each document for
+`createInkspaceServer({ authorize })` decides who can read and write each document for
 sync, REST, MCP and AI alike:
 
 ```ts

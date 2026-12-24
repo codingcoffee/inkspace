@@ -3,16 +3,16 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "napkin-monorepo",
+      "name": "inkspace-monorepo",
       "devDependencies": {
         "@types/bun": "1.4.5",
         "typescript": "7.1.2",
       },
     },
     "apps/demo": {
-      "name": "@napkin/demo",
+      "name": "@inkspace/demo",
       "dependencies": {
-        "@napkin/core": "workspace:*",
+        "@inkspace/core": "workspace:*",
         "react": "19.3.1",
         "react-dom": "19.3.1",
         "svelte": "5.61.1",
@@ -28,7 +28,7 @@
       },
     },
     "packages/core": {
-      "name": "@napkin/core",
+      "name": "@inkspace/core",
       "version": "0.1.0",
       "dependencies": {
         "lib0": "0.2.121",
@@ -37,31 +37,31 @@
       },
     },
     "packages/element": {
-      "name": "@napkin/element",
+      "name": "@inkspace/element",
       "version": "0.1.0",
       "dependencies": {
-        "@napkin/core": "workspace:*",
+        "@inkspace/core": "workspace:*",
       },
     },
     "packages/mcp": {
-      "name": "@napkin/mcp",
+      "name": "@inkspace/mcp",
       "version": "0.1.0",
       "bin": {
-        "napkin-mcp": "./src/cli.ts",
+        "inkspace-mcp": "./src/cli.ts",
       },
       "dependencies": {
         "@modelcontextprotocol/sdk": "1.32.3",
-        "@napkin/core": "workspace:*",
+        "@inkspace/core": "workspace:*",
       },
       "devDependencies": {
-        "@napkin/server": "workspace:*",
+        "@inkspace/server": "workspace:*",
       },
     },
     "packages/react": {
-      "name": "@napkin/react",
+      "name": "@inkspace/react",
       "version": "0.1.0",
       "dependencies": {
-        "@napkin/core": "workspace:*",
+        "@inkspace/core": "workspace:*",
       },
       "devDependencies": {
         "@types/react": "19.3.4",
@@ -75,25 +75,25 @@
       },
     },
     "packages/server": {
-      "name": "@napkin/server",
+      "name": "@inkspace/server",
       "version": "0.1.0",
       "bin": {
-        "napkin-server": "./src/cli.ts",
+        "inkspace-server": "./src/cli.ts",
       },
       "dependencies": {
         "@anthropic-ai/sdk": "1.22.0",
-        "@napkin/core": "workspace:*",
-        "@napkin/mcp": "workspace:*",
+        "@inkspace/core": "workspace:*",
+        "@inkspace/mcp": "workspace:*",
         "lib0": "0.2.121",
         "y-protocols": "1.0.7",
         "yjs": "13.6.33",
       },
     },
     "packages/svelte": {
-      "name": "@napkin/svelte",
+      "name": "@inkspace/svelte",
       "version": "0.1.0",
       "dependencies": {
-        "@napkin/core": "workspace:*",
+        "@inkspace/core": "workspace:*",
       },
       "devDependencies": {
         "svelte": "5.61.1",
@@ -103,10 +103,10 @@
       },
     },
     "packages/vue": {
-      "name": "@napkin/vue",
+      "name": "@inkspace/vue",
       "version": "0.1.0",
       "dependencies": {
-        "@napkin/core": "workspace:*",
+        "@inkspace/core": "workspace:*",
       },
       "devDependencies": {
         "vue": "3.5.48",
@@ -116,13 +116,13 @@
       },
     },
     "website": {
-      "name": "@napkin/website",
+      "name": "@inkspace/website",
       "version": "0.1.0",
       "dependencies": {
         "@fontsource-variable/bricolage-grotesque": "5.3.2",
         "@fontsource-variable/jetbrains-mono": "5.3.1",
         "@fontsource/caveat": "5.3.1",
-        "@napkin/core": "workspace:*",
+        "@inkspace/core": "workspace:*",
       },
       "devDependencies": {
         "vite": "8.4.4",
@@ -162,23 +162,23 @@
 
     "@modelcontextprotocol/sdk": ["@modelcontextprotocol/sdk@1.32.3", "", { "dependencies": { "@hono/node-server": "^1.19.9 || ^2.0.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "content-type": "^1.0.5", "cors": "^2.8.5", "cross-spawn": "^7.0.5", "eventsource": "^3.0.2", "eventsource-parser": "^3.0.0", "express": "^5.2.1", "express-rate-limit": "^8.2.1", "hono": "^4.11.4", "jose": "^6.1.3", "json-schema-typed": "^8.0.2", "pkce-challenge": "^5.0.0", "raw-body": "^3.0.0", "zod": "^3.25 || ^4.0", "zod-to-json-schema": "^3.25.1" }, "peerDependencies": { "@cfworker/json-schema": "^4.1.1" }, "optionalPeers": ["@cfworker/json-schema"] }, "sha512-S6tReHTa9RR8WYYnofFPnLG4nqKWAQV6Oso4565HRMaPf0UwwMnfjM1SM+7wwVWhnleXTxuf0C1C6CAqUjE90w=="],
 
-    "@napkin/core": ["@napkin/core@workspace:packages/core"],
+    "@inkspace/core": ["@inkspace/core@workspace:packages/core"],
 
-    "@napkin/demo": ["@napkin/demo@workspace:apps/demo"],
+    "@inkspace/demo": ["@inkspace/demo@workspace:apps/demo"],
 
-    "@napkin/element": ["@napkin/element@workspace:packages/element"],
+    "@inkspace/element": ["@inkspace/element@workspace:packages/element"],
 
-    "@napkin/mcp": ["@napkin/mcp@workspace:packages/mcp"],
+    "@inkspace/mcp": ["@inkspace/mcp@workspace:packages/mcp"],
 
-    "@napkin/react": ["@napkin/react@workspace:packages/react"],
+    "@inkspace/react": ["@inkspace/react@workspace:packages/react"],
 
-    "@napkin/server": ["@napkin/server@workspace:packages/server"],
+    "@inkspace/server": ["@inkspace/server@workspace:packages/server"],
 
-    "@napkin/svelte": ["@napkin/svelte@workspace:packages/svelte"],
+    "@inkspace/svelte": ["@inkspace/svelte@workspace:packages/svelte"],
 
-    "@napkin/vue": ["@napkin/vue@workspace:packages/vue"],
+    "@inkspace/vue": ["@inkspace/vue@workspace:packages/vue"],
 
-    "@napkin/website": ["@napkin/website@workspace:website"],
+    "@inkspace/website": ["@inkspace/website@workspace:website"],
 
     "@opentelemetry/api": ["@opentelemetry/api@1.10.0", "", {}, "sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ=="],
 

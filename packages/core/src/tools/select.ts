@@ -82,7 +82,7 @@ export class SelectTool implements Tool {
     }
     // Hover feedback.
     const handle = hitHandle(ed, info.screen, info.pointerType)
-    ed.root.style.cursor = handle ? (handle.id === 'rotate' ? 'var(--napkin-cursor-rotate)' : handle.cursor) : ''
+    ed.root.style.cursor = handle ? (handle.id === 'rotate' ? 'var(--inkspace-cursor-rotate)' : handle.cursor) : ''
     const hit = handle ? null : ed.hitTest(info.point)
     ed.hoveredId.set(hit ? ed.getSelectableAncestor(hit.id) : null)
   }
@@ -207,7 +207,7 @@ function withDescendants(editor: Editor, ids: string[]): string[] {
 
 function editFrameName(editor: Editor, frame: AnyShape) {
   const input = document.createElement('input')
-  input.className = 'napkin-frame-name-input'
+  input.className = 'inkspace-frame-name-input'
   input.value = frame.props.name ?? ''
   const p = editor.pageToScreen({ x: frame.x, y: frame.y })
   input.style.left = `${p.x}px`

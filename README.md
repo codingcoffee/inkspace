@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" width="80" alt="napkin" />
+  <img src="docs/assets/logo.svg" width="80" alt="inkspace" />
 </p>
 
-<h1 align="center">napkin</h1>
+<h1 align="center">inkspace</h1>
 
 <p align="center">
   ✏️🧠🤝 An infinite canvas SDK you embed in your own app. People sketch, draw
@@ -34,11 +34,11 @@
   <a href="docs/data-model.md">Data model</a>
 </p>
 
-<img width="100%" alt="A napkin board with an architecture diagram, sticky notes, a checklist doc card and a comment" src="docs/assets/screenshot.png" />
+<img width="100%" alt="An inkspace board with an architecture diagram, sticky notes, a checklist doc card and a comment" src="docs/assets/screenshot.png" />
 
 ---
 
-## Why napkin
+## Why inkspace
 
 - **It's an SDK, not an app.** Mount it in any page and keep your own auth, storage and UI around it.
 - **Built for people and agents together.** Everything on the board is plain JSON and markdown, so an AI can read and change it as easily as a person can.
@@ -47,11 +47,11 @@
 ## Features
 
 - **Fluid canvas:** shapes, bound arrows, freehand, stickies, frames, infrastructure icons, a hand-drawn sketch style, snapping, and the usual shortcuts (V, R, A, T, ⌘Z…).
-- **Any framework:** a plain-DOM core with thin wrappers for React, Vue and Svelte, plus a `<napkin-canvas>` web component and a `<script>` bundle.
+- **Any framework:** a plain-DOM core with thin wrappers for React, Vue and Svelte, plus a `<inkspace-canvas>` web component and a `<script>` bundle.
 - **Live multiplayer:** a Yjs CRDT with shared cursors, selections and text carets. It works offline and catches up later, and each person's undo covers only their own edits.
 - **Markdown-first docs:** doc cards, stickies and labels are stored as GitHub Flavored Markdown: tables, task lists, footnotes, alerts and safe inline HTML render the way GitHub renders them. Docs are edited as rich text: markers like `**` and `#` show only on the line you're typing in, and tables edit as a grid (Tab between cells, add or delete rows and columns). A Rich / Markdown switch on the doc, or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>/</kbd>, swaps to raw markdown.
 - **Comments:** pinned to a point, a shape or a region, with replies and resolve.
-- **Import and export:** PNG, SVG, Markdown, Mermaid and napkin JSON, from the canvas button or `⇧⌘E`. Import (`⌘O`) or drop images, Markdown, Mermaid, CSV and JSON files.
+- **Import and export:** PNG, SVG, Markdown, Mermaid and inkspace JSON, from the canvas button or `⇧⌘E`. Import (`⌘O`) or drop images, Markdown, Mermaid, CSV and JSON files.
 - **AI panel:** pick a model and thinking level, attach images, PDFs and text files, watch the model think and type docs straight onto the board, and undo a whole run in one step.
 - **Agent APIs:** an MCP server, a REST ops API, Mermaid import/export and auto-layout. Agents never need to choose coordinates.
 - **Themes:** light, dark, paper, midnight or your own, remembered per user.
@@ -101,7 +101,7 @@ docker compose up
 - <http://localhost:8001> opens the landing page.
 
 Both reload live as you edit anything under `packages/`, `apps/` or `website/`. Boards
-are stored in SQLite in a Docker volume. To use Postgres instead, set the `NAPKIN_DB_URL`
+are stored in SQLite in a Docker volume. To use Postgres instead, set the `INKSPACE_DB_URL`
 line from `.env.example`, then:
 
 ```sh
@@ -112,7 +112,7 @@ docker compose --profile postgres up
 
 ```sh
 bun install
-bun run dev         # demo on :8000, napkin server on :8787
+bun run dev         # demo on :8000, inkspace server on :8787
 bun test
 bun run typecheck
 ```
@@ -121,33 +121,33 @@ bun run typecheck
 
 | Package | What it is |
 | --- | --- |
-| `@napkin/core` | Editor, shapes, UI, markdown editor, sync client, ops API, layout, AI panel |
-| `@napkin/react` | `<Napkin>`, `useEditor`, `useValue`, `defineReactShape` |
-| `@napkin/vue` | `<Napkin>`, `useEditor`, `useValue`, `defineVueShape` |
-| `@napkin/svelte` | `<Napkin>`, `getEditor`, `fromSignal`, `defineSvelteShape` |
-| `@napkin/element` | `<napkin-canvas>` web component and `napkin.iife.js` |
-| `@napkin/server` | Bun server: WebSocket sync, REST, SQLite/Postgres storage, AI proxy |
-| `@napkin/mcp` | MCP server (stdio or HTTP) for Claude and other agents |
+| `@inkspace/core` | Editor, shapes, UI, markdown editor, sync client, ops API, layout, AI panel |
+| `@inkspace/react` | `<Inkspace>`, `useEditor`, `useValue`, `defineReactShape` |
+| `@inkspace/vue` | `<Inkspace>`, `useEditor`, `useValue`, `defineVueShape` |
+| `@inkspace/svelte` | `<Inkspace>`, `getEditor`, `fromSignal`, `defineSvelteShape` |
+| `@inkspace/element` | `<inkspace-canvas>` web component and `inkspace.iife.js` |
+| `@inkspace/server` | Bun server: WebSocket sync, REST, SQLite/Postgres storage, AI proxy |
+| `@inkspace/mcp` | MCP server (stdio or HTTP) for Claude and other agents |
 
 ## Use it
 
 Plain JavaScript:
 
 ```ts
-import { createNapkin } from '@napkin/core'
+import { createInkspace } from '@inkspace/core'
 
-const napkin = createNapkin(document.getElementById('board')!, {
+const inkspace = createInkspace(document.getElementById('board')!, {
   user: { name: 'Ada' },
   sync: { url: '/sync', docId: 'roadmap' }, // leave out for a local-only board
 })
 
-napkin.editor.createShape({ type: 'sticky', x: 0, y: 0, text: 'Hello **world**' })
+inkspace.editor.createShape({ type: 'sticky', x: 0, y: 0, text: 'Hello **world**' })
 ```
 
 React:
 
 ```tsx
-import { Napkin, useEditor, useValue } from '@napkin/react'
+import { Inkspace, useEditor, useValue } from '@inkspace/react'
 
 function SelectionCount() {
   const editor = useEditor()
@@ -156,9 +156,9 @@ function SelectionCount() {
 }
 
 export const Board = () => (
-  <Napkin sync={{ url: '/sync', docId: 'roadmap' }}>
+  <Inkspace sync={{ url: '/sync', docId: 'roadmap' }}>
     <SelectionCount />
-  </Napkin>
+  </Inkspace>
 )
 ```
 
@@ -166,12 +166,12 @@ Vue:
 
 ```vue
 <script setup lang="ts">
-import { Napkin } from '@napkin/vue'
+import { Inkspace } from '@inkspace/vue'
 const options = { sync: { url: '/sync', docId: 'roadmap' } }
 </script>
 
 <template>
-  <Napkin :options="options" @mount="(n) => console.log(n.editor)" />
+  <Inkspace :options="options" @mount="(n) => console.log(n.editor)" />
 </template>
 ```
 
@@ -179,23 +179,23 @@ Svelte 5:
 
 ```svelte
 <script lang="ts">
-  import { Napkin } from '@napkin/svelte'
+  import { Inkspace } from '@inkspace/svelte'
 </script>
 
-<Napkin options={{ sync: { url: '/sync', docId: 'roadmap' } }} />
+<Inkspace options={{ sync: { url: '/sync', docId: 'roadmap' } }} />
 ```
 
 HTML, no build step:
 
 ```html
-<script src="napkin.iife.js"></script>
-<napkin-canvas server="/sync" doc="roadmap" user-name="Ada" theme="system"></napkin-canvas>
+<script src="inkspace.iife.js"></script>
+<inkspace-canvas server="/sync" doc="roadmap" user-name="Ada" theme="system"></inkspace-canvas>
 ```
 
 Options you will likely want:
 
 - `theme`: `'light' | 'dark' | 'paper' | 'midnight' | 'system'`, or your own theme object.
-- `rememberTheme`: the theme a user picks in the menu is saved in localStorage (key `'napkin:theme'`) and wins over `theme` on the next visit. Pass another key, or `false` to turn it off.
+- `rememberTheme`: the theme a user picks in the menu is saved in localStorage (key `'inkspace:theme'`) and wins over `theme` on the next visit. Pass another key, or `false` to turn it off.
 - `readOnly`
 - `ui`: `false` for a bare canvas, or an object that turns off parts such as `toolbar`,
   `menu`, `minimap`, `comments`, `importExport` or `ai`.
@@ -211,17 +211,17 @@ code.
 ## Run the server
 
 ```ts
-import { createNapkinServer, storageFromUrl } from '@napkin/server'
+import { createInkspaceServer, storageFromUrl } from '@inkspace/server'
 
-const napkin = await createNapkinServer({
-  storage: storageFromUrl(process.env.NAPKIN_DB_URL), // SQLite path or postgres://…
+const inkspace = await createInkspaceServer({
+  storage: storageFromUrl(process.env.INKSPACE_DB_URL), // SQLite path or postgres://…
   authorize: async (req, docId) => {
     const user = await yourSession(req)
     return user ? { user, canRead: true, canWrite: true } : null
   },
 })
 
-Bun.serve({ port: 8787, fetch: napkin.fetch, websocket: napkin.websocket })
+Bun.serve({ port: 8787, fetch: inkspace.fetch, websocket: inkspace.websocket })
 ```
 
 > Without `authorize`, anyone who can reach the server can read and write every
@@ -232,17 +232,17 @@ Or use the CLI, which is configured with these environment variables:
 | Variable | Default | |
 | --- | --- | --- |
 | `PORT` / `HOST` | `8787` / `127.0.0.1` | |
-| `NAPKIN_DB_URL` | `data/napkin.db` | SQLite file path or `postgres://…` |
-| `NAPKIN_CORS_ORIGINS` | none | comma-separated origins allowed cross-origin |
-| `NAPKIN_STATIC_DIR` | none | serve a built front-end too |
-| `NAPKIN_ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` | host names the server answers to; list your domain when serving it publicly |
-| `NAPKIN_AI_PROVIDER` | `openai` if `OPENAI_BASE_URL`/`OPENAI_API_KEY` is set, else `anthropic` | AI panel provider: `openai` means any OpenAI-compatible API |
-| `NAPKIN_AI_MODEL` | `claude-opus-5-5` for `anthropic`; required for `openai` | |
+| `INKSPACE_DB_URL` | `data/inkspace.db` | SQLite file path or `postgres://…` |
+| `INKSPACE_CORS_ORIGINS` | none | comma-separated origins allowed cross-origin |
+| `INKSPACE_STATIC_DIR` | none | serve a built front-end too |
+| `INKSPACE_ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` | host names the server answers to; list your domain when serving it publicly |
+| `INKSPACE_AI_PROVIDER` | `openai` if `OPENAI_BASE_URL`/`OPENAI_API_KEY` is set, else `anthropic` | AI panel provider: `openai` means any OpenAI-compatible API |
+| `INKSPACE_AI_MODEL` | `claude-opus-5-5` for `anthropic`; required for `openai` | |
 | `OPENAI_BASE_URL` / `OPENAI_API_KEY` | `https://api.openai.com/v1` / none | for `openai`, e.g. OpenRouter, Groq, vLLM, Ollama |
 | `ANTHROPIC_API_KEY` | none | for `anthropic` |
-| `NAPKIN_AI_MAX_TOKENS` | provider default | output cap per model turn |
-| `NAPKIN_AI_MODELS` | the provider's model list | models people can pick in the AI panel (comma separated) |
-| `NAPKIN_AI_REASONING_EFFORT` | on | `off` if an OpenAI-compatible API rejects `reasoning_effort` |
+| `INKSPACE_AI_MAX_TOKENS` | provider default | output cap per model turn |
+| `INKSPACE_AI_MODELS` | the provider's model list | models people can pick in the AI panel (comma separated) |
+| `INKSPACE_AI_REASONING_EFFORT` | on | `off` if an OpenAI-compatible API rejects `reasoning_effort` |
 
 ```sh
 bun packages/server/src/cli.ts
@@ -252,14 +252,14 @@ The `Containerfile` builds a production image (non-root, about 250 MB) that serv
 the demo, sync, REST and MCP on port 8000:
 
 ```sh
-docker build -t napkin -f Containerfile .
-docker run -p 127.0.0.1:8000:8000 -v napkin-data:/data napkin
+docker build -t inkspace -f Containerfile .
+docker run -p 127.0.0.1:8000:8000 -v inkspace-data:/data inkspace
 ```
 
 The CLI server has no access control of its own. That's why it only answers requests
 addressed to `localhost` by default, which also blocks DNS-rebinding attacks from web
 pages. To serve it under a domain, put it behind your own auth and set
-`NAPKIN_ALLOWED_HOSTS=napkin.example.com`.
+`INKSPACE_ALLOWED_HOSTS=inkspace.example.com`.
 
 ## AI and agents
 
@@ -271,17 +271,17 @@ pages. To serve it under a domain, put it behind your own auth and set
   typed straight into a doc card.
 
   It works with any OpenAI-compatible API whose model supports tool calling. Set
-  `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `NAPKIN_AI_MODEL` in `.env`.
+  `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `INKSPACE_AI_MODEL` in `.env`.
 
   For Claude instead, run `ant auth login`, or set `ANTHROPIC_API_KEY`.
-  With `ant auth login`, also set `NAPKIN_AI_ENABLED=1` so the server turns the panel on.
+  With `ant auth login`, also set `INKSPACE_AI_ENABLED=1` so the server turns the panel on.
   In Docker, put `ANTHROPIC_API_KEY` in `.env`.
 
   If you use Claude Code and it warns that its own `/login` is expiring or has ended, run
   `/login` there first. Otherwise Claude Code may switch to the `ant auth login`
   credential without asking, which sends the conversation so far to that Console
   organization and bills it there.
-- **MCP:** `claude mcp add --transport http napkin http://localhost:8000/mcp`
+- **MCP:** `claude mcp add --transport http inkspace http://localhost:8000/mcp`
 - **REST:** `POST /api/docs/:id/ops` takes a batch of JSON ops.
 
 See [docs/agents.md](docs/agents.md) for the op reference, MCP setup and access
@@ -290,13 +290,13 @@ control, and [docs/data-model.md](docs/data-model.md) for how boards are stored.
 ## Project structure
 
 ```
-napkin/
+inkspace/
 ├── packages/
 │   ├── core/        # editor, shapes, UI, markdown, sync client, ops, layout, AI panel
 │   ├── react/       # React wrapper and hooks
 │   ├── vue/         # Vue wrapper and composables
 │   ├── svelte/      # Svelte 5 wrapper
-│   ├── element/     # <napkin-canvas> and the IIFE bundle
+│   ├── element/     # <inkspace-canvas> and the IIFE bundle
 │   ├── server/      # Bun sync/REST/storage server and AI proxy
 │   └── mcp/         # MCP server for agents
 ├── apps/demo/       # multi-framework demo served on :8000

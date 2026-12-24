@@ -8,7 +8,7 @@ export default defineConfig({
   root,
   resolve: {
     // Dogfood the SDK from source, so the site always shows the current canvas.
-    alias: [{ find: /^@napkin\/core$/, replacement: resolve(root, '../packages/core/src/index.ts') }],
+    alias: [{ find: /^@inkspace\/core$/, replacement: resolve(root, '../packages/core/src/index.ts') }],
     dedupe: ['yjs'],
   },
   optimizeDeps: { exclude: ['yjs', 'y-protocols', 'lib0'] },

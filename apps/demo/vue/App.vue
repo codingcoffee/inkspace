@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import { Napkin } from '@napkin/vue'
-import type { NapkinInstance } from '@napkin/core'
+import { Inkspace } from '@inkspace/vue'
+import type { InkspaceInstance } from '@inkspace/core'
 import SelectionBadge from './SelectionBadge.vue'
 import { demoOptions } from '../src/shared'
 
 const options = demoOptions('Vue')
-function onMount(n: NapkinInstance) {
-  ;(window as unknown as { napkin: NapkinInstance }).napkin = n
+function onMount(n: InkspaceInstance) {
+  ;(window as unknown as { inkspace: InkspaceInstance }).inkspace = n
 }
 </script>
 
 <template>
-  <Napkin :options="options" @mount="onMount">
+  <Inkspace :options="options" @mount="onMount">
     <SelectionBadge />
-  </Napkin>
+  </Inkspace>
 </template>

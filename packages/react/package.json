@@ -1,7 +1,7 @@
 {
-  "name": "@napkin/react",
+  "name": "@inkspace/react",
   "version": "0.1.0",
-  "description": "React bindings for napkin: <Napkin/>, hooks, and React-rendered custom shapes.",
+  "description": "React bindings for inkspace: <Inkspace/>, hooks, and React-rendered custom shapes.",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -12,7 +12,7 @@
     }
   },
   "dependencies": {
-    "@napkin/core": "workspace:*"
+    "@inkspace/core": "workspace:*"
   },
   "peerDependencies": {
     "react": ">=18",

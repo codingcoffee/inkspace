@@ -1,5 +1,5 @@
 {
-  "name": "@napkin/website",
+  "name": "@inkspace/website",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -9,7 +9,7 @@
     "preview": "bun --bun x vite preview"
   },
   "dependencies": {
-    "@napkin/core": "workspace:*",
+    "@inkspace/core": "workspace:*",
     "@fontsource-variable/bricolage-grotesque": "5.3.2",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource/caveat": "5.3.1"

@@ -1,6 +1,6 @@
 /**
  * Keyboard shortcuts. One table drives both handling and the help panel.
- * Shortcuts only fire while the canvas has focus, so embedding napkin never
+ * Shortcuts only fire while the canvas has focus, so embedding inkspace never
  * hijacks the host page's keys.
  */
 import { isMac } from '../utils/misc'

@@ -1,14 +1,14 @@
 /**
- * @napkin/server: real-time sync over WebSocket, a REST API for agents and
+ * @inkspace/server: real-time sync over WebSocket, a REST API for agents and
  * integrations, and SQLite/Postgres storage with readable projection tables.
  *
- *   import { createNapkinServer, SqliteStorage } from '@napkin/server'
- *   const napkin = await createNapkinServer({ storage: new SqliteStorage('data/napkin.db') })
- *   Bun.serve({ port: 8787, fetch: napkin.fetch, websocket: napkin.websocket })
+ *   import { createInkspaceServer, SqliteStorage } from '@inkspace/server'
+ *   const inkspace = await createInkspaceServer({ storage: new SqliteStorage('data/inkspace.db') })
+ *   Bun.serve({ port: 8787, fetch: inkspace.fetch, websocket: inkspace.websocket })
  */
 import type { Server, ServerWebSocket, WebSocketHandler } from 'bun'
 import { corsHeaders, errorResponse, HttpError, isHostAllowed, isOriginAllowed, json, type CorsOptions } from './http'
-import { encodeAuthDenied } from '@napkin/core/sync'
+import { encodeAuthDenied } from '@inkspace/core/sync'
 import { handleRest } from './rest'
 import { Room, type RoomOptions } from './room'
 import { PostgresStorage } from './storage/postgres'
@@ -27,7 +27,7 @@ export interface AuthResult {
   canWrite: boolean
 }
 
-export interface NapkinServerOptions {
+export interface InkspaceServerOptions {
   storage: StorageAdapter
   /**
    * Decide who may read or write a document (docId is null for collection
@@ -62,7 +62,7 @@ export interface NapkinServerOptions {
 }
 
 export interface RouteContext {
-  server: NapkinServer
+  server: InkspaceServer
   auth: (docId: string | null, need: 'read' | 'write') => Promise<AuthResult>
 }
 
@@ -81,14 +81,14 @@ const NO_ACCESS: AuthResult = { user: { id: 'anonymous', name: 'Anonymous' }, ca
 
 const isWebSocketUpgrade = (req: Request) => req.headers.get('upgrade')?.toLowerCase() === 'websocket'
 
-export class NapkinServer {
+export class InkspaceServer {
   readonly storage: StorageAdapter
-  readonly options: NapkinServerOptions
+  readonly options: InkspaceServerOptions
   private rooms = new Map<string, Promise<Room>>()
   private idleTimers = new Map<string, ReturnType<typeof setTimeout>>()
   readonly websocket: WebSocketHandler<SocketData>
 
-  constructor(options: NapkinServerOptions) {
+  constructor(options: InkspaceServerOptions) {
     this.options = options
     this.storage = options.storage
     this.websocket = {
@@ -171,7 +171,7 @@ export class NapkinServer {
     let p = this.rooms.get(docId)
     if (!p) {
       p = Room.load(docId, this.storage, {
-        onError: (err) => console.error(`[napkin] storage error in ${docId}`, err),
+        onError: (err) => console.error(`[inkspace] storage error in ${docId}`, err),
         ...this.options.room,
       })
       this.rooms.set(docId, p)
@@ -229,7 +229,7 @@ export class NapkinServer {
       room.addConnection(ws, { readOnly: !auth.canWrite, user: auth.user })
       for (const m of ws.data.backlog.splice(0)) room.handleMessage(ws, m)
     } catch (err) {
-      console.error(`[napkin] failed to open room ${docId}`, err)
+      console.error(`[inkspace] failed to open room ${docId}`, err)
       ws.close(1011, 'failed to load document')
     }
   }
@@ -247,7 +247,7 @@ export class NapkinServer {
       room.handleMessage(ws, data)
     } catch (err) {
       // A malformed frame closes only this connection.
-      console.warn(`[napkin] bad message on ${ws.data.docId}`, err)
+      console.warn(`[inkspace] bad message on ${ws.data.docId}`, err)
       ws.close(1003, 'malformed message')
     }
   }
@@ -273,15 +273,15 @@ function withHeaders(res: Response, headers: Record<string, string>) {
   return res
 }
 
-export async function createNapkinServer(options: NapkinServerOptions): Promise<NapkinServer> {
+export async function createInkspaceServer(options: InkspaceServerOptions): Promise<InkspaceServer> {
   await options.storage.init()
-  return new NapkinServer(options)
+  return new InkspaceServer(options)
 }
 
 /** Pick a storage adapter from a URL: postgres://… or a SQLite file path (default). */
 export function storageFromUrl(url: string | undefined): StorageAdapter {
   if (url && /^postgres(ql)?:\/\//.test(url)) return new PostgresStorage(url)
-  return new SqliteStorage(url?.replace(/^sqlite:\/\//, '') || 'data/napkin.db')
+  return new SqliteStorage(url?.replace(/^sqlite:\/\//, '') || 'data/inkspace.db')
 }
 
 export { Room, PostgresStorage, SqliteStorage, HttpError }

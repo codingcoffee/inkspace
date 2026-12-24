@@ -1,5 +1,5 @@
 {
-  "name": "@napkin/core",
+  "name": "@inkspace/core",
   "version": "0.1.0",
   "description": "Framework-agnostic, AI-native infinite canvas engine",
   "license": "MIT",
@@ -31,7 +31,7 @@
       "source": "./src/ai/index.ts",
       "default": "./dist/ai.js"
     },
-    "./style.css": "./dist/napkin.css"
+    "./style.css": "./dist/inkspace.css"
   },
   "files": [
     "dist",

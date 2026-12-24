@@ -1,5 +1,5 @@
 /**
- * WebSocket provider: keeps a Y.Doc and its Awareness in sync with a napkin
+ * WebSocket provider: keeps a Y.Doc and its Awareness in sync with an inkspace
  * server. Reconnects with jittered backoff; edits made while offline stay in
  * the document and are exchanged on reconnect.
  */
@@ -35,7 +35,7 @@ export interface ProviderEvents extends Record<string, unknown> {
   'auth-denied': string
 }
 
-export class NapkinProvider extends Emitter<ProviderEvents> {
+export class InkspaceProvider extends Emitter<ProviderEvents> {
   readonly doc: Y.Doc
   readonly awareness: Awareness
   readonly docId: string

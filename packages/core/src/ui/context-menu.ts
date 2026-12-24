@@ -76,14 +76,14 @@ export class ContextMenu {
     }
     if (!shapes.length) items.push(...this.extenders.flatMap((x) => x(ed, ids)))
     // A zero-size anchor at the pointer position.
-    const anchor = h('div', { class: 'napkin-ctx-anchor', style: `left:${screen.x}px;top:${screen.y}px` })
+    const anchor = h('div', { class: 'inkspace-ctx-anchor', style: `left:${screen.x}px;top:${screen.y}px` })
     this.root.append(anchor)
     const pop = popover(this.root, anchor, menuList(trimSeparators(items), closePopover), 'right', () => {
       anchor.remove()
       ed.root.focus()
     })
-    pop.el.classList.add('napkin-ctx-menu')
-    ;(pop.el.querySelector('.napkin-menu-item') as HTMLElement | null)?.focus()
+    pop.el.classList.add('inkspace-ctx-menu')
+    ;(pop.el.querySelector('.inkspace-menu-item') as HTMLElement | null)?.focus()
   }
 
   private clip(kind: 'copy' | 'cut') {

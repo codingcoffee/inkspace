@@ -1,6 +1,6 @@
 /**
  * Built-in infrastructure icons for `node` shapes. 24×24 stroke icons drawn
- * for napkin; render with stroke="currentColor" fill="none".
+ * for inkspace; render with stroke="currentColor" fill="none".
  */
 import type { NodeIcon } from '../model/schema'
 

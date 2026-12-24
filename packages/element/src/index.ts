@@ -1,25 +1,25 @@
 /**
- * <napkin-canvas>: napkin as a custom element, usable from plain HTML or any
+ * <inkspace-canvas>: inkspace as a custom element, usable from plain HTML or any
  * framework that renders DOM.
  *
- *   <napkin-canvas server="wss://example.com/sync" doc="team-board" user-name="Ada"></napkin-canvas>
+ *   <inkspace-canvas server="wss://example.com/sync" doc="team-board" user-name="Ada"></inkspace-canvas>
  *
  * Attributes: server, doc, theme, readonly, user-name, user-color, grid,
  * ui ("false" for a bare canvas), ai ("server" | "mock").
  * For anything else set `.options` before the element connects.
- * Events: `napkin-ready` (detail: the instance), `napkin-change` (detail: StoreChange).
+ * Events: `inkspace-ready` (detail: the instance), `inkspace-change` (detail: StoreChange).
  */
-import { createNapkin, httpAdapter, mockAdapter, type NapkinInstance, type NapkinOptions } from '@napkin/core'
+import { createInkspace, httpAdapter, mockAdapter, type InkspaceInstance, type InkspaceOptions } from '@inkspace/core'
 
 const REMOUNT_ATTRS = ['server', 'doc', 'ui', 'ai', 'user-name', 'user-color']
 const LIVE_ATTRS = ['theme', 'readonly', 'grid']
 
-export class NapkinCanvasElement extends HTMLElement {
+export class InkspaceCanvasElement extends HTMLElement {
   static observedAttributes = [...REMOUNT_ATTRS, ...LIVE_ATTRS]
 
   /** Extra options merged under the attributes (set before connecting). */
-  options: NapkinOptions = {}
-  private inst: NapkinInstance | null = null
+  options: InkspaceOptions = {}
+  private inst: InkspaceInstance | null = null
   private host: HTMLDivElement
   private pending = false
 
@@ -27,14 +27,14 @@ export class NapkinCanvasElement extends HTMLElement {
     super()
     const shadow = this.attachShadow({ mode: 'open' })
     const style = document.createElement('style')
-    style.textContent = ':host{display:block;position:relative;width:100%;height:100%;min-height:240px;contain:strict}.napkin-host{position:absolute;inset:0}'
+    style.textContent = ':host{display:block;position:relative;width:100%;height:100%;min-height:240px;contain:strict}.inkspace-host{position:absolute;inset:0}'
     this.host = document.createElement('div')
-    this.host.className = 'napkin-host'
+    this.host.className = 'inkspace-host'
     shadow.append(style, this.host)
   }
 
-  /** The mounted napkin (editor, ui, provider), once connected. */
-  get napkin(): NapkinInstance | null {
+  /** The mounted inkspace (editor, ui, provider), once connected. */
+  get inkspace(): InkspaceInstance | null {
     return this.inst
   }
 
@@ -73,9 +73,9 @@ export class NapkinCanvasElement extends HTMLElement {
     })
   }
 
-  private resolveOptions(): NapkinOptions {
+  private resolveOptions(): InkspaceOptions {
     const attr = (n: string) => this.getAttribute(n)
-    const o: NapkinOptions = { ...this.options }
+    const o: InkspaceOptions = { ...this.options }
     const server = attr('server')
     const doc = attr('doc')
     if (server && doc) o.sync = { url: absoluteWs(server), docId: doc }
@@ -98,14 +98,14 @@ export class NapkinCanvasElement extends HTMLElement {
 
   private mount() {
     if (this.inst) return
-    this.inst = createNapkin(this.host, this.resolveOptions())
-    const off = this.inst.editor.store.on('change', (change) => this.dispatchEvent(new CustomEvent('napkin-change', { detail: change })))
+    this.inst = createInkspace(this.host, this.resolveOptions())
+    const off = this.inst.editor.store.on('change', (change) => this.dispatchEvent(new CustomEvent('inkspace-change', { detail: change })))
     const destroy = this.inst.destroy
     this.inst.destroy = () => {
       off()
       destroy()
     }
-    this.dispatchEvent(new CustomEvent('napkin-ready', { detail: this.inst }))
+    this.dispatchEvent(new CustomEvent('inkspace-ready', { detail: this.inst }))
   }
 
   private unmount() {
@@ -123,7 +123,7 @@ function absoluteWs(url: string) {
   return u.toString().replace(/\/$/, '')
 }
 
-/** The AI proxy lives next to the sync endpoint on a napkin server. */
+/** The AI proxy lives next to the sync endpoint on an inkspace server. */
 function aiUrl(server: string | null) {
   if (!server) return '/api/ai'
   const u = new URL(server, location.href)
@@ -132,14 +132,14 @@ function aiUrl(server: string | null) {
   return u.toString()
 }
 
-export function defineNapkinElement(tag = 'napkin-canvas') {
-  if (!customElements.get(tag)) customElements.define(tag, class extends NapkinCanvasElement {})
+export function defineInkspaceElement(tag = 'inkspace-canvas') {
+  if (!customElements.get(tag)) customElements.define(tag, class extends InkspaceCanvasElement {})
 }
 
-defineNapkinElement()
+defineInkspaceElement()
 
 declare global {
   interface HTMLElementTagNameMap {
-    'napkin-canvas': NapkinCanvasElement
+    'inkspace-canvas': InkspaceCanvasElement
   }
 }

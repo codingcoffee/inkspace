@@ -1,21 +1,21 @@
 /**
- * @napkin/react: a thin React layer over @napkin/core.
+ * @inkspace/react: a thin React layer over @inkspace/core.
  *
- *   <Napkin sync={{ url, docId }} user={{ name }} onMount={(n) => …} />
+ *   <Inkspace sync={{ url, docId }} user={{ name }} onMount={(n) => …} />
  *
- * Inside <Napkin>, children can use useEditor() / useValue(signal) to build
+ * Inside <Inkspace>, children can use useEditor() / useValue(signal) to build
  * custom UI around the canvas.
  */
 import {
-  createNapkin,
+  createInkspace,
   defineShape,
   type Editor,
-  type NapkinInstance,
-  type NapkinOptions,
+  type InkspaceInstance,
+  type InkspaceOptions,
   type ReadSignal,
   type ShapeUtil,
   type AnyShape,
-} from '@napkin/core'
+} from '@inkspace/core'
 import {
   createContext,
   useCallback,
@@ -31,13 +31,13 @@ import {
 } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
-const NapkinContext = createContext<NapkinInstance | null>(null)
+const InkspaceContext = createContext<InkspaceInstance | null>(null)
 
-export interface NapkinProps extends NapkinOptions {
+export interface InkspaceProps extends InkspaceOptions {
   className?: string
   style?: CSSProperties
   /** Called once the canvas is mounted (and again if it is re-created for a new document). */
-  onMount?: (instance: NapkinInstance) => void | (() => void)
+  onMount?: (instance: InkspaceInstance) => void | (() => void)
   /** Rendered over the canvas, with access to useEditor(). */
   children?: ReactNode
 }
@@ -47,9 +47,9 @@ export interface NapkinProps extends NapkinOptions {
  * re-creates it; `theme` and `readOnly` are applied live; other options are
  * read at mount.
  */
-export function Napkin({ className, style, onMount, children, ...options }: NapkinProps) {
+export function Inkspace({ className, style, onMount, children, ...options }: InkspaceProps) {
   const ref = useRef<HTMLDivElement>(null)
-  const [instance, setInstance] = useState<NapkinInstance | null>(null)
+  const [instance, setInstance] = useState<InkspaceInstance | null>(null)
   const optionsRef = useRef(options)
   optionsRef.current = options
   const onMountRef = useRef(onMount)
@@ -57,7 +57,7 @@ export function Napkin({ className, style, onMount, children, ...options }: Napk
   const key = `${options.sync?.url ?? ''}|${options.sync?.docId ?? ''}`
 
   useLayoutEffect(() => {
-    const inst = createNapkin(ref.current!, optionsRef.current)
+    const inst = createInkspace(ref.current!, optionsRef.current)
     setInstance(inst)
     const cleanup = onMountRef.current?.(inst)
     return () => {
@@ -67,7 +67,7 @@ export function Napkin({ className, style, onMount, children, ...options }: Napk
     }
   }, [key])
 
-  // Follow later changes of the theme prop. The initial value already went into createNapkin,
+  // Follow later changes of the theme prop. The initial value already went into createInkspace,
   // where a theme the user picked (and that was remembered) takes precedence.
   const themeRef = useRef(options.theme)
   useEffect(() => {
@@ -81,24 +81,24 @@ export function Napkin({ className, style, onMount, children, ...options }: Napk
 
   return (
     <div ref={ref} className={className} style={{ position: 'relative', width: '100%', height: '100%', ...style }}>
-      {instance && children ? <NapkinContext.Provider value={instance}>{children}</NapkinContext.Provider> : null}
+      {instance && children ? <InkspaceContext.Provider value={instance}>{children}</InkspaceContext.Provider> : null}
     </div>
   )
 }
 
-/** The napkin instance of the nearest <Napkin>. */
-export function useNapkin(): NapkinInstance {
-  const inst = useContext(NapkinContext)
-  if (!inst) throw new Error('useNapkin() must be used inside <Napkin>')
+/** The inkspace instance of the nearest <Inkspace>. */
+export function useInkspace(): InkspaceInstance {
+  const inst = useContext(InkspaceContext)
+  if (!inst) throw new Error('useInkspace() must be used inside <Inkspace>')
   return inst
 }
 
-/** The editor of the nearest <Napkin>. */
+/** The editor of the nearest <Inkspace>. */
 export function useEditor(): Editor {
-  return useNapkin().editor
+  return useInkspace().editor
 }
 
-/** Subscribe a component to a napkin signal: `const tool = useValue(editor.tool)`. */
+/** Subscribe a component to an inkspace signal: `const tool = useValue(editor.tool)`. */
 export function useValue<T>(signal: ReadSignal<T>): T {
   const subscribe = useCallback((onChange: () => void) => signal.subscribe(() => onChange()), [signal])
   const get = useCallback(() => signal.peek(), [signal])
@@ -114,7 +114,7 @@ export interface ReactShapeProps<S extends AnyShape = AnyShape> {
 
 /**
  * A custom shape rendered by a React component. Geometry, hit-testing,
- * selection and sync come from napkin; the component draws the inside.
+ * selection and sync come from inkspace; the component draws the inside.
  */
 export function defineReactShape<S extends AnyShape = AnyShape>(
   def: Omit<ShapeUtil<S>, 'mount' | 'update' | 'unmount'> & { component: ComponentType<ReactShapeProps<S>> },
@@ -125,7 +125,7 @@ export function defineReactShape<S extends AnyShape = AnyShape>(
     ...rest,
     mount(el, shape, ctx) {
       const host = document.createElement('div')
-      host.className = 'napkin-react-shape'
+      host.className = 'inkspace-react-shape'
       host.style.cssText = 'position:absolute;inset:0'
       el.append(host)
       const root = createRoot(host)
@@ -144,4 +144,4 @@ export function defineReactShape<S extends AnyShape = AnyShape>(
   })
 }
 
-export type { NapkinInstance, NapkinOptions, Editor } from '@napkin/core'
+export type { InkspaceInstance, InkspaceOptions, Editor } from '@inkspace/core'

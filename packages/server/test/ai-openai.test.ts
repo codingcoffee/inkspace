@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { createAIRoute, createNapkinServer, openAICompatibleProvider, providerFromEnv, SqliteStorage } from '../src'
+import { createAIRoute, createInkspaceServer, openAICompatibleProvider, providerFromEnv, SqliteStorage } from '../src'
 
 // A stand-in for an OpenAI-compatible /chat/completions endpoint that streams text and a tool call in pieces.
 let upstreamReq: { auth: string | null; path: string; body: any } | null = null
@@ -28,8 +28,8 @@ let base = ''
 let http: ReturnType<typeof Bun.serve>
 beforeAll(async () => {
   const provider = openAICompatibleProvider({ baseUrl: `http://127.0.0.1:${upstream.port}/v1/`, apiKey: 'test-key-not-real', model: 'test-model' })
-  const napkin = await createNapkinServer({ storage: new SqliteStorage(), routes: [createAIRoute({ provider })] })
-  http = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: napkin.fetch, websocket: napkin.websocket })
+  const inkspace = await createInkspaceServer({ storage: new SqliteStorage(), routes: [createAIRoute({ provider })] })
+  http = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: inkspace.fetch, websocket: inkspace.websocket })
   base = `http://127.0.0.1:${http.port}`
 })
 afterAll(() => {
@@ -46,7 +46,7 @@ async function readEvents(res: Response) {
 }
 
 describe('OpenAI-compatible provider', () => {
-  test('streams text and tool calls back in napkin block format', async () => {
+  test('streams text and tool calls back in inkspace block format', async () => {
     const events = await readEvents(await post([{ role: 'user', content: 'draw a to b' }]))
     expect(events.filter((e) => e.type === 'text').map((e) => e.text).join('')).toBe('Drawing it.')
     // Reasoning streams as progress but never becomes part of the message.
@@ -133,17 +133,17 @@ describe('OpenAI-compatible provider', () => {
 
 describe('providerFromEnv', () => {
   test('picks the OpenAI-compatible provider when OPENAI_BASE_URL is set', () => {
-    const p = providerFromEnv({ OPENAI_BASE_URL: 'https://llm.example.com/v1', NAPKIN_AI_MODEL: 'my-model' })
+    const p = providerFromEnv({ OPENAI_BASE_URL: 'https://llm.example.com/v1', INKSPACE_AI_MODEL: 'my-model' })
     expect([p.name, p.model, p.configured()]).toEqual(['openai-compatible', 'my-model', true])
   })
   test('the OpenAI-compatible provider needs a model', () => {
-    expect(providerFromEnv({ NAPKIN_AI_PROVIDER: 'openai' }).configured()).toBe(false)
+    expect(providerFromEnv({ INKSPACE_AI_PROVIDER: 'openai' }).configured()).toBe(false)
   })
   test('defaults to Claude, off without credentials', () => {
     const p = providerFromEnv({})
     expect([p.name, p.model]).toEqual(['anthropic', 'claude-opus-5-5'])
   })
   test('rejects unknown providers', () => {
-    expect(() => providerFromEnv({ NAPKIN_AI_PROVIDER: 'nope' })).toThrow()
+    expect(() => providerFromEnv({ INKSPACE_AI_PROVIDER: 'nope' })).toThrow()
   })
 })

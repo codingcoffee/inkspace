@@ -1,6 +1,6 @@
 /**
  * Style tables and themes. Themes are plain data turned into CSS custom
- * properties on the editor root, so hosts can restyle napkin with CSS alone.
+ * properties on the editor root, so hosts can restyle inkspace with CSS alone.
  */
 import type { Color, Font, Size } from '../model/schema'
 
@@ -10,10 +10,10 @@ export const STICKY_FONT_SIZE: Record<Size, number> = { s: 16, m: 21, l: 28, xl:
 export const ARROW_LABEL_SIZE: Record<Size, number> = { s: 13, m: 15, l: 18, xl: 22 }
 
 export const FONT_FAMILY: Record<Font, string> = {
-  sans: 'var(--napkin-font-sans)',
-  serif: 'var(--napkin-font-serif)',
-  mono: 'var(--napkin-font-mono)',
-  hand: 'var(--napkin-font-hand)',
+  sans: 'var(--inkspace-font-sans)',
+  serif: 'var(--inkspace-font-serif)',
+  mono: 'var(--inkspace-font-mono)',
+  hand: 'var(--inkspace-font-hand)',
 }
 
 export interface ColorSwatch {
@@ -148,16 +148,16 @@ export const THEMES: Record<string, Theme> = { light: lightTheme, dark: darkThem
 export function themeToCss(t: Theme): Record<string, string> {
   const vars: Record<string, string> = {}
   for (const [name, c] of Object.entries(t.colors)) {
-    vars[`--napkin-${name}`] = c.solid
-    vars[`--napkin-${name}-semi`] = c.semi
-    vars[`--napkin-${name}-on`] = c.onSolid
+    vars[`--inkspace-${name}`] = c.solid
+    vars[`--inkspace-${name}-semi`] = c.semi
+    vars[`--inkspace-${name}-on`] = c.onSolid
   }
   const kebab = (s: string) => s.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)
-  for (const [k, v] of Object.entries(t.ui)) vars[`--napkin-${kebab(k)}`] = v
-  for (const [k, v] of Object.entries(t.fonts)) vars[`--napkin-font-${k}`] = v
+  for (const [k, v] of Object.entries(t.ui)) vars[`--inkspace-${kebab(k)}`] = v
+  for (const [k, v] of Object.entries(t.fonts)) vars[`--inkspace-font-${k}`] = v
   return vars
 }
 
-export const colorVar = (c: Color) => `var(--napkin-${c})`
-export const semiVar = (c: Color) => `var(--napkin-${c}-semi)`
-export const onSolidVar = (c: Color) => `var(--napkin-${c}-on)`
+export const colorVar = (c: Color) => `var(--inkspace-${c})`
+export const semiVar = (c: Color) => `var(--inkspace-${c}-semi)`
+export const onSolidVar = (c: Color) => `var(--inkspace-${c}-on)`

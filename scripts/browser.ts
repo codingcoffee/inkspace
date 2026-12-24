@@ -141,7 +141,7 @@ export class Browser {
   private constructor(private proc: Subprocess, private conn: Connection, private profile: string) {}
 
   static async launch(port = 9420 + Math.floor(Math.random() * 400)): Promise<Browser> {
-    const profile = mkdtempSync(join(tmpdir(), 'napkin-ff-'))
+    const profile = mkdtempSync(join(tmpdir(), 'inkspace-ff-'))
     await Bun.write(join(profile, 'user.js'), [
       'user_pref("remote.active-protocols", 1);',
       'user_pref("browser.shell.checkDefaultBrowser", false);',

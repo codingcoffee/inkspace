@@ -60,17 +60,17 @@ export class MarkdownEditor {
     private opts: MarkdownEditorOptions,
   ) {
     const el = (this.el = document.createElement('div'))
-    el.className = `napkin-md-editor ${opts.className ?? ''}`
+    el.className = `inkspace-md-editor ${opts.className ?? ''}`
     this.highlight = document.createElement('div')
-    this.highlight.className = 'napkin-md-surface napkin-md-highlight'
+    this.highlight.className = 'inkspace-md-surface inkspace-md-highlight'
     this.highlight.setAttribute('aria-hidden', 'true')
     this.caretLayer = document.createElement('div')
-    this.caretLayer.className = 'napkin-md-carets'
+    this.caretLayer.className = 'inkspace-md-carets'
     this.mirror = document.createElement('div')
-    this.mirror.className = 'napkin-md-surface napkin-md-mirror'
+    this.mirror.className = 'inkspace-md-surface inkspace-md-mirror'
     this.mirror.setAttribute('aria-hidden', 'true')
     const ta = (this.textarea = document.createElement('textarea'))
-    ta.className = 'napkin-md-surface napkin-md-input'
+    ta.className = 'inkspace-md-surface inkspace-md-input'
     ta.spellcheck = true
     ta.placeholder = opts.placeholder ?? ''
     ta.setAttribute('aria-label', opts.placeholder || 'Markdown text')
@@ -241,7 +241,7 @@ export class MarkdownEditor {
       marker.textContent = '\u200b'
       this.mirror.append(marker)
       const caret = document.createElement('div')
-      caret.className = 'napkin-md-remote-caret'
+      caret.className = 'inkspace-md-remote-caret'
       caret.style.setProperty('--caret-color', c.color)
       caret.style.transform = `translate(${marker.offsetLeft}px, ${marker.offsetTop}px)`
       caret.style.height = `${marker.offsetHeight || 20}px`

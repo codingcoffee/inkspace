@@ -14,7 +14,7 @@ const SHOW_DELAY_MS = 450
 const WARM_MS = 400
 const GAP = 8
 /** Inside menus and popovers, only icon-only items get tips (labelled items already say what they are). */
-const SKIP = '.napkin-popover, .napkin-menu'
+const SKIP = '.inkspace-popover, .inkspace-menu'
 
 let uid = 0
 
@@ -26,7 +26,7 @@ export class Tooltips {
   private offs: (() => void)[] = []
 
   constructor(private layer: HTMLElement) {
-    this.tip = h('div', { class: 'napkin-tip', id: `napkin-tip-${++uid}`, role: 'tooltip', hidden: true })
+    this.tip = h('div', { class: 'inkspace-tip', id: `inkspace-tip-${++uid}`, role: 'tooltip', hidden: true })
     layer.append(this.tip)
     const on = <K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void, opts?: AddEventListenerOptions) => {
       layer.addEventListener(type, fn as EventListener, opts)
@@ -88,7 +88,7 @@ export class Tooltips {
     const r = el.getBoundingClientRect()
     const t = this.tip.getBoundingClientRect()
     // Bars along the top edge show tips below; everything else above, unless there's no room.
-    const preferBelow = !!el.closest('.napkin-top-left, .napkin-top-right, .napkin-side')
+    const preferBelow = !!el.closest('.inkspace-top-left, .inkspace-top-right, .inkspace-side')
     const roomAbove = r.top - box.top >= t.height + GAP + 4
     const roomBelow = box.bottom - r.bottom >= t.height + GAP + 4
     const below = preferBelow ? roomBelow || !roomAbove : !roomAbove && roomBelow

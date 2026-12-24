@@ -38,7 +38,7 @@ export class Renderer {
 
   constructor(private editor: Editor) {
     this.grid = document.createElement('div')
-    this.grid.className = 'napkin-grid'
+    this.grid.className = 'inkspace-grid'
     editor.canvas.prepend(this.grid)
   }
 
@@ -176,7 +176,7 @@ export class Renderer {
 
   private mount(s: AnyShape): Entry {
     const el = document.createElement('div')
-    el.className = 'napkin-shape'
+    el.className = 'inkspace-shape'
     el.dataset.shapeId = s.id
     el.dataset.type = s.type
     const util = this.editor.getUtil(s.type)

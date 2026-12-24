@@ -1,5 +1,5 @@
 /**
- * Mermaid flowchart interop. Agents know Mermaid well, so napkin can import a
+ * Mermaid flowchart interop. Agents know Mermaid well, so inkspace can import a
  * flowchart into real, editable shapes (auto-laid-out) and export a page back.
  *
  * Supported: `flowchart|graph` with direction, node shapes [], (), ([]), (()),
@@ -12,7 +12,7 @@ import type { LayoutDirection } from '../layout'
 import { indexBetween } from '../utils/fractional'
 import { applyOps, type Op } from './ops'
 import type { AnyShape, Terminal } from './schema'
-import type { NapkinStore } from './store'
+import type { InkspaceStore } from './store'
 
 export interface MermaidNode {
   id: string
@@ -205,7 +205,7 @@ export interface ImportMermaidOptions {
 }
 
 /** Turn a Mermaid flowchart into shapes, arrows and frames. Returns created ids. */
-export function importMermaid(store: NapkinStore, source: string, opts: ImportMermaidOptions = {}): { ids: Record<string, string>; created: string[] } {
+export function importMermaid(store: InkspaceStore, source: string, opts: ImportMermaidOptions = {}): { ids: Record<string, string>; created: string[] } {
   const graph = parseMermaid(source)
   const ops: Op[] = []
   for (const n of graph.nodes.values()) ops.push({ op: 'create', shape: { id: `$${n.id}`, type: n.type, text: n.label } })
@@ -241,7 +241,7 @@ export function importMermaid(store: NapkinStore, source: string, opts: ImportMe
 }
 
 /** A z-index just below the lowest member, so the frame renders behind its children. */
-function indexBelow(store: NapkinStore, members: AnyShape[]): string {
+function indexBelow(store: InkspaceStore, members: AnyShape[]): string {
   const min = members.reduce((m, s) => (s.index < m ? s.index : m), members[0]!.index)
   let prev: string | null = null
   for (const s of store.getPageShapes(members[0]!.pageId)) if (!s.parentId && s.index < min && (prev === null || s.index > prev)) prev = s.index
@@ -264,7 +264,7 @@ const SHAPE_SYNTAX: Record<string, [string, string]> = {
 const escapeLabel = (s: string) => `"${s.replace(/"/g, '#quot;').replace(/\n/g, '<br/>')}"`
 
 /** Export a page's diagram (labelled shapes + bound arrows + frames) as a Mermaid flowchart. */
-export function exportMermaid(store: NapkinStore, pageId: string, direction: LayoutDirection = 'TB'): string {
+export function exportMermaid(store: InkspaceStore, pageId: string, direction: LayoutDirection = 'TB'): string {
   const shapes = store.getPageShapes(pageId)
   const ids = new Map<string, string>()
   let n = 0

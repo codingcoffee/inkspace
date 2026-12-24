@@ -3,10 +3,10 @@ import '@fontsource-variable/jetbrains-mono'
 import '@fontsource/caveat/500.css'
 import '@fontsource/caveat/700.css'
 import './style.css'
-import { applyOps, createNapkin, lightTheme, type NapkinInstance, type Theme } from '@napkin/core'
+import { applyOps, createInkspace, lightTheme, type InkspaceInstance, type Theme } from '@inkspace/core'
 import { agentOps, heroOps } from './boards'
 
-/** napkin's light theme, re-inked: ballpoint blue for "black", transparent paper. */
+/** inkspace's light theme, re-inked: ballpoint blue for "black", transparent paper. */
 const paper: Theme = {
   ...lightTheme,
   name: 'site',
@@ -39,28 +39,28 @@ function wheelGate(figure: HTMLElement) {
   }, { capture: true })
   figure.addEventListener('pointerdown', () => figure.classList.add('is-awake'), { capture: true })
   document.addEventListener('pointerdown', (e) => {
-    if (!figure.contains(e.target as Node) && !(e.target as Element).closest?.('.napkin-popover')) figure.classList.remove('is-awake')
+    if (!figure.contains(e.target as Node) && !(e.target as Element).closest?.('.inkspace-popover')) figure.classList.remove('is-awake')
   })
 }
 
-function mountHero(): NapkinInstance {
+function mountHero(): InkspaceInstance {
   const el = document.getElementById('hero-board')!
-  const napkin = createNapkin(el, {
+  const inkspace = createInkspace(el, {
     theme: paper,
     showGrid: false,
     user: SITE_USER,
     ui: { minimap: false, menu: false, presence: false, comments: true },
   })
-  const page = napkin.editor.pageId.peek()
+  const page = inkspace.editor.pageId.peek()
   // Seeded outside the undo history, so "undo" starts from the sketch.
-  applyOps(napkin.editor.store, heroOps, { pageId: page, origin: 'seed', author: { id: 'ada', name: 'Ada' } })
-  fit(napkin)
+  applyOps(inkspace.editor.store, heroOps, { pageId: page, origin: 'seed', author: { id: 'ada', name: 'Ada' } })
+  fit(inkspace)
   wheelGate(el.closest('figure')!)
-  return napkin
+  return inkspace
 }
 
-function fit(napkin: NapkinInstance) {
-  const ed = napkin.editor
+function fit(inkspace: InkspaceInstance) {
+  const ed = inkspace.editor
   const once = () => {
     const { w } = ed.viewportSize.peek()
     if (!w) return requestAnimationFrame(once)
@@ -89,12 +89,12 @@ function mountAgentDemo() {
   const figure = el.closest('figure')!
   const empty = document.getElementById('agent-empty')!
   const button = document.getElementById('apply-ops') as HTMLButtonElement
-  const napkin = createNapkin(el, { theme: paper, showGrid: false, user: SITE_USER, ui: false })
+  const inkspace = createInkspace(el, { theme: paper, showGrid: false, user: SITE_USER, ui: false })
   wheelGate(figure)
 
   let applied = false
   button.addEventListener('click', () => {
-    const ed = napkin.editor
+    const ed = inkspace.editor
     if (applied) {
       ed.deleteShapes(ed.getPageShapes().map((s) => s.id))
       applied = false
@@ -161,7 +161,7 @@ function mountCopy() {
 const playground = import.meta.env.VITE_PLAYGROUND_URL as string | undefined
 if (playground) document.getElementById('playground')!.setAttribute('href', playground)
 
-;(window as unknown as { napkin: NapkinInstance }).napkin = mountHero()
+;(window as unknown as { inkspace: InkspaceInstance }).inkspace = mountHero()
 mountAgentDemo()
 mountTabs()
 mountCopy()

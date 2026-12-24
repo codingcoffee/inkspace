@@ -1,13 +1,13 @@
 # Data model
 
-A napkin document is a list of flat, readable JSON records kept in a
+An inkspace document is a list of flat, readable JSON records kept in a
 [Yjs](https://yjs.dev) CRDT. The same records show up in four places:
 
 | Where | Shape | Used by |
 | --- | --- | --- |
-| In the browser | `Y.Doc` → `NapkinStore` (`editor.store`) | the editor, adapters |
+| In the browser | `Y.Doc` → `InkspaceStore` (`editor.store`) | the editor, adapters |
 | Over the wire | Yjs updates on `/sync/:docId` | live collaboration |
-| In the database | update log + snapshot, plus readable `napkin_*` tables | SQL, backups |
+| In the database | update log + snapshot, plus readable `inkspace_*` tables | SQL, backups |
 | For agents | JSON ops in, text/JSON/Markdown/Mermaid out | REST, MCP, the AI panel |
 
 Every write, whether from a person, the REST API, MCP or the AI panel, goes through the
@@ -115,25 +115,25 @@ someone's comment.
 
 `packages/core/src/model/schema.ts` is the single source of truth. It also produces the
 JSON Schema that REST, MCP and the AI panel validate against. You can fetch it from a
-running server at `GET /api/schema`, or import `opsSchema` from `@napkin/core`.
+running server at `GET /api/schema`, or import `opsSchema` from `@inkspace/core`.
 
 ## Storage
 
-`@napkin/server` stores documents through a `StorageAdapter`. Two adapters are included:
+`@inkspace/server` stores documents through a `StorageAdapter`. Two adapters are included:
 
-- `SqliteStorage` (`bun:sqlite`) is the default, using the file `data/napkin.db`.
-- `PostgresStorage` (`Bun.sql`) is used when `NAPKIN_DB_URL=postgres://…`.
+- `SqliteStorage` (`bun:sqlite`) is the default, using the file `data/inkspace.db`.
+- `PostgresStorage` (`Bun.sql`) is used when `INKSPACE_DB_URL=postgres://…`.
 
 Both create the same tables, and every statement is parameterized.
 
 | Table | Contents |
 | --- | --- |
-| `napkin_documents` | id, name, timestamps |
-| `napkin_updates` | append-only log of Yjs updates |
-| `napkin_snapshots` | compacted document state; the log is folded into it every 200 updates |
-| `napkin_pages` | one row per page (projection) |
-| `napkin_shapes` | one row per shape: `type, page_id, parent_id, x, y, w, h, text, props, meta` (projection) |
-| `napkin_comments` | one row per thread with its messages (projection) |
+| `inkspace_documents` | id, name, timestamps |
+| `inkspace_updates` | append-only log of Yjs updates |
+| `inkspace_snapshots` | compacted document state; the log is folded into it every 200 updates |
+| `inkspace_pages` | one row per page (projection) |
+| `inkspace_shapes` | one row per shape: `type, page_id, parent_id, x, y, w, h, text, props, meta` (projection) |
+| `inkspace_comments` | one row per thread with its messages (projection) |
 
 The update log and snapshot are the source of truth. The `pages`, `shapes` and `comments`
 tables are **projections**: the server rewrites them after changes (debounced), so they
@@ -141,7 +141,7 @@ are always plain rows you can query:
 
 ```sql
 select type, text
-from napkin_shapes
+from inkspace_shapes
 where doc_id = 'roadmap' and text ilike '%postgres%';
 ```
 

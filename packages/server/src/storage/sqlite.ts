@@ -6,33 +6,33 @@ import type { CommentRow, DocumentInfo, PageRow, ProjectionDelta, ShapeQuery, Sh
 
 const MIGRATIONS = [
   /* sql */ `
-  CREATE TABLE IF NOT EXISTS napkin_documents (
+  CREATE TABLE IF NOT EXISTS inkspace_documents (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   );
-  CREATE TABLE IF NOT EXISTS napkin_updates (
+  CREATE TABLE IF NOT EXISTS inkspace_updates (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
-    doc_id TEXT NOT NULL REFERENCES napkin_documents(id) ON DELETE CASCADE,
+    doc_id TEXT NOT NULL REFERENCES inkspace_documents(id) ON DELETE CASCADE,
     data BLOB NOT NULL,
     created_at INTEGER NOT NULL
   );
-  CREATE INDEX IF NOT EXISTS napkin_updates_doc ON napkin_updates(doc_id, seq);
-  CREATE TABLE IF NOT EXISTS napkin_snapshots (
-    doc_id TEXT PRIMARY KEY REFERENCES napkin_documents(id) ON DELETE CASCADE,
+  CREATE INDEX IF NOT EXISTS inkspace_updates_doc ON inkspace_updates(doc_id, seq);
+  CREATE TABLE IF NOT EXISTS inkspace_snapshots (
+    doc_id TEXT PRIMARY KEY REFERENCES inkspace_documents(id) ON DELETE CASCADE,
     state BLOB NOT NULL,
     updated_at INTEGER NOT NULL
   );
-  CREATE TABLE IF NOT EXISTS napkin_pages (
-    doc_id TEXT NOT NULL REFERENCES napkin_documents(id) ON DELETE CASCADE,
+  CREATE TABLE IF NOT EXISTS inkspace_pages (
+    doc_id TEXT NOT NULL REFERENCES inkspace_documents(id) ON DELETE CASCADE,
     id TEXT NOT NULL,
     name TEXT NOT NULL,
     idx TEXT NOT NULL,
     PRIMARY KEY (doc_id, id)
   );
-  CREATE TABLE IF NOT EXISTS napkin_shapes (
-    doc_id TEXT NOT NULL REFERENCES napkin_documents(id) ON DELETE CASCADE,
+  CREATE TABLE IF NOT EXISTS inkspace_shapes (
+    doc_id TEXT NOT NULL REFERENCES inkspace_documents(id) ON DELETE CASCADE,
     id TEXT NOT NULL,
     page_id TEXT NOT NULL,
     parent_id TEXT,
@@ -47,10 +47,10 @@ const MIGRATIONS = [
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (doc_id, id)
   );
-  CREATE INDEX IF NOT EXISTS napkin_shapes_page ON napkin_shapes(doc_id, page_id);
-  CREATE INDEX IF NOT EXISTS napkin_shapes_type ON napkin_shapes(doc_id, type);
-  CREATE TABLE IF NOT EXISTS napkin_comments (
-    doc_id TEXT NOT NULL REFERENCES napkin_documents(id) ON DELETE CASCADE,
+  CREATE INDEX IF NOT EXISTS inkspace_shapes_page ON inkspace_shapes(doc_id, page_id);
+  CREATE INDEX IF NOT EXISTS inkspace_shapes_type ON inkspace_shapes(doc_id, type);
+  CREATE TABLE IF NOT EXISTS inkspace_comments (
+    doc_id TEXT NOT NULL REFERENCES inkspace_documents(id) ON DELETE CASCADE,
     id TEXT NOT NULL,
     page_id TEXT,
     shape_id TEXT,
@@ -77,13 +77,13 @@ export class SqliteStorage implements StorageAdapter {
   }
 
   async init() {
-    this.db.exec('CREATE TABLE IF NOT EXISTS napkin_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)')
-    const done = new Set((this.db.query('SELECT version FROM napkin_migrations').all() as Row[]).map((r) => Number(r.version)))
+    this.db.exec('CREATE TABLE IF NOT EXISTS inkspace_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)')
+    const done = new Set((this.db.query('SELECT version FROM inkspace_migrations').all() as Row[]).map((r) => Number(r.version)))
     MIGRATIONS.forEach((sql, i) => {
       if (done.has(i + 1)) return
       this.db.transaction(() => {
         this.db.exec(sql)
-        this.db.query('INSERT INTO napkin_migrations (version, applied_at) VALUES (?, ?)').run(i + 1, Date.now())
+        this.db.query('INSERT INTO inkspace_migrations (version, applied_at) VALUES (?, ?)').run(i + 1, Date.now())
       })()
     })
   }
@@ -93,50 +93,50 @@ export class SqliteStorage implements StorageAdapter {
   }
 
   async listDocuments(): Promise<DocumentInfo[]> {
-    return (this.db.query('SELECT id, name, created_at, updated_at FROM napkin_documents ORDER BY updated_at DESC').all() as Row[]).map(toDoc)
+    return (this.db.query('SELECT id, name, created_at, updated_at FROM inkspace_documents ORDER BY updated_at DESC').all() as Row[]).map(toDoc)
   }
 
   async getDocument(id: string) {
-    const row = this.db.query('SELECT id, name, created_at, updated_at FROM napkin_documents WHERE id = ?').get(id) as Row | null
+    const row = this.db.query('SELECT id, name, created_at, updated_at FROM inkspace_documents WHERE id = ?').get(id) as Row | null
     return row ? toDoc(row) : null
   }
 
   async createDocument(id: string, name: string) {
     const now = Date.now()
-    this.db.query('INSERT INTO napkin_documents (id, name, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING').run(id, name, now, now)
+    this.db.query('INSERT INTO inkspace_documents (id, name, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING').run(id, name, now, now)
     return (await this.getDocument(id))!
   }
 
   async renameDocument(id: string, name: string) {
-    this.db.query('UPDATE napkin_documents SET name = ?, updated_at = ? WHERE id = ?').run(name, Date.now(), id)
+    this.db.query('UPDATE inkspace_documents SET name = ?, updated_at = ? WHERE id = ?').run(name, Date.now(), id)
   }
 
   async deleteDocument(id: string) {
-    this.db.query('DELETE FROM napkin_documents WHERE id = ?').run(id)
+    this.db.query('DELETE FROM inkspace_documents WHERE id = ?').run(id)
   }
 
   async loadState(id: string): Promise<StoredState> {
-    const snap = this.db.query('SELECT state FROM napkin_snapshots WHERE doc_id = ?').get(id) as Row | null
-    const updates = (this.db.query('SELECT data FROM napkin_updates WHERE doc_id = ? ORDER BY seq').all(id) as Row[]).map((r) => toBytes(r.data))
+    const snap = this.db.query('SELECT state FROM inkspace_snapshots WHERE doc_id = ?').get(id) as Row | null
+    const updates = (this.db.query('SELECT data FROM inkspace_updates WHERE doc_id = ? ORDER BY seq').all(id) as Row[]).map((r) => toBytes(r.data))
     return { snapshot: snap ? toBytes(snap.state) : null, updates }
   }
 
   async appendUpdates(id: string, updates: Uint8Array[]) {
     const now = Date.now()
-    const insert = this.db.query('INSERT INTO napkin_updates (doc_id, data, created_at) VALUES (?, ?, ?)')
+    const insert = this.db.query('INSERT INTO inkspace_updates (doc_id, data, created_at) VALUES (?, ?, ?)')
     this.db.transaction(() => {
       for (const u of updates) insert.run(id, u, now)
-      this.db.query('UPDATE napkin_documents SET updated_at = ? WHERE id = ?').run(now, id)
+      this.db.query('UPDATE inkspace_documents SET updated_at = ? WHERE id = ?').run(now, id)
     })()
-    const row = this.db.query('SELECT COUNT(*) AS n FROM napkin_updates WHERE doc_id = ?').get(id) as Row
+    const row = this.db.query('SELECT COUNT(*) AS n FROM inkspace_updates WHERE doc_id = ?').get(id) as Row
     return Number(row.n)
   }
 
   async compact(id: string, snapshot: Uint8Array) {
     const now = Date.now()
     this.db.transaction(() => {
-      this.db.query('INSERT INTO napkin_snapshots (doc_id, state, updated_at) VALUES (?, ?, ?) ON CONFLICT (doc_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at').run(id, snapshot, now)
-      this.db.query('DELETE FROM napkin_updates WHERE doc_id = ?').run(id)
+      this.db.query('INSERT INTO inkspace_snapshots (doc_id, state, updated_at) VALUES (?, ?, ?) ON CONFLICT (doc_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at').run(id, snapshot, now)
+      this.db.query('DELETE FROM inkspace_updates WHERE doc_id = ?').run(id)
     })()
   }
 
@@ -144,7 +144,7 @@ export class SqliteStorage implements StorageAdapter {
     const now = Date.now()
     this.db.transaction(() => {
       this.upsertShapes(id, delta.upsertShapes, now)
-      const del = this.db.query('DELETE FROM napkin_shapes WHERE doc_id = ? AND id = ?')
+      const del = this.db.query('DELETE FROM inkspace_shapes WHERE doc_id = ? AND id = ?')
       for (const sid of delta.removeShapes) del.run(id, sid)
       if (delta.pages) this.replacePages(id, delta.pages)
       if (delta.comments) this.replaceComments(id, delta.comments)
@@ -154,7 +154,7 @@ export class SqliteStorage implements StorageAdapter {
   async replaceProjection(id: string, shapes: ShapeRow[], pages: PageRow[], comments: CommentRow[]) {
     const now = Date.now()
     this.db.transaction(() => {
-      this.db.query('DELETE FROM napkin_shapes WHERE doc_id = ?').run(id)
+      this.db.query('DELETE FROM inkspace_shapes WHERE doc_id = ?').run(id)
       this.upsertShapes(id, shapes, now)
       this.replacePages(id, pages)
       this.replaceComments(id, comments)
@@ -163,7 +163,7 @@ export class SqliteStorage implements StorageAdapter {
 
   private upsertShapes(id: string, rows: ShapeRow[], now: number) {
     const q = this.db.query(`
-      INSERT INTO napkin_shapes (doc_id, id, page_id, parent_id, type, idx, x, y, w, h, rotation, locked, text, props, meta, updated_at)
+      INSERT INTO inkspace_shapes (doc_id, id, page_id, parent_id, type, idx, x, y, w, h, rotation, locked, text, props, meta, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (doc_id, id) DO UPDATE SET
         page_id = excluded.page_id, parent_id = excluded.parent_id, type = excluded.type, idx = excluded.idx,
@@ -175,14 +175,14 @@ export class SqliteStorage implements StorageAdapter {
   }
 
   private replacePages(id: string, pages: PageRow[]) {
-    this.db.query('DELETE FROM napkin_pages WHERE doc_id = ?').run(id)
-    const q = this.db.query('INSERT INTO napkin_pages (doc_id, id, name, idx) VALUES (?, ?, ?, ?)')
+    this.db.query('DELETE FROM inkspace_pages WHERE doc_id = ?').run(id)
+    const q = this.db.query('INSERT INTO inkspace_pages (doc_id, id, name, idx) VALUES (?, ?, ?, ?)')
     for (const p of pages) q.run(id, p.id, p.name, p.index)
   }
 
   private replaceComments(id: string, comments: CommentRow[]) {
-    this.db.query('DELETE FROM napkin_comments WHERE doc_id = ?').run(id)
-    const q = this.db.query('INSERT INTO napkin_comments (doc_id, id, page_id, shape_id, anchor, resolved, messages, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    this.db.query('DELETE FROM inkspace_comments WHERE doc_id = ?').run(id)
+    const q = this.db.query('INSERT INTO inkspace_comments (doc_id, id, page_id, shape_id, anchor, resolved, messages, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     for (const c of comments) q.run(id, c.id, c.pageId, c.shapeId, JSON.stringify(c.anchor), c.resolved ? 1 : 0, JSON.stringify(c.messages), c.createdAt, c.updatedAt)
   }
 
@@ -206,12 +206,12 @@ export class SqliteStorage implements StorageAdapter {
       params.push(`%${escapeLike(q.text.toLowerCase())}%`)
     }
     params.push(Math.min(Math.max(1, q.limit ?? 500), 5000))
-    const rows = this.db.query(`SELECT * FROM napkin_shapes WHERE ${where.join(' AND ')} ORDER BY page_id, idx LIMIT ?`).all(...params) as Row[]
+    const rows = this.db.query(`SELECT * FROM inkspace_shapes WHERE ${where.join(' AND ')} ORDER BY page_id, idx LIMIT ?`).all(...params) as Row[]
     return rows.map(toShape)
   }
 
   async listComments(id: string): Promise<CommentRow[]> {
-    return (this.db.query('SELECT * FROM napkin_comments WHERE doc_id = ? ORDER BY created_at').all(id) as Row[]).map((r) => ({
+    return (this.db.query('SELECT * FROM inkspace_comments WHERE doc_id = ? ORDER BY created_at').all(id) as Row[]).map((r) => ({
       id: String(r.id),
       pageId: (r.page_id as string | null) ?? null,
       shapeId: (r.shape_id as string | null) ?? null,

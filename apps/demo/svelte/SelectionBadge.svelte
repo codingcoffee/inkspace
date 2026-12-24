@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fromSignal, getEditor } from '@napkin/svelte'
+  import { fromSignal, getEditor } from '@inkspace/svelte'
 
   const editor = getEditor()
   const selected = fromSignal(editor.selectedIds)

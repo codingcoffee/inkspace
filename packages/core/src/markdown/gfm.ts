@@ -10,7 +10,7 @@
  * delimiter-stack algorithm for emphasis and links.
  *
  * Raw HTML is passed to a `sanitize` callback, so callers decide what HTML
- * survives (napkin uses an allowlist, like GitHub).
+ * survives (inkspace uses an allowlist, like GitHub).
  */
 import { decodeEntity } from './entities'
 

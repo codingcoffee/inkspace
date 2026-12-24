@@ -13,7 +13,7 @@ import { renderMarkdown } from '../markdown/render'
 import { openCommand, type CommandItem } from './command'
 import { h } from './dom'
 import { ICONS } from './icons'
-import type { NapkinUI, SidePanel } from './index'
+import type { InkspaceUI, SidePanel } from './index'
 
 export interface AIPanelOptions {
   adapter: AIAdapter
@@ -28,7 +28,7 @@ export interface AIPanelOptions {
   attachments?: boolean
   /** Show the model and thinking-level pickers when the server offers a choice. Default true. */
   pickers?: boolean
-  /** localStorage key prefix for the picks (default 'napkin:ai'); false keeps them for the session only. */
+  /** localStorage key prefix for the picks (default 'inkspace:ai'); false keeps them for the session only. */
   rememberPicks?: string | false
 }
 
@@ -72,26 +72,26 @@ export class AIPanel {
   private effortBtn: HTMLButtonElement
   private status: AIStatus | null = null
 
-  constructor(private editor: Editor, private ui: NapkinUI, private options: AIPanelOptions) {
+  constructor(private editor: Editor, private ui: InkspaceUI, private options: AIPanelOptions) {
     this.agent = new AIAgent(editor, options.adapter, { name: options.name, docId: options.docId })
     this.store = options.history === false ? null : (options.history ?? defaultConversationStore())
-    this.log = h('div', { class: 'napkin-ai-log', role: 'log', 'aria-live': 'polite' })
+    this.log = h('div', { class: 'inkspace-ai-log', role: 'log', 'aria-live': 'polite' })
     this.input = h('textarea', { rows: 2, placeholder: 'Ask AI to draw, edit or explain…', 'aria-label': 'Message the AI' }) as HTMLTextAreaElement
-    this.sendBtn = h('button', { class: 'napkin-btn napkin-ai-send', type: 'button', 'aria-label': 'Send', html: ICONS.send }) as HTMLButtonElement
-    this.contextEl = h('div', { class: 'napkin-ai-context' })
-    this.notice = h('div', { class: 'napkin-ai-notice', hidden: true })
-    this.filesEl = h('div', { class: 'napkin-ai-files', hidden: true })
-    this.dropHint = h('div', { class: 'napkin-ai-drop', hidden: true }, h('span', { html: ICONS.paperclip }), 'Drop files to attach')
+    this.sendBtn = h('button', { class: 'inkspace-btn inkspace-ai-send', type: 'button', 'aria-label': 'Send', html: ICONS.send }) as HTMLButtonElement
+    this.contextEl = h('div', { class: 'inkspace-ai-context' })
+    this.notice = h('div', { class: 'inkspace-ai-notice', hidden: true })
+    this.filesEl = h('div', { class: 'inkspace-ai-files', hidden: true })
+    this.dropHint = h('div', { class: 'inkspace-ai-drop', hidden: true }, h('span', { html: ICONS.paperclip }), 'Drop files to attach')
 
-    this.switcherLabel = h('span', { class: 'napkin-ai-switcher-label' }, 'New conversation')
+    this.switcherLabel = h('span', { class: 'inkspace-ai-switcher-label' }, 'New conversation')
     this.switcher = h('button', {
-      class: 'napkin-ai-switcher', type: 'button', 'aria-haspopup': 'listbox', 'aria-label': 'Conversations',
+      class: 'inkspace-ai-switcher', type: 'button', 'aria-haspopup': 'listbox', 'aria-label': 'Conversations',
       on: { click: () => this.openSwitcher() },
-    }, h('span', { class: 'napkin-ai-switcher-icon', html: ICONS.history }), this.switcherLabel, h('span', { class: 'napkin-ai-switcher-chevron', html: ICONS.chevronDown })) as HTMLButtonElement
+    }, h('span', { class: 'inkspace-ai-switcher-icon', html: ICONS.history }), this.switcherLabel, h('span', { class: 'inkspace-ai-switcher-chevron', html: ICONS.chevronDown })) as HTMLButtonElement
     if (!this.store) this.switcher.disabled = true
-    const newChat = h('button', { class: 'napkin-btn napkin-btn-sm', type: 'button', 'aria-label': 'New conversation', 'data-tip': 'New conversation', html: ICONS.plus, on: { click: () => this.reset() } })
+    const newChat = h('button', { class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': 'New conversation', 'data-tip': 'New conversation', html: ICONS.plus, on: { click: () => this.reset() } })
 
-    const composerRow = h('div', { class: 'napkin-ai-composer-row' })
+    const composerRow = h('div', { class: 'inkspace-ai-composer-row' })
     if (options.attachments !== false) {
       this.fileInput = h('input', { type: 'file', multiple: true, hidden: true, tabindex: '-1', 'aria-hidden': 'true' }) as HTMLInputElement
       this.fileInput.addEventListener('change', () => {
@@ -99,7 +99,7 @@ export class AIPanel {
         this.fileInput!.value = ''
       })
       this.attachBtn = h('button', {
-        class: 'napkin-btn napkin-ai-attach', type: 'button', 'aria-label': 'Attach files', 'data-tip': 'Attach images, PDFs or text files', html: ICONS.paperclip,
+        class: 'inkspace-btn inkspace-ai-attach', type: 'button', 'aria-label': 'Attach files', 'data-tip': 'Attach images, PDFs or text files', html: ICONS.paperclip,
         on: { click: () => this.fileInput!.click() },
       }) as HTMLButtonElement
       composerRow.append(this.attachBtn, this.fileInput)
@@ -108,20 +108,20 @@ export class AIPanel {
 
     // Model and thinking pickers (shown once the server says there is a choice).
     this.modelBtn = h('button', {
-      class: 'napkin-ai-pick', type: 'button', 'aria-haspopup': 'listbox', 'data-tip': 'Model',
+      class: 'inkspace-ai-pick', type: 'button', 'aria-haspopup': 'listbox', 'data-tip': 'Model',
       on: { click: () => this.openModelPicker() },
     }) as HTMLButtonElement
     this.effortBtn = h('button', {
-      class: 'napkin-ai-pick', type: 'button', 'aria-haspopup': 'listbox', 'data-tip': 'How much the model thinks before answering',
+      class: 'inkspace-ai-pick', type: 'button', 'aria-haspopup': 'listbox', 'data-tip': 'How much the model thinks before answering',
       on: { click: () => this.openEffortPicker() },
     }) as HTMLButtonElement
-    this.optionsRow = h('div', { class: 'napkin-ai-options', hidden: true }, this.modelBtn, this.effortBtn)
+    this.optionsRow = h('div', { class: 'inkspace-ai-options', hidden: true }, this.modelBtn, this.effortBtn)
 
-    this.el = h('div', { class: 'napkin-ai' },
-      h('div', { class: 'napkin-ai-bar' }, this.switcher, newChat),
+    this.el = h('div', { class: 'inkspace-ai' },
+      h('div', { class: 'inkspace-ai-bar' }, this.switcher, newChat),
       this.notice,
       this.log,
-      h('div', { class: 'napkin-ai-composer' }, this.contextEl, this.filesEl, composerRow, this.optionsRow),
+      h('div', { class: 'inkspace-ai-composer' }, this.contextEl, this.filesEl, composerRow, this.optionsRow),
       this.dropHint,
     )
     this.input.addEventListener('keydown', (e) => {
@@ -189,7 +189,7 @@ export class AIPanel {
   // ---------------------------------------------------------------------------
 
   private pickKey(name: 'model' | 'effort') {
-    const prefix = this.options.rememberPicks ?? 'napkin:ai'
+    const prefix = this.options.rememberPicks ?? 'inkspace:ai'
     return prefix === false ? null : `${prefix}-${name}`
   }
 
@@ -230,10 +230,10 @@ export class AIPanel {
 
   private renderPickers() {
     const model = this.agent.model ?? this.status?.model ?? 'Default model'
-    this.modelBtn.replaceChildren(h('span', { class: 'napkin-ai-pick-icon', html: ICONS.sparkles }), h('span', { class: 'napkin-ai-pick-label' }, model), h('span', { class: 'napkin-ai-pick-chevron', html: ICONS.chevronDown }))
+    this.modelBtn.replaceChildren(h('span', { class: 'inkspace-ai-pick-icon', html: ICONS.sparkles }), h('span', { class: 'inkspace-ai-pick-label' }, model), h('span', { class: 'inkspace-ai-pick-chevron', html: ICONS.chevronDown }))
     this.modelBtn.setAttribute('aria-label', `Model: ${model}`)
     const effort = this.agent.effort ? effortLabel(this.agent.effort) : this.status?.effort ? `Default (${effortLabel(this.status.effort)})` : 'Default'
-    this.effortBtn.replaceChildren(h('span', { class: 'napkin-ai-pick-icon', html: ICONS.brain }), h('span', { class: 'napkin-ai-pick-label' }, `Thinking: ${effort}`), h('span', { class: 'napkin-ai-pick-chevron', html: ICONS.chevronDown }))
+    this.effortBtn.replaceChildren(h('span', { class: 'inkspace-ai-pick-icon', html: ICONS.brain }), h('span', { class: 'inkspace-ai-pick-label' }, `Thinking: ${effort}`), h('span', { class: 'inkspace-ai-pick-chevron', html: ICONS.chevronDown }))
     this.effortBtn.setAttribute('aria-label', `Thinking: ${effort}`)
   }
 
@@ -380,10 +380,10 @@ export class AIPanel {
   private renderEmpty() {
     const suggestions = this.options.suggestions ?? DEFAULT_SUGGESTIONS
     this.log.replaceChildren(
-      h('div', { class: 'napkin-ai-empty' },
-        h('div', { class: 'napkin-ai-glyph', html: ICONS.sparkles }),
+      h('div', { class: 'inkspace-ai-empty' },
+        h('div', { class: 'inkspace-ai-glyph', html: ICONS.sparkles }),
         h('p', null, 'Results appear on the canvas as shapes you can edit. Select shapes first to focus the AI on them, or attach files to work from.'),
-        h('div', { class: 'napkin-ai-suggestions' }, suggestions.map((s) => h('button', { class: 'napkin-ai-chip', type: 'button', on: { click: () => this.ask(s) } }, s))),
+        h('div', { class: 'inkspace-ai-suggestions' }, suggestions.map((s) => h('button', { class: 'inkspace-ai-chip', type: 'button', on: { click: () => this.ask(s) } }, s))),
       ),
     )
   }
@@ -489,7 +489,7 @@ export class AIPanel {
     try {
       await this.store.put(structuredClone(c))
     } catch (err) {
-      console.warn('[napkin] could not save the AI conversation', err)
+      console.warn('[inkspace] could not save the AI conversation', err)
     }
   }
 
@@ -525,15 +525,15 @@ export class AIPanel {
     let finished!: () => void
     this.running = new Promise<void>((resolve) => (finished = resolve))
     const conversation = this.ensureConversation(prompt, files)
-    if (this.log.querySelector('.napkin-ai-empty')) this.log.replaceChildren()
+    if (this.log.querySelector('.inkspace-ai-empty')) this.log.replaceChildren()
     // Only the latest failure can be retried.
-    for (const b of this.log.querySelectorAll('.napkin-ai-retry')) b.remove()
+    for (const b of this.log.querySelectorAll('.inkspace-ai-retry')) b.remove()
     const userEntry: TranscriptEntry = { role: 'user', text: prompt, ...(files.length ? { files: files.map((f) => ({ name: f.name, kind: f.kind, ...(f.thumb ? { thumb: f.thumb } : {}) })) } : {}) }
     const userEl = userBubble(userEntry)
     this.log.append(userEl)
     const entry: AIEntry = { role: 'ai', text: '', steps: [] }
     const reply = aiReply(entry, (text) => this.copy(text))
-    const typing = h('div', { class: 'napkin-ai-typing', 'aria-label': 'Thinking' }, h('span'), h('span'), h('span'))
+    const typing = h('div', { class: 'inkspace-ai-typing', 'aria-label': 'Thinking' }, h('span'), h('span'), h('span'))
     reply.el.append(typing)
     this.log.append(reply.el)
     this.scroll()
@@ -571,8 +571,8 @@ export class AIPanel {
         case 'thinking': {
           if (!thinking) {
             const label = h('span', null, 'Thinking…')
-            const body = h('div', { class: 'napkin-ai-thinking-body' })
-            const el = h('details', { class: 'napkin-ai-thinking is-running', open: '' }, h('summary', null, label), body) as HTMLDetailsElement
+            const body = h('div', { class: 'inkspace-ai-thinking-body' })
+            const el = h('details', { class: 'inkspace-ai-thinking is-running', open: '' }, h('summary', null, label), body) as HTMLDetailsElement
             reply.steps.append(el)
             const index = entry.steps.push({ label: 'Thinking', ok: true, thought: '' }) - 1
             thinking = { el, label, body, started: Date.now(), index }
@@ -610,7 +610,7 @@ export class AIPanel {
         }
         case 'error':
           entry.error = entry.error ? `${entry.error}\n${e.error}` : e.error
-          reply.el.append(h('div', { class: 'napkin-ai-error' }, e.error))
+          reply.el.append(h('div', { class: 'inkspace-ai-error' }, e.error))
           break
         case 'done':
           if (e.changed.length) {
@@ -635,7 +635,7 @@ export class AIPanel {
       foldWork(reply.steps, entry)
       if (abort.signal.aborted) {
         entry.error = entry.error ? `${entry.error}\nStopped.` : 'Stopped.'
-        reply.el.append(h('div', { class: 'napkin-ai-error' }, 'Stopped.'))
+        reply.el.append(h('div', { class: 'inkspace-ai-error' }, 'Stopped.'))
       }
       if (this.abort === abort) {
         this.abort = null
@@ -646,7 +646,7 @@ export class AIPanel {
       reply.refresh()
       if (entry.error && conversation === this.conversation) {
         reply.actions.append(h('button', {
-          class: 'napkin-btn napkin-btn-text napkin-ai-retry', type: 'button', html: `${ICONS.retry}<span>Retry</span>`,
+          class: 'inkspace-btn inkspace-btn-text inkspace-ai-retry', type: 'button', html: `${ICONS.retry}<span>Retry</span>`,
           on: { click: () => this.retry({ prompt, files, nodes: [userEl, reply.el], entries: [userEntry, entry] }) },
         }))
       }
@@ -685,18 +685,18 @@ export class AIPanel {
 
 function fileChip(a: { name: string; kind: string; thumb?: string; size?: number }, onRemove?: () => void) {
   const icon = a.thumb
-    ? h('img', { class: 'napkin-ai-file-thumb', src: a.thumb, alt: '' })
-    : h('span', { class: 'napkin-ai-file-icon', html: a.kind === 'pdf' ? ICONS.filePdf : ICONS.file })
-  const chip = h('div', { class: 'napkin-ai-file', title: a.name }, icon, h('span', { class: 'napkin-ai-file-name' }, a.name))
-  if (a.size !== undefined) chip.append(h('span', { class: 'napkin-ai-file-size' }, formatSize(a.size)))
-  if (onRemove) chip.append(h('button', { class: 'napkin-ai-file-remove', type: 'button', 'aria-label': `Remove ${a.name}`, html: ICONS.close, on: { click: onRemove } }))
+    ? h('img', { class: 'inkspace-ai-file-thumb', src: a.thumb, alt: '' })
+    : h('span', { class: 'inkspace-ai-file-icon', html: a.kind === 'pdf' ? ICONS.filePdf : ICONS.file })
+  const chip = h('div', { class: 'inkspace-ai-file', title: a.name }, icon, h('span', { class: 'inkspace-ai-file-name' }, a.name))
+  if (a.size !== undefined) chip.append(h('span', { class: 'inkspace-ai-file-size' }, formatSize(a.size)))
+  if (onRemove) chip.append(h('button', { class: 'inkspace-ai-file-remove', type: 'button', 'aria-label': `Remove ${a.name}`, html: ICONS.close, on: { click: onRemove } }))
   return chip
 }
 
 function userBubble(e: Extract<TranscriptEntry, { role: 'user' }>) {
-  return h('div', { class: 'napkin-ai-user' },
-    e.files?.length ? h('div', { class: 'napkin-ai-files is-sent' }, e.files.map((f) => fileChip(f))) : null,
-    e.text ? h('div', { class: 'napkin-ai-msg is-user napkin-md', html: renderMarkdown(e.text, { breaks: true }) }) : null,
+  return h('div', { class: 'inkspace-ai-user' },
+    e.files?.length ? h('div', { class: 'inkspace-ai-files is-sent' }, e.files.map((f) => fileChip(f))) : null,
+    e.text ? h('div', { class: 'inkspace-ai-msg is-user inkspace-md', html: renderMarkdown(e.text, { breaks: true }) }) : null,
   )
 }
 
@@ -707,13 +707,13 @@ function userBubble(e: Extract<TranscriptEntry, { role: 'user' }>) {
  */
 function stepEl(s: AIStep, running = false, prev?: HTMLElement): HTMLElement {
   if (s.thought !== undefined) {
-    return h('details', { class: 'napkin-ai-thinking' }, h('summary', null, h('span', null, s.label)), h('div', { class: 'napkin-ai-thinking-body' }, s.thought))
+    return h('details', { class: 'inkspace-ai-thinking' }, h('summary', null, h('span', null, s.label)), h('div', { class: 'inkspace-ai-thinking-body' }, s.thought))
   }
-  const cls = `napkin-ai-step${running ? ' is-running' : ''}${!running && !s.ok ? ' is-error' : ''}`
+  const cls = `inkspace-ai-step${running ? ' is-running' : ''}${!running && !s.ok ? ' is-error' : ''}`
   if (!s.lines?.length) return h('div', { class: cls }, s.label)
-  const list = h('ol', { class: 'napkin-ai-step-lines' }, s.lines.map((l) => h('li', null, l)))
+  const list = h('ol', { class: 'inkspace-ai-step-lines' }, s.lines.map((l) => h('li', null, l)))
   const wasOpen = prev instanceof HTMLDetailsElement ? prev.open : running
-  const el = h('details', { class: 'napkin-ai-tool' }, h('summary', { class: cls }, s.label), list) as HTMLDetailsElement
+  const el = h('details', { class: 'inkspace-ai-tool' }, h('summary', { class: cls }, s.label), list) as HTMLDetailsElement
   el.open = running ? wasOpen : false
   if (running) queueMicrotask(() => (list.scrollTop = list.scrollHeight))
   return el
@@ -728,8 +728,8 @@ function workLabel(e: AIEntry) {
 /** Wrap a reply's steps in one collapsed "Worked for Ns" disclosure (only when it used tools). */
 function foldWork(steps: HTMLElement, e: AIEntry) {
   if (!e.steps.some((s) => s.thought === undefined) || !steps.children.length) return
-  const body = h('div', { class: 'napkin-ai-work-body' }, ...steps.children)
-  steps.replaceChildren(h('details', { class: 'napkin-ai-work' }, h('summary', null, h('span', null, workLabel(e))), body))
+  const body = h('div', { class: 'inkspace-ai-work-body' }, ...steps.children)
+  steps.replaceChildren(h('details', { class: 'inkspace-ai-work' }, h('summary', null, h('span', null, workLabel(e))), body))
 }
 
 function formatDuration(secs: number) {
@@ -739,9 +739,9 @@ function formatDuration(secs: number) {
 }
 
 function doneEl(n: number, onUndo?: () => void) {
-  return h('div', { class: 'napkin-ai-done' },
+  return h('div', { class: 'inkspace-ai-done' },
     h('span', null, `${n} shape${n === 1 ? '' : 's'} changed`),
-    onUndo ? h('button', { class: 'napkin-btn napkin-btn-text', type: 'button', on: { click: onUndo } }, 'Undo') : null,
+    onUndo ? h('button', { class: 'inkspace-btn inkspace-btn-text', type: 'button', on: { click: onUndo } }, 'Undo') : null,
   )
 }
 
@@ -751,17 +751,17 @@ function doneEl(n: number, onUndo?: () => void) {
  * `refresh()` once the reply is complete to show it.
  */
 function aiReply(e: AIEntry, onCopy: (text: string) => void) {
-  const steps = h('div', { class: 'napkin-ai-steps' }, e.steps.map((s) => stepEl(s)))
+  const steps = h('div', { class: 'inkspace-ai-steps' }, e.steps.map((s) => stepEl(s)))
   foldWork(steps, e)
-  const text = h('div', { class: 'napkin-ai-text napkin-md', html: e.text ? renderMarkdown(e.text, { breaks: true }) : '' })
-  const el = h('div', { class: 'napkin-ai-msg is-ai' }, steps, text)
-  if (e.error) for (const line of e.error.split('\n')) el.append(h('div', { class: 'napkin-ai-error' }, line))
+  const text = h('div', { class: 'inkspace-ai-text inkspace-md', html: e.text ? renderMarkdown(e.text, { breaks: true }) : '' })
+  const el = h('div', { class: 'inkspace-ai-msg is-ai' }, steps, text)
+  if (e.error) for (const line of e.error.split('\n')) el.append(h('div', { class: 'inkspace-ai-error' }, line))
   if (e.changed) el.append(doneEl(e.changed))
   const copy = h('button', {
-    class: 'napkin-btn napkin-btn-sm napkin-ai-copy', type: 'button', 'aria-label': 'Copy reply', title: 'Copy as Markdown', html: ICONS.copy,
+    class: 'inkspace-btn inkspace-btn-sm inkspace-ai-copy', type: 'button', 'aria-label': 'Copy reply', title: 'Copy as Markdown', html: ICONS.copy,
     on: { click: () => onCopy(e.text.trim()) },
   })
-  const actions = h('div', { class: 'napkin-ai-actions' })
+  const actions = h('div', { class: 'inkspace-ai-actions' })
   const refresh = () => {
     if (e.text.trim()) actions.prepend(copy)
     else copy.remove()

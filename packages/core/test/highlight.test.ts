@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { applyOps, NapkinStore } from '../src/model'
+import { applyOps, InkspaceStore } from '../src/model'
 import { applyTextEdits, highlightEdits } from '../src/model/highlight'
 
 const hl = (text: string, quotes: string[], opts = {}) => applyTextEdits(text, highlightEdits(text, quotes, opts).edits)
@@ -39,7 +39,7 @@ describe('highlightEdits', () => {
 
 describe('highlight op', () => {
   test('edits the doc in place and validates quotes', () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     const res = applyOps(store, [{ op: 'create', shape: { id: '$d', type: 'doc', text: '# Plan\n\nShip the beta on Friday.\nThen rest.' } }])
     const id = res.ids.$d!
     expect(applyOps(store, [{ op: 'highlight', id, quotes: ['Ship the beta on Friday.'] }]).errors).toEqual([])
@@ -52,7 +52,7 @@ describe('highlight op', () => {
   })
 
   test('works on text created earlier in the same batch', () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     const res = applyOps(store, [
       { op: 'create', shape: { id: '$s', type: 'sticky', text: 'buy milk' } },
       { op: 'highlight', id: '$s', quotes: ['milk'] },
@@ -64,7 +64,7 @@ describe('highlight op', () => {
 
 describe('mark op', () => {
   test('draws a highlighter stroke over each shape', () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     const res = applyOps(store, [
       { op: 'create', shape: { id: '$a', type: 'rect', x: 0, y: 0, w: 200, h: 80, text: 'API' } },
       { op: 'create', shape: { id: '$b', type: 'sticky', x: 400, y: 0, text: 'idea' } },
@@ -90,7 +90,7 @@ describe('mark op', () => {
   })
 
   test('marks a box, and needs a target', () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     const ok = applyOps(store, [{ op: 'mark', box: { x: 10, y: 10, w: 300, h: 20 }, style: 'underline' }])
     expect(ok.errors).toEqual([])
     const line = store.getShape(ok.created[0]!)!
@@ -102,7 +102,7 @@ describe('mark op', () => {
 
 describe('mark op over quoted text', () => {
   const setup = () => {
-    const store = new NapkinStore()
+    const store = new InkspaceStore()
     const id = applyOps(store, [{ op: 'create', shape: { id: '$d', type: 'doc', x: 0, y: 0, text: 'alpha beta gamma' } }]).ids.$d!
     return { store, id }
   }

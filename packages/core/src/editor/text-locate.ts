@@ -32,7 +32,7 @@ function flatten(root: Element) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const node = n as Text
-    if (node.parentElement?.closest('textarea, .napkin-md-editor, svg')) continue
+    if (node.parentElement?.closest('textarea, .inkspace-md-editor, svg')) continue
     const block = node.parentElement?.closest(BLOCK) ?? null
     // Separate blocks (paragraphs, list items, cells) with a space so quotes can span them.
     if (prev && block !== prev.block && !space) {

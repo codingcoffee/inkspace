@@ -1,11 +1,11 @@
-/** Seed content for the site's canvases. Everything here is ordinary napkin data. */
-import type { Op } from '@napkin/core'
+/** Seed content for the site's canvases. Everything here is ordinary inkspace data. */
+import type { Op } from '@inkspace/core'
 
-/** The hero napkin: a sketch of how napkin fits into an app. */
+/** The hero inkspace: a sketch of how inkspace fits into an app. */
 export const heroOps: Op[] = [
   { op: 'create', shape: { id: '$app', type: 'node', x: 0, y: 40, w: 150, h: 110, text: 'Your app', props: { icon: 'browser', color: 'blue', fill: 'semi', font: 'hand', size: 'l' } } },
-  { op: 'create', shape: { id: '$core', type: 'rect', x: 280, y: 40, w: 200, h: 110, text: '**@napkin/core**\ncanvas + UI', props: { color: 'black', fill: 'none', font: 'hand', size: 'l', style: 'sketch' } } },
-  { op: 'create', shape: { id: '$server', type: 'node', x: 610, y: 40, w: 170, h: 110, text: 'napkin server', props: { icon: 'server', color: 'black', fill: 'semi', font: 'hand', size: 'l' } } },
+  { op: 'create', shape: { id: '$core', type: 'rect', x: 280, y: 40, w: 200, h: 110, text: '**@inkspace/core**\ncanvas + UI', props: { color: 'black', fill: 'none', font: 'hand', size: 'l', style: 'sketch' } } },
+  { op: 'create', shape: { id: '$server', type: 'node', x: 610, y: 40, w: 170, h: 110, text: 'inkspace server', props: { icon: 'server', color: 'black', fill: 'semi', font: 'hand', size: 'l' } } },
   { op: 'create', shape: { id: '$db', type: 'node', x: 960, y: 40, w: 170, h: 110, text: 'SQLite or Postgres', props: { icon: 'database', color: 'green', fill: 'semi', font: 'hand', size: 'l' } } },
   { op: 'create', shape: { id: '$agent', type: 'node', x: 610, y: 300, w: 170, h: 110, text: 'AI agent', props: { icon: 'cpu', color: 'violet', fill: 'semi', font: 'hand', size: 'l' } } },
   { op: 'connect', from: '$app', to: '$core', label: 'mounts', props: { font: 'hand', size: 'l', style: 'sketch' } },

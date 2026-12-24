@@ -1,11 +1,11 @@
 {
-  "name": "@napkin/mcp",
+  "name": "@inkspace/mcp",
   "version": "0.1.0",
-  "description": "Model Context Protocol server for napkin canvases: lets AI agents read and edit documents.",
+  "description": "Model Context Protocol server for inkspace canvases: lets AI agents read and edit documents.",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "napkin-mcp": "./src/cli.ts"
+    "inkspace-mcp": "./src/cli.ts"
   },
   "exports": {
     ".": {
@@ -16,9 +16,9 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
-    "@napkin/core": "workspace:*"
+    "@inkspace/core": "workspace:*"
   },
   "devDependencies": {
-    "@napkin/server": "workspace:*"
+    "@inkspace/server": "workspace:*"
   }
 }

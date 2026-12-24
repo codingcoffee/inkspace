@@ -9,14 +9,14 @@ export function openDialog(root: HTMLElement, title: string, body: HTMLElement, 
     backdrop.remove()
     opts.onClose?.()
   }
-  const dialog = h('div', { class: `napkin-dialog napkin-panel ${opts.className ?? ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: -1 },
-    h('header', { class: 'napkin-dialog-head' },
+  const dialog = h('div', { class: `inkspace-dialog inkspace-panel ${opts.className ?? ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: -1 },
+    h('header', { class: 'inkspace-dialog-head' },
       h('h2', null, title),
-      h('button', { class: 'napkin-btn', type: 'button', 'aria-label': 'Close', html: ICONS.close, on: { click: close } }),
+      h('button', { class: 'inkspace-btn', type: 'button', 'aria-label': 'Close', html: ICONS.close, on: { click: close } }),
     ),
     body,
   )
-  const backdrop = h('div', { class: 'napkin-backdrop' }, dialog)
+  const backdrop = h('div', { class: 'inkspace-backdrop' }, dialog)
   backdrop.addEventListener('pointerdown', (e) => {
     if (e.target === backdrop) close()
     e.stopPropagation()
@@ -50,11 +50,11 @@ export function openHelp(editor: Editor, root: HTMLElement) {
     ['Bold · italic · code · link', `${formatKeys(['Mod', 'B'])} · ${formatKeys(['Mod', 'I'])} · ${formatKeys(['Mod', 'E'])} · ${formatKeys(['Mod', 'K'])}`],
     ['Finish editing', `Esc · ${formatKeys(['Mod', 'Enter'])}`],
   ]
-  const body = h('div', { class: 'napkin-help' },
+  const body = h('div', { class: 'inkspace-help' },
     [...groups.entries()].map(([group, list]) =>
       h('section', null, h('h3', null, group), h('dl', null, list.flatMap((s) => [h('dt', null, s.label), h('dd', null, h('kbd', null, formatKeys(s.keys)))]))),
     ),
     h('section', null, h('h3', null, 'Gestures & text'), h('dl', null, extras.flatMap(([l, k]) => [h('dt', null, l), h('dd', null, h('kbd', null, k))]))),
   )
-  return openDialog(root, 'Keyboard shortcuts', body, { className: 'napkin-help-dialog', onClose: () => editor.root.focus() })
+  return openDialog(root, 'Keyboard shortcuts', body, { className: 'inkspace-help-dialog', onClose: () => editor.root.focus() })
 }

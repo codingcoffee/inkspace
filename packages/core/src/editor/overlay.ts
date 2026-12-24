@@ -19,9 +19,9 @@ export class Overlay {
 
   constructor(private editor: Editor) {
     this.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-    this.svg.setAttribute('class', 'napkin-overlay')
+    this.svg.setAttribute('class', 'inkspace-overlay')
     this.cursors = document.createElement('div')
-    this.cursors.className = 'napkin-cursors'
+    this.cursors.className = 'inkspace-cursors'
     editor.canvas.append(this.svg, this.cursors)
   }
 
@@ -38,11 +38,11 @@ export class Overlay {
       if (peer.pageId !== pageId || !peer.selection?.length) continue
       for (const id of peer.selection) {
         const pts = ed.screenOutline(id)
-        if (pts.length) parts.push(`<path d="${poly(pts)}" class="napkin-remote-selection" style="--peer:${escapeHtml(peer.user.color)}"/>`)
+        if (pts.length) parts.push(`<path d="${poly(pts)}" class="inkspace-remote-selection" style="--peer:${escapeHtml(peer.user.color)}"/>`)
       }
       if (peer.editing?.shapeId) {
         const pts = ed.screenOutline(peer.editing.shapeId)
-        if (pts.length) parts.push(`<path d="${poly(pts)}" class="napkin-remote-editing" style="--peer:${escapeHtml(peer.user.color)}"/>`)
+        if (pts.length) parts.push(`<path d="${poly(pts)}" class="inkspace-remote-editing" style="--peer:${escapeHtml(peer.user.color)}"/>`)
       }
     }
 
@@ -50,20 +50,20 @@ export class Overlay {
     const hovered = ed.hoveredId.peek()
     if (hovered && !selected.includes(hovered) && !gesture && hovered !== editing) {
       const pts = ed.screenOutline(hovered)
-      if (pts.length) parts.push(`<path d="${poly(pts)}" class="napkin-hover"/>`)
+      if (pts.length) parts.push(`<path d="${poly(pts)}" class="inkspace-hover"/>`)
     }
 
     // Erasing.
     for (const id of ed.erasingIds.peek()) {
       const pts = ed.screenOutline(id)
-      if (pts.length) parts.push(`<path d="${poly(pts)}" class="napkin-erasing"/>`)
+      if (pts.length) parts.push(`<path d="${poly(pts)}" class="inkspace-erasing"/>`)
     }
 
     // Binding target.
     const bind = ed.bindingTargetId.peek()
     if (bind) {
       const pts = ed.screenOutline(bind)
-      if (pts.length) parts.push(`<path d="${poly(pts)}" class="napkin-binding"/>`)
+      if (pts.length) parts.push(`<path d="${poly(pts)}" class="inkspace-binding"/>`)
     }
 
     // Selection.
@@ -72,7 +72,7 @@ export class Overlay {
         for (const id of selected) {
           const s = ed.getShape(id)
           if (!s || s.type === 'arrow') continue
-          parts.push(`<path d="${poly(ed.screenOutline(id))}" class="napkin-selection-shape"/>`)
+          parts.push(`<path d="${poly(ed.screenOutline(id))}" class="inkspace-selection-shape"/>`)
         }
       }
       const frame = getSelectionFrame(ed)
@@ -83,13 +83,13 @@ export class Overlay {
         const corners = [
           { x: box.x, y: box.y }, { x: box.x + box.w, y: box.y }, { x: box.x + box.w, y: box.y + box.h }, { x: box.x, y: box.y + box.h },
         ].map((p) => ed.pageToScreen(rotate(p, rotation, c)))
-        parts.push(`<path d="${poly(corners)}" class="napkin-selection${editing ? ' is-editing' : ''}${single?.locked ? ' is-locked' : ''}"/>`)
+        parts.push(`<path d="${poly(corners)}" class="inkspace-selection${editing ? ' is-editing' : ''}${single?.locked ? ' is-locked' : ''}"/>`)
       }
       if (!gesture || gesture === 'idle') {
         for (const h of getHandles(ed)) {
-          if (h.id === 'rotate') parts.push(`<circle cx="${f(h.x)}" cy="${f(h.y)}" r="5" class="napkin-handle napkin-handle-rotate"/>`)
-          else if (h.id.startsWith('arrow')) parts.push(`<circle cx="${f(h.x)}" cy="${f(h.y)}" r="${h.id === 'arrow-mid' ? 4.5 : 5.5}" class="napkin-handle napkin-handle-${h.id}"/>`)
-          else if (h.id.includes('_')) parts.push(`<rect x="${f(h.x - 4.5)}" y="${f(h.y - 4.5)}" width="9" height="9" rx="2" class="napkin-handle"/>`)
+          if (h.id === 'rotate') parts.push(`<circle cx="${f(h.x)}" cy="${f(h.y)}" r="5" class="inkspace-handle inkspace-handle-rotate"/>`)
+          else if (h.id.startsWith('arrow')) parts.push(`<circle cx="${f(h.x)}" cy="${f(h.y)}" r="${h.id === 'arrow-mid' ? 4.5 : 5.5}" class="inkspace-handle inkspace-handle-${h.id}"/>`)
+          else if (h.id.includes('_')) parts.push(`<rect x="${f(h.x - 4.5)}" y="${f(h.y - 4.5)}" width="9" height="9" rx="2" class="inkspace-handle"/>`)
         }
       }
     }
@@ -99,7 +99,7 @@ export class Overlay {
     if (brush) {
       const a = ed.pageToScreen(brush)
       const b = ed.pageToScreen({ x: brush.x + brush.w, y: brush.y + brush.h })
-      parts.push(`<rect x="${f(Math.min(a.x, b.x))}" y="${f(Math.min(a.y, b.y))}" width="${f(Math.abs(b.x - a.x))}" height="${f(Math.abs(b.y - a.y))}" class="napkin-brush"/>`)
+      parts.push(`<rect x="${f(Math.min(a.x, b.x))}" y="${f(Math.min(a.y, b.y))}" width="${f(Math.abs(b.x - a.x))}" height="${f(Math.abs(b.y - a.y))}" class="inkspace-brush"/>`)
     }
 
     // Snap lines.
@@ -107,20 +107,20 @@ export class Overlay {
       if (l.x !== undefined) {
         const a = ed.pageToScreen({ x: l.x, y: l.from })
         const b = ed.pageToScreen({ x: l.x, y: l.to })
-        parts.push(`<line x1="${f(a.x)}" y1="${f(a.y)}" x2="${f(b.x)}" y2="${f(b.y)}" class="napkin-snap"/>`)
+        parts.push(`<line x1="${f(a.x)}" y1="${f(a.y)}" x2="${f(b.x)}" y2="${f(b.y)}" class="inkspace-snap"/>`)
       } else if (l.y !== undefined) {
         const a = ed.pageToScreen({ x: l.from, y: l.y })
         const b = ed.pageToScreen({ x: l.to, y: l.y })
-        parts.push(`<line x1="${f(a.x)}" y1="${f(a.y)}" x2="${f(b.x)}" y2="${f(b.y)}" class="napkin-snap"/>`)
+        parts.push(`<line x1="${f(a.x)}" y1="${f(a.y)}" x2="${f(b.x)}" y2="${f(b.y)}" class="inkspace-snap"/>`)
       }
     }
 
     // Lasers (ours and peers').
     const laser = ed.laser.peek()
-    if (laser.length > 1) parts.push(`<path d="${smoothOpenPath(laser.map((p) => ed.pageToScreen(p)))}" class="napkin-laser"/>`)
+    if (laser.length > 1) parts.push(`<path d="${smoothOpenPath(laser.map((p) => ed.pageToScreen(p)))}" class="inkspace-laser"/>`)
     for (const [, peer] of ed.peers.peek()) {
       if (peer.pageId !== pageId || !peer.laser || peer.laser.length < 2) continue
-      parts.push(`<path d="${smoothOpenPath(peer.laser.map((p) => ed.pageToScreen(p)))}" class="napkin-laser" style="--peer:${escapeHtml(peer.user.color)}"/>`)
+      parts.push(`<path d="${smoothOpenPath(peer.laser.map((p) => ed.pageToScreen(p)))}" class="inkspace-laser" style="--peer:${escapeHtml(peer.user.color)}"/>`)
     }
 
     this.svg.innerHTML = parts.join('')
@@ -139,7 +139,7 @@ export class Overlay {
       let el = this.cursorEls.get(clientId)
       if (!el) {
         el = document.createElement('div')
-        el.className = 'napkin-cursor'
+        el.className = 'inkspace-cursor'
         el.innerHTML = `<svg width="18" height="20" viewBox="0 0 18 20"><path d="M2 1.5l13.5 8.2-6.1 1.3-3.2 5.6z" /></svg><span></span>`
         this.cursors.append(el)
         this.cursorEls.set(clientId, el)

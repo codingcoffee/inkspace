@@ -2,12 +2,12 @@
  * AI provider for any OpenAI-compatible Chat Completions API (OpenAI, OpenRouter,
  * Groq, Together, Mistral, vLLM, Ollama, LiteLLM, ...), using plain fetch.
  *
- * The browser keeps the conversation in napkin's own block format (text,
+ * The browser keeps the conversation in inkspace's own block format (text,
  * tool_use and tool_result blocks); this provider translates it to chat
  * messages with tool_calls, streams one turn, and translates the reply back,
  * so the agent loop and the AI panel don't care which provider is behind it.
  */
-import type { AIToolDefinition } from '@napkin/core/ai'
+import type { AIToolDefinition } from '@inkspace/core/ai'
 import type { AIProvider, AITurn } from './ai'
 
 export interface OpenAICompatibleOptions {
@@ -181,7 +181,7 @@ const blockText = (content: unknown): string =>
       ? content.map((b: Block) => (b?.type === 'text' && typeof b.text === 'string' ? b.text : '')).filter(Boolean).join('\n')
       : ''
 
-/** napkin/Anthropic-style blocks → Chat Completions messages. */
+/** inkspace/Anthropic-style blocks → Chat Completions messages. */
 export function toChatMessages(system: string, messages: { role: string; content: unknown }[]): ChatMessage[] {
   const out: ChatMessage[] = [{ role: 'system', content: system }]
   for (const m of messages) {

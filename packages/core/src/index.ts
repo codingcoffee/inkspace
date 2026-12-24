@@ -1,17 +1,17 @@
 /**
- * @napkin/core: a framework-agnostic, AI-native infinite canvas.
+ * @inkspace/core: a framework-agnostic, AI-native infinite canvas.
  *
- *   import { createNapkin } from '@napkin/core'
- *   const napkin = createNapkin(document.getElementById('app')!, { ui: true })
+ *   import { createInkspace } from '@inkspace/core'
+ *   const inkspace = createInkspace(document.getElementById('app')!, { ui: true })
  */
 export * from './model'
 export * from './signals'
 export { Editor, injectStyles, randomUserColor } from './editor/Editor'
-export type { Camera, EditorEvents, EditorOptions, NapkinUser, PresenceState } from './editor/Editor'
+export type { Camera, EditorEvents, EditorOptions, InkspaceUser, PresenceState } from './editor/Editor'
 export type { PointerInfo } from './editor/input'
 export { SHORTCUTS, formatKeys, platformKeys, matchShortcut, registerShortcut, type Shortcut } from './editor/shortcuts'
 export { exportSvg, exportPng, type ExportOptions } from './editor/export'
-export { NAPKIN_CSS } from './editor/styles.css'
+export { INKSPACE_CSS } from './editor/styles.css'
 export { BUILTIN_SHAPES, setMarkdown } from './shapes/builtin'
 export { defineShape, type ShapeUtil, type RenderContext, type ExportContext, type ResizeInfo, type ResizeHandle } from './shapes/types'
 export { THEMES, lightTheme, darkTheme, paperTheme, midnightTheme, themeToCss, type Theme } from './shapes/styles'
@@ -23,12 +23,12 @@ export { MarkdownEditor, type MarkdownEditorOptions } from './markdown/editor'
 export { LiveMarkdownEditor } from './markdown/live-editor'
 export { createTools, type Tool, type ToolId } from './tools'
 export { Emitter } from './utils/emitter'
-export { createNapkin, type NapkinOptions, type NapkinInstance } from './napkin'
-export { NapkinUI, mountUI, DEFAULT_TOOLBAR, ICONS, type UIOptions, type SidePanel, type ToolbarItem, type MenuEntry } from './ui'
-export { NAPKIN_UI_CSS } from './ui/styles.css'
+export { createInkspace, type InkspaceOptions, type InkspaceInstance } from './inkspace'
+export { InkspaceUI, mountUI, DEFAULT_TOOLBAR, ICONS, type UIOptions, type SidePanel, type ToolbarItem, type MenuEntry } from './ui'
+export { INKSPACE_UI_CSS } from './ui/styles.css'
 export { h, Scope, popover, closePopover } from './ui/dom'
-export { NapkinProvider, type ProviderOptions, type ConnectionStatus } from './sync/provider'
-export type { SyncOptions } from './napkin'
+export { InkspaceProvider, type ProviderOptions, type ConnectionStatus } from './sync/provider'
+export type { SyncOptions } from './inkspace'
 export { CommentsUI, extractMentions, type CommentsOptions, type CommentEvent } from './ui/comments'
 export { AI_TOOLS, AI_SYSTEM_PROMPT, type AIToolDefinition } from './ai/tools'
 export { httpAdapter, mockAdapter, type AIAdapter, type AIMessage, type AIStreamEvent, type AIRequest, type AIStatus, type AIContentBlock } from './ai/adapter'

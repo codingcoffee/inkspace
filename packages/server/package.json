@@ -1,11 +1,11 @@
 {
-  "name": "@napkin/server",
+  "name": "@inkspace/server",
   "version": "0.1.0",
-  "description": "napkin sync, REST and storage server for Bun (SQLite or Postgres)",
+  "description": "inkspace sync, REST and storage server for Bun (SQLite or Postgres)",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "napkin-server": "./src/cli.ts"
+    "inkspace-server": "./src/cli.ts"
   },
   "exports": {
     ".": {
@@ -23,10 +23,10 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.22.0",
-    "@napkin/core": "workspace:*",
+    "@inkspace/core": "workspace:*",
     "lib0": "0.2.121",
     "y-protocols": "1.0.7",
     "yjs": "13.6.33",
-    "@napkin/mcp": "workspace:*"
+    "@inkspace/mcp": "workspace:*"
   }
 }

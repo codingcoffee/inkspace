@@ -1,5 +1,5 @@
 /**
- * Storage for napkin documents.
+ * Storage for inkspace documents.
  *
  * The CRDT (Yjs) state is the source of truth: an append-only update log that
  * is periodically compacted into a snapshot. Next to it, readable projection

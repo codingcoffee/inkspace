@@ -46,7 +46,7 @@ export class Scope {
 
 /** An icon button with a tooltip label. */
 export function iconButton(icon: string, label: string, onClick: (e: MouseEvent) => void, extra: Props = {}) {
-  return h('button', { class: `napkin-btn ${extra.class ?? ''}`, type: 'button', 'aria-label': label, 'data-tip': label, html: icon, on: { click: onClick as EventListener }, ...omit(extra, 'class') })
+  return h('button', { class: `inkspace-btn ${extra.class ?? ''}`, type: 'button', 'aria-label': label, 'data-tip': label, html: icon, on: { click: onClick as EventListener }, ...omit(extra, 'class') })
 }
 
 function omit<T extends object>(o: T, ...keys: string[]): T {
@@ -60,7 +60,7 @@ let openPopover: { el: HTMLElement; close: () => void } | null = null
 /** Show a popover anchored to an element. Closes on outside click or Escape. */
 export function popover(root: HTMLElement, anchor: HTMLElement, content: HTMLElement, placement: 'top' | 'bottom' | 'right' | 'left' = 'top', onClose?: () => void) {
   closePopover()
-  const el = h('div', { class: 'napkin-popover napkin-panel', role: 'dialog' }, content)
+  const el = h('div', { class: 'inkspace-popover inkspace-panel', role: 'dialog' }, content)
   root.append(el)
   const place = () => {
     const r = anchor.getBoundingClientRect()
@@ -72,7 +72,7 @@ export function popover(root: HTMLElement, anchor: HTMLElement, content: HTMLEle
     if (placement === 'right') x = r.right - rr.left + 8
     if (placement === 'left') x = r.left - rr.left - pw - 8
     // Stay clear of an open side panel unless the anchor itself is inside it.
-    const side = root.querySelector('.napkin-side:not([hidden])')
+    const side = root.querySelector('.inkspace-side:not([hidden])')
     const sideLeft = side && !side.contains(anchor) ? side.getBoundingClientRect().left - rr.left : rr.width
     x = Math.max(8, Math.min(sideLeft - pw - 8, x))
     y = Math.max(8, Math.min(rr.height - ph - 8, y))

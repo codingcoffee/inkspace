@@ -1,7 +1,7 @@
 {
-  "name": "@napkin/svelte",
+  "name": "@inkspace/svelte",
   "version": "0.1.0",
-  "description": "Svelte 5 bindings for napkin: <Napkin>, signal helpers, and Svelte-rendered custom shapes.",
+  "description": "Svelte 5 bindings for inkspace: <Inkspace>, signal helpers, and Svelte-rendered custom shapes.",
   "license": "MIT",
   "type": "module",
   "svelte": "./src/index.ts",
@@ -12,13 +12,13 @@
       "bun": "./src/index.ts",
       "default": "./src/index.ts"
     },
-    "./Napkin.svelte": {
-      "svelte": "./src/Napkin.svelte",
-      "default": "./src/Napkin.svelte"
+    "./Inkspace.svelte": {
+      "svelte": "./src/Inkspace.svelte",
+      "default": "./src/Inkspace.svelte"
     }
   },
   "dependencies": {
-    "@napkin/core": "workspace:*"
+    "@inkspace/core": "workspace:*"
   },
   "peerDependencies": {
     "svelte": ">=5.7"

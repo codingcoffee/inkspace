@@ -1,20 +1,20 @@
 /**
- * @napkin/vue: a thin Vue 3 layer over @napkin/core.
+ * @inkspace/vue: a thin Vue 3 layer over @inkspace/core.
  *
- *   <Napkin :options="{ sync: { url, docId } }" @mount="onMount" />
+ *   <Inkspace :options="{ sync: { url, docId } }" @mount="onMount" />
  *
  * Children in the default slot can call useEditor() / useValue(signal).
  */
 import {
-  createNapkin,
+  createInkspace,
   defineShape,
   type AnyShape,
   type Editor,
-  type NapkinInstance,
-  type NapkinOptions,
+  type InkspaceInstance,
+  type InkspaceOptions,
   type ReadSignal,
   type ShapeUtil,
-} from '@napkin/core'
+} from '@inkspace/core'
 import {
   defineComponent,
   getCurrentScope,
@@ -36,28 +36,28 @@ import {
   type ShallowRef,
 } from 'vue'
 
-const NAPKIN_KEY: InjectionKey<ShallowRef<NapkinInstance | null>> = Symbol('napkin')
+const INKSPACE_KEY: InjectionKey<ShallowRef<InkspaceInstance | null>> = Symbol('inkspace')
 
 /**
  * The canvas. Re-created when `options.sync` points at another document;
  * `theme` and `readOnly` apply live; other options are read at mount.
  */
-export const Napkin = defineComponent({
-  name: 'Napkin',
+export const Inkspace = defineComponent({
+  name: 'Inkspace',
   props: {
-    options: { type: Object as PropType<NapkinOptions>, default: () => ({}) },
+    options: { type: Object as PropType<InkspaceOptions>, default: () => ({}) },
   },
   emits: {
-    mount: (_instance: NapkinInstance) => true,
+    mount: (_instance: InkspaceInstance) => true,
   },
   setup(props, { emit, slots }) {
     const el = ref<HTMLDivElement | null>(null)
-    const instance = shallowRef<NapkinInstance | null>(null)
-    provide(NAPKIN_KEY, instance)
+    const instance = shallowRef<InkspaceInstance | null>(null)
+    provide(INKSPACE_KEY, instance)
 
     const create = () => {
       instance.value?.destroy()
-      instance.value = createNapkin(el.value!, props.options)
+      instance.value = createInkspace(el.value!, props.options)
       emit('mount', instance.value)
     }
     onMounted(create)
@@ -73,21 +73,21 @@ export const Napkin = defineComponent({
   },
 })
 
-/** The napkin instance of the nearest <Napkin> (null until mounted). */
-export function useNapkin(): Readonly<ShallowRef<NapkinInstance | null>> {
-  const inst = inject(NAPKIN_KEY, null)
-  if (!inst) throw new Error('useNapkin() must be used inside <Napkin>')
+/** The inkspace instance of the nearest <Inkspace> (null until mounted). */
+export function useInkspace(): Readonly<ShallowRef<InkspaceInstance | null>> {
+  const inst = inject(INKSPACE_KEY, null)
+  if (!inst) throw new Error('useInkspace() must be used inside <Inkspace>')
   return inst
 }
 
-/** The editor of the nearest <Napkin>. Children only render once it exists. */
+/** The editor of the nearest <Inkspace>. Children only render once it exists. */
 export function useEditor(): Editor {
-  const inst = useNapkin().value
-  if (!inst) throw new Error('useEditor() called before <Napkin> mounted')
+  const inst = useInkspace().value
+  if (!inst) throw new Error('useEditor() called before <Inkspace> mounted')
   return inst.editor
 }
 
-/** A read-only ref that follows a napkin signal: `const tool = useValue(editor.tool)`. */
+/** A read-only ref that follows an inkspace signal: `const tool = useValue(editor.tool)`. */
 export function useValue<T>(signal: ReadSignal<T>): Readonly<Ref<T>> {
   const value = shallowRef(signal.peek()) as ShallowRef<T>
   const off = signal.subscribe((v) => {
@@ -114,7 +114,7 @@ export function defineVueShape<S extends AnyShape = AnyShape>(
     ...rest,
     mount(el, shape, ctx) {
       const host = document.createElement('div')
-      host.className = 'napkin-vue-shape'
+      host.className = 'inkspace-vue-shape'
       host.style.cssText = 'position:absolute;inset:0'
       el.append(host)
       hosts.set(el, host)
@@ -132,4 +132,4 @@ export function defineVueShape<S extends AnyShape = AnyShape>(
   })
 }
 
-export type { NapkinInstance, NapkinOptions, Editor } from '@napkin/core'
+export type { InkspaceInstance, InkspaceOptions, Editor } from '@inkspace/core'

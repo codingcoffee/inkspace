@@ -1,6 +1,6 @@
 # Using the SDK
 
-This guide covers embedding napkin in your own app: what you can turn on and off, how to
+This guide covers embedding inkspace in your own app: what you can turn on and off, how to
 drive the canvas from code, comments as your app's users, plugging in your own AI, and
 running the server with your settings in code. For the record format see
 [data-model.md](data-model.md). For agents, REST and MCP see [agents.md](agents.md).
@@ -26,49 +26,49 @@ shows the same notes.
 ## Mount a board
 
 ```ts
-import { createNapkin } from '@napkin/core'
+import { createInkspace } from '@inkspace/core'
 
-const napkin = createNapkin(document.getElementById('board')!, {
+const inkspace = createInkspace(document.getElementById('board')!, {
   user: { id: currentUser.id, name: currentUser.name },
   sync: { url: 'wss://example.com/sync', docId: 'roadmap' }, // leave out for a local-only board
 })
 
-napkin.editor // the Editor: everything you can do in code
-napkin.ui // the built-in UI (null with ui: false)
-napkin.provider // the live connection (null without sync)
-napkin.destroy() // unmount and disconnect
+inkspace.editor // the Editor: everything you can do in code
+inkspace.ui // the built-in UI (null with ui: false)
+inkspace.provider // the live connection (null without sync)
+inkspace.destroy() // unmount and disconnect
 ```
 
-The container needs a size; napkin fills it.
+The container needs a size; inkspace fills it.
 
 ## Options
 
-`createNapkin(container, options)` takes:
+`createInkspace(container, options)` takes:
 
 | Option | Default | |
 | --- | --- | --- |
 | `user` | random name and color | `{ id, name, color }` of the person using the board: shown on their cursor and as the author of their comments. |
-| `sync` | none | `{ url, docId, params? }` to collaborate live through a napkin server. `params` adds query parameters to the connection, such as an auth token. |
+| `sync` | none | `{ url, docId, params? }` to collaborate live through an inkspace server. `params` adds query parameters to the connection, such as an auth token. |
 | `ui` | `true` | `false` mounts a bare canvas; an object configures the parts ([below](#the-built-in-ui)). |
 | `tools` | every tool | The tools people can use ([Tools](#tools)). |
 | `pages` | `true` | `false` for single-page boards ([Pages](#pages)). |
 | `readOnly` | `false` | View only. Can change later: `editor.readOnly.set(true)`. |
 | `theme` | `'light'` | `'light'`, `'dark'`, `'paper'`, `'midnight'`, `'system'` (follows the OS) or your own theme object. |
-| `rememberTheme` | `'napkin:theme'` | localStorage key for the theme people pick in the menu; `false` turns it off. |
+| `rememberTheme` | `'inkspace:theme'` | localStorage key for the theme people pick in the menu; `false` turns it off. |
 | `shapes` | none | Extra or replacement shape types ([Custom shapes](#custom-shapes)). |
 | `uploadFile` | embed as data URLs | `(file) => Promise<url>`: upload pasted and dropped files to your storage. |
 | `camera` | origin, 100% | Initial `{ x, y, z }`. |
 | `wheel` | `'pan'` | What the mouse wheel does without modifiers: `'pan'` or `'zoom'`. |
 | `showGrid`, `gridSize` | `true`, `24` | The dotted grid. |
-| `injectStyles` | `true` | Add napkin's CSS to the page (or shadow root). Turn off if you ship the CSS yourself. |
-| `store`, `doc`, `awareness` | new | Bring your own `NapkinStore`, `Y.Doc` or Yjs awareness, e.g. to use another Yjs provider. |
+| `injectStyles` | `true` | Add inkspace's CSS to the page (or shadow root). Turn off if you ship the CSS yourself. |
+| `store`, `doc`, `awareness` | new | Bring your own `InkspaceStore`, `Y.Doc` or Yjs awareness, e.g. to use another Yjs provider. |
 
 ## The built-in UI
 
 Each part can be turned off with `false`:
 
 ```ts
-createNapkin(el, {
+createInkspace(el, {
   ui: {
     toolbar: true, // the bottom tool bar, or your own list of buttons (see Tools)
     stylePanel: true, // colors, fill, stroke, font… for the selection
@@ -93,7 +93,7 @@ With `ui: false` you get only the canvas, and build any UI you like on the
 Choose the tools people can use:
 
 ```ts
-createNapkin(el, { tools: ['draw', 'highlighter', 'eraser', 'sticky', 'arrow', 'text'] })
+createInkspace(el, { tools: ['draw', 'highlighter', 'eraser', 'sticky', 'arrow', 'text'] })
 ```
 
 Select and hand are always available. A tool that's turned off disappears from the
@@ -112,9 +112,9 @@ You can also pass your own toolbar. Without `tools`, the built-in tools you leav
 list are turned off too:
 
 ```ts
-import { createNapkin, DEFAULT_TOOLBAR } from '@napkin/core'
+import { createInkspace, DEFAULT_TOOLBAR } from '@inkspace/core'
 
-createNapkin(el, {
+createInkspace(el, {
   ui: {
     toolbar: [
       ...DEFAULT_TOOLBAR.filter((b) => ['select', 'draw', 'sticky'].includes(b.id)),
@@ -133,7 +133,7 @@ Turning comments off (`ui.comments: false`) also turns off the comment tool.
 ## Pages
 
 ```ts
-createNapkin(el, { pages: false })
+createInkspace(el, { pages: false })
 ```
 
 A single-page board has no page switcher. `editor.createPage()` returns `null`, and an
@@ -146,7 +146,7 @@ With pages on, use `editor.createPage(name)`, `editor.setPage(id)`, `editor.page
 ## Import and export
 
 ```ts
-createNapkin(el, { ui: { importExport: false } })
+createInkspace(el, { ui: { importExport: false } })
 ```
 
 This removes the import / export button, its shortcuts (⌘O, ⇧⌘E), the Export and Import
@@ -167,7 +167,7 @@ const json = editor.agent.json() // shapes, connections and comments as JSON
 Comments are written as the board's `user`, so pass your app's signed-in user:
 
 ```ts
-const napkin = createNapkin(el, {
+const inkspace = createInkspace(el, {
   user: { id: me.id, name: me.displayName },
   ui: {
     comments: {
@@ -265,7 +265,7 @@ State is exposed as signals you can read and watch:
 - `editor.themeName`
 
 ```ts
-import { effect } from '@napkin/core'
+import { effect } from '@inkspace/core'
 
 editor.selectedIds.get() // current value
 const stop = effect(() => updateToolbar(editor.tool.get())) // re-runs on change
@@ -276,7 +276,7 @@ React, Vue and Svelte wrap these (`useValue`, `fromSignal`).
 ## Extending the UI
 
 ```ts
-const ui = napkin.ui!
+const ui = inkspace.ui!
 ui.addAction({ id: 'share', label: 'Share', icon: shareSvg, onClick: () => openShareDialog() }) // top-right button
 ui.extendContextMenu((editor, ids) => (ids.length ? [{ label: 'Send to Jira', run: () => sendToJira(ids) }] : []))
 ui.toast('Saved')
@@ -291,7 +291,7 @@ Keyboard shortcuts: push a `Shortcut` onto `editor.shortcuts`. Its `match(e)` an
 A shape type is a `ShapeUtil`: how to draw it, plus optional geometry rules.
 
 ```ts
-import { createNapkin, defineShape } from '@napkin/core'
+import { createInkspace, defineShape } from '@inkspace/core'
 
 const ticket = defineShape({
   type: 'ticket',
@@ -304,8 +304,8 @@ const ticket = defineShape({
   },
 })
 
-const napkin = createNapkin(el, { shapes: [ticket] })
-napkin.editor.createShape({ type: 'ticket', x: 0, y: 0, w: 220, h: 90, props: { key: 'NAP-42', title: 'Offline mode' } })
+const inkspace = createInkspace(el, { shapes: [ticket] })
+inkspace.editor.createShape({ type: 'ticket', x: 0, y: 0, w: 220, h: 90, props: { key: 'NAP-42', title: 'Offline mode' } })
 ```
 
 Optional parts:
@@ -323,9 +323,9 @@ component `{ shape, editor, selected, zoom }`. Vue has `defineVueShape` and Svel
 **Turn the panel on** by giving it an adapter. Leave `ui.ai` out and there's no panel:
 
 ```ts
-import { createNapkin, httpAdapter } from '@napkin/core'
+import { createInkspace, httpAdapter } from '@inkspace/core'
 
-createNapkin(el, {
+createInkspace(el, {
   ui: {
     ai: {
       adapter: httpAdapter({ url: '/api/ai', headers: { authorization: `Bearer ${token}` } }),
@@ -340,7 +340,7 @@ createNapkin(el, {
 })
 ```
 
-**Talk to your own backend** with an `AIAdapter`. It streams one model turn, and napkin
+**Talk to your own backend** with an `AIAdapter`. It streams one model turn, and inkspace
 runs the tool calls in the browser:
 
 ```ts
@@ -349,7 +349,7 @@ const adapter: AIAdapter = {
     return { enabled: true, model: 'my-model' }
   },
   async *stream({ messages, signal }) {
-    // Send messages (napkin's block format) plus AI_TOOLS and AI_SYSTEM_PROMPT to your model, then yield:
+    // Send messages (inkspace's block format) plus AI_TOOLS and AI_SYSTEM_PROMPT to your model, then yield:
     //   { type: 'text', text }        reply text as it arrives
     //   { type: 'thinking', text }    reasoning (optional, display only)
     //   { type: 'tool', id, name }    a tool call has started
@@ -363,7 +363,7 @@ const adapter: AIAdapter = {
 tools, then apply what it returns:
 
 ```ts
-import { AI_TOOLS, AI_SYSTEM_PROMPT } from '@napkin/core'
+import { AI_TOOLS, AI_SYSTEM_PROMPT } from '@inkspace/core'
 
 const context = editor.agent.context({ region: editor.getViewportPageBounds() }) // what's on screen, as compact text
 // or { ids: editor.selectedIds.get() } for the selection, or no options for the whole page
@@ -376,7 +376,7 @@ Edits from `editor.agent.apply` appear live for everyone. Wrap a run in
 loop the panel uses, if you'd rather reuse it with your own UI:
 
 ```ts
-import { AIAgent } from '@napkin/core'
+import { AIAgent } from '@inkspace/core'
 
 const agent = new AIAgent(editor, adapter, { name: 'Copilot', docId: 'roadmap' })
 await agent.run('Turn this into a sequence diagram', (event) => render(event), abortSignal)
@@ -386,12 +386,12 @@ Agents outside the browser use REST or MCP ([agents.md](agents.md)).
 
 ## The server, configured in code
 
-The `napkin-server` CLI reads environment variables. When you embed the server, pass
+The `inkspace-server` CLI reads environment variables. When you embed the server, pass
 everything in code instead:
 
 ```ts
-import { createNapkinServer, createAIRoute, anthropicProvider, openAICompatibleProvider, storageFromUrl } from '@napkin/server'
-import { createMcpRoute } from '@napkin/mcp'
+import { createInkspaceServer, createAIRoute, anthropicProvider, openAICompatibleProvider, storageFromUrl } from '@inkspace/server'
+import { createMcpRoute } from '@inkspace/mcp'
 
 import Anthropic from '@anthropic-ai/sdk'
 
@@ -399,13 +399,13 @@ const ai = useClaude
   ? anthropicProvider({ client: new Anthropic({ apiKey: secrets.anthropic }), model: 'claude-opus-5-5', effort: 'medium' })
   : openAICompatibleProvider({ baseUrl: 'https://openrouter.ai/api/v1', apiKey: secrets.openrouter, model: 'provider/model-name' })
 
-const napkin = await createNapkinServer({
+const inkspace = await createInkspaceServer({
   storage: storageFromUrl(config.databaseUrl), // SQLite path or postgres://…
   authorize: async (req, docId) => {
     const user = await sessionUser(req)
     return user ? { user: { id: user.id, name: user.name }, canRead: true, canWrite: await canEdit(user, docId) } : null
   },
-  allowedHosts: ['napkin.example.com'],
+  allowedHosts: ['inkspace.example.com'],
   cors: { origins: ['https://app.example.com'] },
   routes: [
     createAIRoute({
@@ -417,7 +417,7 @@ const napkin = await createNapkinServer({
   ],
 })
 
-Bun.serve({ port: 8787, fetch: napkin.fetch, websocket: napkin.websocket })
+Bun.serve({ port: 8787, fetch: inkspace.fetch, websocket: inkspace.websocket })
 ```
 
 - `openAICompatibleProvider` works with any OpenAI-compatible API, such as OpenAI,
@@ -435,15 +435,15 @@ Bun.serve({ port: 8787, fetch: napkin.fetch, websocket: napkin.websocket })
 
 ## Frameworks
 
-Every framework adapter takes the same options as `createNapkin`.
+Every framework adapter takes the same options as `createInkspace`.
 
 | | |
 | --- | --- |
-| React | `<Napkin {...options} onMount={(n) => …}>`, `useEditor()`, `useValue(signal)`, `defineReactShape` |
-| Vue | `<Napkin :options="options" @mount="…">`, `useEditor()`, `useValue(signal)`, `defineVueShape` |
-| Svelte 5 | `<Napkin {options} onmount={…}>`, `getEditor()`, `fromSignal(signal)`, `defineSvelteShape` |
-| Web component | `<napkin-canvas server doc user-name theme>`, plus an `options` property for the rest |
+| React | `<Inkspace {...options} onMount={(n) => …}>`, `useEditor()`, `useValue(signal)`, `defineReactShape` |
+| Vue | `<Inkspace :options="options" @mount="…">`, `useEditor()`, `useValue(signal)`, `defineVueShape` |
+| Svelte 5 | `<Inkspace {options} onmount={…}>`, `getEditor()`, `fromSignal(signal)`, `defineSvelteShape` |
+| Web component | `<inkspace-canvas server doc user-name theme>`, plus an `options` property for the rest |
 
 ```tsx
-<Napkin user={{ id: me.id, name: me.name }} tools={['draw', 'sticky']} pages={false} ui={{ importExport: false }} />
+<Inkspace user={{ id: me.id, name: me.name }} tools={['draw', 'sticky']} pages={false} ui={{ importExport: false }} />
 ```

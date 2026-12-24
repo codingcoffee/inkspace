@@ -1,5 +1,5 @@
 /**
- * Copy / cut / paste and file drop. Napkin shapes travel as JSON in
+ * Copy / cut / paste and file drop. Inkspace shapes travel as JSON in
  * text/plain; external content is turned into the most useful shape:
  * Mermaid → diagram, markdown → doc card, image → image shape, text → text.
  */
@@ -14,7 +14,7 @@ import { shapeId } from '../utils/id'
 import type { Editor } from './Editor'
 
 export interface ClipboardData {
-  napkin: 1
+  inkspace: 1
   shapes: AnyShape[]
 }
 
@@ -62,7 +62,7 @@ export class Clipboard {
       const keep = (t: Terminal, p: Vec): Terminal => ('shapeId' in t && !all.has(t.shapeId) ? { x: p.x, y: p.y } : t)
       return { ...s, props: { ...s.props, start: keep(s.props.start, route.start), end: keep(s.props.end, route.end) } }
     })
-    return { napkin: 1, shapes: out }
+    return { inkspace: 1, shapes: out }
   }
 
   /** Insert clipboard shapes with fresh ids, offset or centred on a point. */
@@ -136,7 +136,7 @@ export class Clipboard {
 
   /**
    * Insert files at a page point: images become image shapes; Markdown, Mermaid,
-   * napkin JSON, CSV and other text files go through the same rules as pasted
+   * inkspace JSON, CSV and other text files go through the same rules as pasted
    * text. Several files are fanned out so they don't land on top of each other.
    * Returns the new top-level shape ids and the names of files that were skipped.
    */
@@ -170,15 +170,15 @@ export class Clipboard {
     return { created, skipped }
   }
 
-  /** Insert text by what it looks like (napkin JSON, Mermaid, a URL, Markdown or plain text). Returns new top-level ids. */
+  /** Insert text by what it looks like (inkspace JSON, Mermaid, a URL, Markdown or plain text). Returns new top-level ids. */
   insertText(text: string, at: Vec, fileName?: string): string[] {
     const ed = this.editor
     const trimmed = text.trim()
     if (!trimmed) return []
     try {
       const json = JSON.parse(trimmed)
-      // A full document snapshot (napkin JSON export) is inserted as shapes; it never replaces the document.
-      const data = json && Array.isArray(json.shapes) ? (json.napkin === 1 ? json : !('napkin' in json) ? { napkin: 1, shapes: json.shapes } : null) : null
+      // A full document snapshot (inkspace JSON export) is inserted as shapes; it never replaces the document.
+      const data = json && Array.isArray(json.shapes) ? (json.inkspace === 1 ? json : !('inkspace' in json) ? { inkspace: 1, shapes: json.shapes } : null) : null
       if (data) return this.insert(data, { at }).roots
       if (fileName) {
         // Other JSON files: show them as a code block.
@@ -214,12 +214,12 @@ export class Clipboard {
       try {
         src = await ed.options.uploadFile(file)
       } catch (err) {
-        console.warn('[napkin] upload failed', err)
+        console.warn('[inkspace] upload failed', err)
         return null
       }
     } else {
       if (file.size > MAX_IMAGE_BYTES) {
-        console.warn('[napkin] image too large to embed; provide options.uploadFile')
+        console.warn('[inkspace] image too large to embed; provide options.uploadFile')
         return null
       }
       src = await readAsDataUrl(file)

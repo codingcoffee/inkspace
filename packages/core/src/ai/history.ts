@@ -65,7 +65,7 @@ export function memoryConversationStore(): ConversationStore {
 }
 
 /** Summaries and full conversations live in separate object stores, so listing stays cheap. */
-export function indexedDBConversationStore(dbName = 'napkin-ai'): ConversationStore {
+export function indexedDBConversationStore(dbName = 'inkspace-ai'): ConversationStore {
   let dbp: Promise<IDBDatabase> | null = null
   const db = () =>
     (dbp ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -131,7 +131,7 @@ export function defaultConversationStore(): ConversationStore {
           return await fn(idb)(...a)
         } catch (err) {
           failed = true
-          console.warn('[napkin] AI history: IndexedDB unavailable, keeping conversations in memory', err)
+          console.warn('[inkspace] AI history: IndexedDB unavailable, keeping conversations in memory', err)
         }
       }
       return fn(mem)(...a)

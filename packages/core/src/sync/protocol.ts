@@ -1,7 +1,7 @@
 /**
- * Wire protocol shared by the napkin WebSocket provider and server.
+ * Wire protocol shared by the inkspace WebSocket provider and server.
  * Compatible with the y-websocket framing: a varuint message type followed by
- * a y-protocols payload. Napkin adds a JSON session message.
+ * a y-protocols payload. Inkspace adds a JSON session message.
  */
 import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'

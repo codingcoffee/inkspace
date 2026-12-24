@@ -1,9 +1,9 @@
 /**
- * POST {apiPrefix}/ai: a narrow model proxy for the napkin AI panel.
+ * POST {apiPrefix}/ai: a narrow model proxy for the inkspace AI panel.
  *
  * The browser runs the agent loop (so tool calls execute in the editor, sync
  * to everyone and undo as one step) and sends the conversation here; the
- * server adds the fixed system prompt and napkin's tools, streams one model
+ * server adds the fixed system prompt and inkspace's tools, streams one model
  * turn back as server-sent events, and keeps the API key out of the browser.
  *
  * The model behind it is an AIProvider: Claude (anthropicProvider) or any
@@ -12,7 +12,7 @@
  * the server and are never sent to clients.
  */
 import Anthropic from '@anthropic-ai/sdk'
-import { AI_SYSTEM_PROMPT, AI_TOOLS, type AIToolDefinition } from '@napkin/core/ai'
+import { AI_SYSTEM_PROMPT, AI_TOOLS, type AIToolDefinition } from '@inkspace/core/ai'
 import { openAICompatibleProvider } from './ai-openai'
 import type { RouteContext } from './index'
 import { HttpError, json, readJson } from './http'
@@ -35,7 +35,7 @@ export interface AIRouteOptions {
   /** Max request size; conversations carry attached files (base64). Default 48 MB. */
   maxBodyBytes?: number
   /**
-   * Models people may pick in the panel. Default: NAPKIN_AI_MODELS (comma
+   * Models people may pick in the panel. Default: INKSPACE_AI_MODELS (comma
    * separated) if set, else what the provider lists, else only the default
    * model. Requests for any other model are rejected.
    */
@@ -46,7 +46,7 @@ export interface AIRouteOptions {
 export interface AITurn {
   system: string
   tools: AIToolDefinition[]
-  /** The conversation in napkin's block format (text, tool_use, tool_result). */
+  /** The conversation in inkspace's block format (text, tool_use, tool_result). */
   messages: { role: 'user' | 'assistant'; content: unknown }[]
   signal: AbortSignal
   send: (e: AIStreamEvent) => void
@@ -95,7 +95,7 @@ export interface AnthropicProviderOptions {
 const ANTHROPIC_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
 const anthropicCredentials = () =>
-  !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_PROFILE || process.env.NAPKIN_AI_ENABLED === '1')
+  !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_PROFILE || process.env.INKSPACE_AI_ENABLED === '1')
 
 /** Claude through the Anthropic SDK (ANTHROPIC_API_KEY or an `ant auth login` profile). */
 export function anthropicProvider(options: AnthropicProviderOptions = {}): AIProvider {
@@ -153,31 +153,31 @@ export function anthropicProvider(options: AnthropicProviderOptions = {}): AIPro
 /**
  * The provider configured by environment variables:
  *
- *   NAPKIN_AI_PROVIDER   'anthropic' or 'openai' (any OpenAI-compatible API). Default: 'openai'
+ *   INKSPACE_AI_PROVIDER   'anthropic' or 'openai' (any OpenAI-compatible API). Default: 'openai'
  *                        when OPENAI_BASE_URL or OPENAI_API_KEY is set, else 'anthropic'.
- *   NAPKIN_AI_MODEL      model id (required for 'openai'; default claude-opus-5-5 for 'anthropic')
- *   NAPKIN_AI_MODELS     comma-separated models people may pick in the panel (optional;
+ *   INKSPACE_AI_MODEL      model id (required for 'openai'; default claude-opus-5-5 for 'anthropic')
+ *   INKSPACE_AI_MODELS     comma-separated models people may pick in the panel (optional;
  *                        default: what the provider lists)
- *   NAPKIN_AI_MAX_TOKENS max output tokens per turn (optional)
- *   NAPKIN_AI_REASONING_EFFORT  'off' if an OpenAI-compatible API rejects reasoning_effort
+ *   INKSPACE_AI_MAX_TOKENS max output tokens per turn (optional)
+ *   INKSPACE_AI_REASONING_EFFORT  'off' if an OpenAI-compatible API rejects reasoning_effort
  *   OPENAI_BASE_URL      e.g. https://openrouter.ai/api/v1 (default https://api.openai.com/v1)
  *   OPENAI_API_KEY       bearer key for that API (optional for local servers)
  *   ANTHROPIC_API_KEY    for 'anthropic'
  */
 export function providerFromEnv(env: Record<string, string | undefined> = process.env): AIProvider {
-  const kind = env.NAPKIN_AI_PROVIDER?.trim().toLowerCase() || (env.OPENAI_BASE_URL || env.OPENAI_API_KEY ? 'openai' : 'anthropic')
-  const maxTokens = Number(env.NAPKIN_AI_MAX_TOKENS) || undefined
-  const model = env.NAPKIN_AI_MODEL?.trim() || undefined
+  const kind = env.INKSPACE_AI_PROVIDER?.trim().toLowerCase() || (env.OPENAI_BASE_URL || env.OPENAI_API_KEY ? 'openai' : 'anthropic')
+  const maxTokens = Number(env.INKSPACE_AI_MAX_TOKENS) || undefined
+  const model = env.INKSPACE_AI_MODEL?.trim() || undefined
   if (kind === 'openai' || kind === 'openai-compatible') {
     return openAICompatibleProvider({
       baseUrl: env.OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1',
       apiKey: env.OPENAI_API_KEY?.trim() || undefined,
       model: model ?? '',
       maxTokens,
-      reasoningEffort: env.NAPKIN_AI_REASONING_EFFORT?.trim().toLowerCase() !== 'off',
+      reasoningEffort: env.INKSPACE_AI_REASONING_EFFORT?.trim().toLowerCase() !== 'off',
     })
   }
-  if (kind !== 'anthropic') throw new Error(`NAPKIN_AI_PROVIDER must be 'anthropic' or 'openai' (got '${kind}')`)
+  if (kind !== 'anthropic') throw new Error(`INKSPACE_AI_PROVIDER must be 'anthropic' or 'openai' (got '${kind}')`)
   return anthropicProvider({ model, maxTokens })
 }
 
@@ -199,7 +199,7 @@ export function createAIRoute(options: AIRouteOptions = {}) {
       : providerFromEnv())
   const system = options.instructions ? `${AI_SYSTEM_PROMPT}\n\n${options.instructions}` : AI_SYSTEM_PROMPT
   const efforts = provider.efforts ?? []
-  const fixedModels = options.models ?? process.env.NAPKIN_AI_MODELS?.split(',').map((m) => m.trim()).filter(Boolean)
+  const fixedModels = options.models ?? process.env.INKSPACE_AI_MODELS?.split(',').map((m) => m.trim()).filter(Boolean)
   // The picker's list: fixed, or listed by the provider (cached; a failed listing falls back to the default model).
   let listed: { at: number; models: string[] } | null = null
   const allowedModels = async (): Promise<string[]> => {
@@ -234,7 +234,7 @@ export function createAIRoute(options: AIRouteOptions = {}) {
     const docId = typeof body.docId === 'string' && DOC_ID_RE.test(body.docId) ? body.docId : null
     await ctx.auth(docId, 'write')
     const messages = validateMessages(body.messages, options.maxMessages ?? 200)
-    if (!provider.configured()) throw new HttpError(503, 'AI is not configured on this server (see NAPKIN_AI_PROVIDER in .env.example)')
+    if (!provider.configured()) throw new HttpError(503, 'AI is not configured on this server (see INKSPACE_AI_PROVIDER in .env.example)')
     // Only models and levels this server offers: clients must not be able to run up costs on arbitrary models.
     let model: string | undefined
     if (body.model !== undefined && body.model !== null && body.model !== provider.model) {
@@ -307,7 +307,7 @@ function describeError(provider: AIProvider, err: unknown): string {
   const specific = provider.describeError?.(err)
   if (specific) return specific
   if (err instanceof TypeError) return 'Could not reach the AI service.' // fetch network failure
-  console.error('[napkin] ai error', err)
+  console.error('[inkspace] ai error', err)
   return 'Unexpected AI error.'
 }
 

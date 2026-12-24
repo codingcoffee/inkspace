@@ -17,7 +17,7 @@ export function text(body: string, contentType = 'text/plain; charset=utf-8', st
 export function errorResponse(err: unknown): Response {
   if (err instanceof HttpError) return json({ error: err.message, ...(err.details ? { details: err.details } : {}) }, err.status)
   // Never leak internals (stack traces, SQL) to clients.
-  console.error('[napkin] unhandled error', err)
+  console.error('[inkspace] unhandled error', err)
   return json({ error: 'internal error' }, 500)
 }
 
@@ -94,7 +94,7 @@ export function corsHeaders(req: Request, cors: CorsOptions | undefined): Record
   return {
     'access-control-allow-origin': cors.origins === '*' ? '*' : origin,
     'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-    'access-control-allow-headers': 'content-type, authorization, x-napkin-agent',
+    'access-control-allow-headers': 'content-type, authorization, x-inkspace-agent',
     'access-control-max-age': '600',
     vary: 'Origin',
   }

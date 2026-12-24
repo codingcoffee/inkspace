@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { Napkin } from '@napkin/svelte'
-  import type { NapkinInstance } from '@napkin/core'
+  import { Inkspace } from '@inkspace/svelte'
+  import type { InkspaceInstance } from '@inkspace/core'
   import SelectionBadge from './SelectionBadge.svelte'
   import { demoOptions } from '../src/shared'
 
   const options = demoOptions('Svelte')
-  function onmount(n: NapkinInstance) {
-    ;(window as unknown as { napkin: NapkinInstance }).napkin = n
+  function onmount(n: InkspaceInstance) {
+    ;(window as unknown as { inkspace: InkspaceInstance }).inkspace = n
   }
 </script>
 
-<Napkin {options} {onmount}>
+<Inkspace {options} {onmount}>
   <SelectionBadge />
-</Napkin>
+</Inkspace>

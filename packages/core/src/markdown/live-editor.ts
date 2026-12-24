@@ -505,9 +505,9 @@ export class LiveMarkdownEditor {
     private opts: LiveEditorOptions,
   ) {
     const el = (this.el = document.createElement('div'))
-    el.className = `napkin-md-editor napkin-md-live ${opts.className ?? ''}`
+    el.className = `inkspace-md-editor inkspace-md-live ${opts.className ?? ''}`
     const content = (this.content = document.createElement('div'))
-    content.className = 'napkin-live napkin-prose'
+    content.className = 'inkspace-live inkspace-prose'
     content.contentEditable = 'true'
     content.spellcheck = true
     content.setAttribute('role', 'textbox')
@@ -515,7 +515,7 @@ export class LiveMarkdownEditor {
     content.setAttribute('aria-label', 'Document')
     content.dataset.placeholder = (opts.placeholder ?? '').split('\n').pop() ?? ''
     this.caretLayer = document.createElement('div')
-    this.caretLayer.className = 'napkin-md-carets'
+    this.caretLayer.className = 'inkspace-md-carets'
     el.append(content, this.caretLayer)
     host.append(el)
     this.text = opts.ytext.toString()
@@ -679,7 +679,7 @@ export class LiveMarkdownEditor {
       const rect = r.getClientRects()[0] ?? (pos[0] instanceof Element ? pos[0].getBoundingClientRect() : pos[0].parentElement?.getBoundingClientRect())
       if (!rect) continue
       const caret = document.createElement('div')
-      caret.className = 'napkin-md-remote-caret'
+      caret.className = 'inkspace-md-remote-caret'
       caret.style.setProperty('--caret-color', c.color)
       caret.style.transform = `translate(${(rect.left - box.left) / scale}px, ${(rect.top - box.top) / scale}px)`
       caret.style.height = `${(rect.height || 20) / scale}px`

@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 #
-# napkin: one image, four targets.
+# inkspace: one image, four targets.
 #   dev      dependencies only; compose mounts the source and runs `bun run dev`
 #   build    builds the demo app and the <script> bundle
-#   runtime  (default) the napkin server serving the built demo on :8000
+#   runtime  (default) the inkspace server serving the built demo on :8000
 #
-#   docker build -t napkin .                 # runtime image
-#   docker run -p 127.0.0.1:8000:8000 -v napkin-data:/data napkin
+#   docker build -t inkspace .                 # runtime image
+#   docker run -p 127.0.0.1:8000:8000 -v inkspace-data:/data inkspace
 
 ARG BUN_VERSION=1.4.5
 
@@ -33,7 +33,7 @@ RUN --mount=type=cache,target=/tmp/bun-cache bun install --frozen-lockfile
 # Development: source is bind-mounted by compose.
 FROM deps AS dev
 ENV DEMO_HOST=0.0.0.0 \
-    NAPKIN_DB_URL=/data/napkin.db
+    INKSPACE_DB_URL=/data/inkspace.db
 RUN mkdir -p /data && chown -R bun:bun /app /data
 USER bun
 EXPOSE 8000
@@ -45,14 +45,14 @@ RUN bun run build
 
 # Only the server's production dependencies.
 FROM manifests AS prod-deps
-RUN --mount=type=cache,target=/tmp/bun-cache bun install --frozen-lockfile --production --filter '@napkin/server'
+RUN --mount=type=cache,target=/tmp/bun-cache bun install --frozen-lockfile --production --filter '@inkspace/server'
 
 FROM base AS runtime
 ENV NODE_ENV=production \
     PORT=8000 \
     HOST=0.0.0.0 \
-    NAPKIN_DB_URL=/data/napkin.db \
-    NAPKIN_STATIC_DIR=/app/apps/demo/dist
+    INKSPACE_DB_URL=/data/inkspace.db \
+    INKSPACE_STATIC_DIR=/app/apps/demo/dist
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=prod-deps /app/packages ./packages
 COPY --from=build /app/package.json ./

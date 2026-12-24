@@ -1,4 +1,4 @@
-import { Napkin, useEditor, useValue } from '@napkin/react'
+import { Inkspace, useEditor, useValue } from '@inkspace/react'
 import { createRoot } from 'react-dom/client'
 import { demoOptions } from '../src/shared'
 
@@ -17,9 +17,9 @@ function SelectionBadge() {
 
 function App() {
   return (
-    <Napkin {...demoOptions('React')} onMount={(n) => void ((window as unknown as { napkin: unknown }).napkin = n)}>
+    <Inkspace {...demoOptions('React')} onMount={(n) => void ((window as unknown as { inkspace: unknown }).inkspace = n)}>
       <SelectionBadge />
-    </Napkin>
+    </Inkspace>
   )
 }
 

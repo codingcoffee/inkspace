@@ -9,14 +9,14 @@ export class ZoomControls {
   private scope = new Scope()
 
   constructor(editor: Editor, onToggleMinimap: () => void) {
-    const pct = h('button', { class: 'napkin-btn napkin-zoom-pct', type: 'button', 'aria-label': 'Reset zoom', 'data-tip': 'Reset to 100% · ⇧0', on: { click: () => editor.resetZoom() } })
-    this.el = h('div', { class: 'napkin-zoom napkin-panel' },
-      h('button', { class: 'napkin-btn', type: 'button', 'aria-label': 'Toggle minimap', 'data-tip': 'Minimap', html: ICONS.map, on: { click: onToggleMinimap } }),
-      h('span', { class: 'napkin-sep' }),
-      h('button', { class: 'napkin-btn', type: 'button', 'aria-label': 'Zoom out', 'data-tip': 'Zoom out · ⌘−', html: ICONS.minus, on: { click: () => editor.zoomOut() } }),
+    const pct = h('button', { class: 'inkspace-btn inkspace-zoom-pct', type: 'button', 'aria-label': 'Reset zoom', 'data-tip': 'Reset to 100% · ⇧0', on: { click: () => editor.resetZoom() } })
+    this.el = h('div', { class: 'inkspace-zoom inkspace-panel' },
+      h('button', { class: 'inkspace-btn', type: 'button', 'aria-label': 'Toggle minimap', 'data-tip': 'Minimap', html: ICONS.map, on: { click: onToggleMinimap } }),
+      h('span', { class: 'inkspace-sep' }),
+      h('button', { class: 'inkspace-btn', type: 'button', 'aria-label': 'Zoom out', 'data-tip': 'Zoom out · ⌘−', html: ICONS.minus, on: { click: () => editor.zoomOut() } }),
       pct,
-      h('button', { class: 'napkin-btn', type: 'button', 'aria-label': 'Zoom in', 'data-tip': 'Zoom in · ⌘+', html: ICONS.plus, on: { click: () => editor.zoomIn() } }),
-      h('button', { class: 'napkin-btn', type: 'button', 'aria-label': 'Zoom to fit', 'data-tip': 'Zoom to fit · ⇧1', html: ICONS.fit, on: { click: () => editor.zoomToFit() } }),
+      h('button', { class: 'inkspace-btn', type: 'button', 'aria-label': 'Zoom in', 'data-tip': 'Zoom in · ⌘+', html: ICONS.plus, on: { click: () => editor.zoomIn() } }),
+      h('button', { class: 'inkspace-btn', type: 'button', 'aria-label': 'Zoom to fit', 'data-tip': 'Zoom to fit · ⇧1', html: ICONS.fit, on: { click: () => editor.zoomToFit() } }),
     )
     this.scope.effect(() => {
       pct.textContent = `${Math.round(editor.camera.get().z * 100)}%`
@@ -42,7 +42,7 @@ export class Minimap {
 
   constructor(private editor: Editor) {
     this.canvas = h('canvas', { width: W * devicePixelRatio, height: H * devicePixelRatio, style: `width:${W}px;height:${H}px`, 'aria-hidden': 'true' })
-    this.el = h('div', { class: 'napkin-minimap napkin-panel', role: 'img', 'aria-label': 'Minimap' }, this.canvas)
+    this.el = h('div', { class: 'inkspace-minimap inkspace-panel', role: 'img', 'aria-label': 'Minimap' }, this.canvas)
     this.scope.effect(() => {
       editor.docVersion.get()
       editor.camera.get()
@@ -105,8 +105,8 @@ export class Minimap {
     this.view = { box, scale }
     const css = getComputedStyle(ed.root)
     const selected = new Set(ed.selectedIds.peek())
-    const muted = css.getPropertyValue('--napkin-muted').trim() || '#888'
-    const accent = css.getPropertyValue('--napkin-accent').trim() || '#4f7cff'
+    const muted = css.getPropertyValue('--inkspace-muted').trim() || '#888'
+    const accent = css.getPropertyValue('--inkspace-accent').trim() || '#4f7cff'
     shapes.forEach((s, i) => {
       const b = boxes[i]
       if (!b) return
@@ -116,7 +116,7 @@ export class Minimap {
       const hh = Math.max(1.5, b.h * scale)
       const color = (s.props as { color?: string }).color
       ctx.globalAlpha = s.type === 'frame' ? 0.18 : 0.55
-      ctx.fillStyle = selected.has(s.id) ? accent : color ? css.getPropertyValue(`--napkin-${color}`).trim() || muted : muted
+      ctx.fillStyle = selected.has(s.id) ? accent : color ? css.getPropertyValue(`--inkspace-${color}`).trim() || muted : muted
       if (s.type === 'arrow' || s.type === 'draw') ctx.globalAlpha = 0.35
       ctx.fillRect(x, y, w, hh)
     })

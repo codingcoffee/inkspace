@@ -6,7 +6,7 @@
 import { Tooltips } from './tooltip'
 import type { Editor } from '../editor/Editor'
 import { atom, effect } from '../signals'
-import type { NapkinProvider } from '../sync/provider'
+import type { InkspaceProvider } from '../sync/provider'
 import { AIPanel, type AIPanelOptions } from './ai-panel'
 import { ImportExport } from './io'
 import { Presenter } from './present'
@@ -44,7 +44,7 @@ export interface UIOptions {
   importExport?: boolean
   /** Comment pins, threads and sidebar. Default true. */
   comments?: boolean | CommentsOptions
-  /** The AI panel (needs an adapter, e.g. httpAdapter() against @napkin/server). */
+  /** The AI panel (needs an adapter, e.g. httpAdapter() against @inkspace/server). */
   ai?: AIPanelOptions
 }
 
@@ -55,7 +55,7 @@ export interface SidePanel {
   onClose?: () => void
 }
 
-export class NapkinUI {
+export class InkspaceUI {
   readonly el: HTMLElement
   readonly toolbar: Toolbar | null = null
   readonly toasts = new Toasts()
@@ -86,22 +86,22 @@ export class NapkinUI {
       editor.setEnabledTools([...all].filter((t) => t !== 'comment'))
     }
     const root = editor.root
-    this.el = h('div', { class: 'napkin-ui' })
-    const topLeft = h('div', { class: 'napkin-region napkin-top-left' })
-    const topRight = h('div', { class: 'napkin-region napkin-top-right' })
-    this.actionsEl = h('div', { class: 'napkin-actions-bar' })
-    const bottom = h('div', { class: 'napkin-region napkin-bottom' })
-    const bottomLeft = h('div', { class: 'napkin-region napkin-bottom-left' })
-    const bottomRight = h('div', { class: 'napkin-region napkin-bottom-right' })
-    this.sideEl = h('aside', { class: 'napkin-side napkin-panel', hidden: true })
-    const rightCol = h('div', { class: 'napkin-region napkin-right' })
+    this.el = h('div', { class: 'inkspace-ui' })
+    const topLeft = h('div', { class: 'inkspace-region inkspace-top-left' })
+    const topRight = h('div', { class: 'inkspace-region inkspace-top-right' })
+    this.actionsEl = h('div', { class: 'inkspace-actions-bar' })
+    const bottom = h('div', { class: 'inkspace-region inkspace-bottom' })
+    const bottomLeft = h('div', { class: 'inkspace-region inkspace-bottom-left' })
+    const bottomRight = h('div', { class: 'inkspace-region inkspace-bottom-right' })
+    this.sideEl = h('aside', { class: 'inkspace-side inkspace-panel', hidden: true })
+    const rightCol = h('div', { class: 'inkspace-region inkspace-right' })
     this.el.append(topLeft, topRight, rightCol, bottom, bottomLeft, bottomRight, this.sideEl, this.toasts.el)
     // UI chrome never starts canvas gestures.
     this.el.addEventListener('pointerdown', (e) => {
       if (e.target !== this.el) e.stopPropagation()
     })
     this.el.addEventListener('wheel', (e) => {
-      if ((e.target as HTMLElement).closest('.napkin-side, .napkin-popover, .napkin-dialog')) e.stopPropagation()
+      if ((e.target as HTMLElement).closest('.inkspace-side, .inkspace-popover, .inkspace-dialog')) e.stopPropagation()
     }, { passive: true })
     root.append(this.el)
     // On the root, not the UI layer: popovers (e.g. the shape picker) mount there and must get tips too.
@@ -124,7 +124,7 @@ export class NapkinUI {
       topRight.append(presence.el)
       this.parts.push(presence)
     }
-    this.statusEl = h('div', { class: 'napkin-status', role: 'status', 'aria-live': 'polite', hidden: true })
+    this.statusEl = h('div', { class: 'inkspace-status', role: 'status', 'aria-live': 'polite', hidden: true })
     topRight.prepend(this.statusEl)
     topRight.append(this.actionsEl)
     if (o.stylePanel) {
@@ -159,8 +159,8 @@ export class NapkinUI {
       // The side panel overlays the canvas on wide screens; keep camera fits clear of it.
       const panelW = this.sideOpen.get() && w > 720 ? 368 + 12 : 0
       editor.insets.set({ ...editor.insets.peek(), right: panelW })
-      editor.root.classList.toggle('napkin-compact', avail < 900)
-      editor.root.classList.toggle('napkin-narrow', avail < 560)
+      editor.root.classList.toggle('inkspace-compact', avail < 900)
+      editor.root.classList.toggle('inkspace-narrow', avail < 560)
     }))
     if (o.comments !== false) {
       const comments = new CommentsUI(editor, this, o.comments === true || o.comments === undefined ? {} : o.comments)
@@ -213,13 +213,13 @@ export class NapkinUI {
   }
 
   /** Show connection state (offline / reconnecting / view only) for a sync provider. */
-  setConnection(provider: NapkinProvider) {
+  setConnection(provider: InkspaceProvider) {
     let timer: ReturnType<typeof setTimeout> | null = null
     const render = () => {
       const status = provider.status.peek()
       const readOnly = provider.session.peek()?.readOnly
       const offline = status !== 'connected'
-      this.statusEl.className = `napkin-status napkin-panel${offline ? ' is-offline' : ''}`
+      this.statusEl.className = `inkspace-status inkspace-panel${offline ? ' is-offline' : ''}`
       this.statusEl.textContent = offline ? (status === 'connecting' ? 'Reconnecting…' : 'Offline · changes saved locally') : readOnly ? 'View only' : ''
       this.statusEl.hidden = !offline && !readOnly
     }
@@ -262,8 +262,8 @@ export class NapkinUI {
     if (this.panel?.id === panel.id) return
     this.closePanel()
     this.panel = panel
-    const close = h('button', { class: 'napkin-btn', type: 'button', 'aria-label': `Close ${panel.title}`, html: ICONS.close, on: { click: () => this.closePanel() } })
-    this.sideEl.replaceChildren(h('header', { class: 'napkin-side-head' }, h('h2', null, panel.title), close), panel.el)
+    const close = h('button', { class: 'inkspace-btn', type: 'button', 'aria-label': `Close ${panel.title}`, html: ICONS.close, on: { click: () => this.closePanel() } })
+    this.sideEl.replaceChildren(h('header', { class: 'inkspace-side-head' }, h('h2', null, panel.title), close), panel.el)
     this.sideEl.hidden = false
     this.sideEl.dataset.panel = panel.id
     this.editor.root.classList.add('has-side-panel')
@@ -306,7 +306,7 @@ export class NapkinUI {
 }
 
 export function mountUI(editor: Editor, options?: UIOptions) {
-  return new NapkinUI(editor, options)
+  return new InkspaceUI(editor, options)
 }
 
 export { DEFAULT_TOOLBAR, type ToolbarItem, type MenuEntry, ICONS }

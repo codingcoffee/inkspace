@@ -1,28 +1,28 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { createNapkinServer, SqliteStorage, type NapkinServer } from '@napkin/server'
+import { createInkspaceServer, SqliteStorage, type InkspaceServer } from '@inkspace/server'
 import { createMcpRoute } from '../src'
 
-let napkin: NapkinServer
+let inkspace: InkspaceServer
 let http: ReturnType<typeof Bun.serve>
 let client: Client
 
 beforeAll(async () => {
-  napkin = await createNapkinServer({ storage: new SqliteStorage(), routes: [createMcpRoute()], room: { persistDelay: 10, projectionDelay: 10 } })
-  http = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: napkin.fetch, websocket: napkin.websocket })
+  inkspace = await createInkspaceServer({ storage: new SqliteStorage(), routes: [createMcpRoute()], room: { persistDelay: 10, projectionDelay: 10 } })
+  http = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: inkspace.fetch, websocket: inkspace.websocket })
   client = new Client({ name: 'test', version: '1.0.0' })
-  await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${http.port}/mcp`), { requestInit: { headers: { 'x-napkin-agent': 'Tester' } } }))
+  await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${http.port}/mcp`), { requestInit: { headers: { 'x-inkspace-agent': 'Tester' } } }))
 })
 afterAll(async () => {
   await client.close()
-  await napkin.close()
+  await inkspace.close()
   http.stop(true)
 })
 
 const text = (r: Awaited<ReturnType<Client['callTool']>>) => (r.content as { type: string; text: string }[])[0]!.text
 
-describe('napkin MCP', () => {
+describe('inkspace MCP', () => {
   test('lists tools with schemas and annotations', async () => {
     const { tools } = await client.listTools()
     const names = tools.map((t) => t.name)

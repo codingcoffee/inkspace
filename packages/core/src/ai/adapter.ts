@@ -46,7 +46,7 @@ export interface AIAdapter {
   stream(req: AIRequest): AsyncIterable<AIStreamEvent>
 }
 
-/** Talks to @napkin/server's /api/ai proxy (server-sent events). */
+/** Talks to @inkspace/server's /api/ai proxy (server-sent events). */
 export function httpAdapter(opts: { url?: string; headers?: Record<string, string> } = {}): AIAdapter {
   const url = opts.url ?? '/api/ai'
   return {
@@ -55,7 +55,7 @@ export function httpAdapter(opts: { url?: string; headers?: Record<string, strin
         const res = await fetch(`${url}/status`, { headers: opts.headers })
         if (!res.ok) return { enabled: false, message: `AI unavailable (${res.status})` }
         const body = (await res.json()) as AIStatus
-        if (!body.enabled) return { enabled: false, message: 'Configure an AI provider on the napkin server (see .env.example) to enable the AI panel.' }
+        if (!body.enabled) return { enabled: false, message: 'Configure an AI provider on the inkspace server (see .env.example) to enable the AI panel.' }
         const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : undefined)
         return {
           enabled: true,
@@ -65,7 +65,7 @@ export function httpAdapter(opts: { url?: string; headers?: Record<string, strin
           effort: typeof body.effort === 'string' ? body.effort : null,
         }
       } catch {
-        return { enabled: false, message: 'The napkin server is not reachable.' }
+        return { enabled: false, message: 'The inkspace server is not reachable.' }
       }
     },
     async *stream(req) {

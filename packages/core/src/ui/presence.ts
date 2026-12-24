@@ -7,7 +7,7 @@ export class PresenceBar {
   private scope = new Scope()
 
   constructor(editor: Editor) {
-    this.el = h('div', { class: 'napkin-presence', role: 'list', 'aria-label': 'People here' })
+    this.el = h('div', { class: 'inkspace-presence', role: 'list', 'aria-label': 'People here' })
     this.scope.effect(() => {
       const me = editor.user.get()
       const peers = [...editor.peers.get().entries()]
@@ -18,7 +18,7 @@ export class PresenceBar {
         const onOtherPage = p.pageId && p.pageId !== editor.pageId.get()
         const label = `${u.name}${u.isAgent ? ' (agent)' : ''}${onOtherPage ? ' · other page' : ''}`
         const av = h('button', {
-          class: `napkin-avatar${u.isAgent ? ' is-agent' : ''}${onOtherPage ? ' is-away' : ''}`,
+          class: `inkspace-avatar${u.isAgent ? ' is-agent' : ''}${onOtherPage ? ' is-away' : ''}`,
           type: 'button', role: 'listitem', 'aria-label': `Go to ${label}`, 'data-tip': label, style: `--avatar: ${u.color}`,
         }, u.isAgent ? '✦' : initials(u.name))
         av.onclick = () => {
@@ -28,8 +28,8 @@ export class PresenceBar {
         }
         items.push(av)
       }
-      if (peers.length > MAX) items.push(h('span', { class: 'napkin-avatar is-more', role: 'listitem', 'data-tip': peers.slice(MAX).map(([, p]) => p.user.name).join(', ') }, `+${peers.length - MAX}`))
-      items.push(h('span', { class: 'napkin-avatar is-me', role: 'listitem', 'data-tip': `${me.name} (you)`, style: `--avatar: ${me.color}` }, initials(me.name)))
+      if (peers.length > MAX) items.push(h('span', { class: 'inkspace-avatar is-more', role: 'listitem', 'data-tip': peers.slice(MAX).map(([, p]) => p.user.name).join(', ') }, `+${peers.length - MAX}`))
+      items.push(h('span', { class: 'inkspace-avatar is-me', role: 'listitem', 'data-tip': `${me.name} (you)`, style: `--avatar: ${me.color}` }, initials(me.name)))
       this.el.replaceChildren(...items)
       this.el.hidden = peers.length === 0
     })

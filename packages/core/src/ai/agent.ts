@@ -276,7 +276,7 @@ export class AIAgent {
     if (text !== s.text) ed.store.setText(w.id, text, ed.origin)
     const grow = () => {
       const cur = ed.store.getShape(w.id)
-      const body = ed.renderer.getElement(w.id)?.querySelector<HTMLElement>('.napkin-doc-body')
+      const body = ed.renderer.getElement(w.id)?.querySelector<HTMLElement>('.inkspace-doc-body')
       if (!cur || !body?.isConnected || !body.offsetParent) return
       const need = Math.ceil(body.scrollHeight)
       if (need > cur.h + 0.5) ed.store.updateShape(w.id, { h: need }, ed.origin)

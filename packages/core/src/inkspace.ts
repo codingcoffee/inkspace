@@ -1,13 +1,13 @@
 import * as Y from 'yjs'
 import { Awareness } from 'y-protocols/awareness'
 import { Editor, type EditorOptions } from './editor/Editor'
-import { NapkinProvider } from './sync/provider'
-import { NapkinUI, type UIOptions } from './ui'
+import { InkspaceProvider } from './sync/provider'
+import { InkspaceUI, type UIOptions } from './ui'
 import { THEMES } from './shapes/styles'
 import { effect } from './signals'
 
 export interface SyncOptions {
-  /** WebSocket base URL of a napkin server, e.g. wss://example.com/sync. */
+  /** WebSocket base URL of an inkspace server, e.g. wss://example.com/sync. */
   url: string
   /** Document id (letters, digits, - and _). */
   docId: string
@@ -15,42 +15,42 @@ export interface SyncOptions {
   params?: Record<string, string>
 }
 
-export interface NapkinOptions extends Omit<EditorOptions, 'container'> {
+export interface InkspaceOptions extends Omit<EditorOptions, 'container'> {
   /** The built-in UI. `false` mounts a bare canvas; an object configures the parts. Default true. */
   ui?: boolean | UIOptions
-  /** Collaborate live through a napkin server. */
+  /** Collaborate live through an inkspace server. */
   sync?: SyncOptions
   /**
    * Remember the theme the user picks (light, dark, …) across reloads, in localStorage under this key.
    * A remembered choice wins over `theme`, which then only sets the first-visit default.
-   * `false` turns this off. Default 'napkin:theme'.
+   * `false` turns this off. Default 'inkspace:theme'.
    */
   rememberTheme?: string | false
 }
 
-export interface NapkinInstance {
+export interface InkspaceInstance {
   editor: Editor
   /** The built-in UI, when enabled. */
-  ui: NapkinUI | null
+  ui: InkspaceUI | null
   /** The live connection, when `sync` is set. */
-  provider: NapkinProvider | null
+  provider: InkspaceProvider | null
   destroy(): void
 }
 
-/** Mount a napkin canvas (and, by default, its UI) into an element. */
-export function createNapkin(container: HTMLElement, options: NapkinOptions = {}): NapkinInstance {
-  const { ui: uiOption = true, sync, rememberTheme = 'napkin:theme', ...editorOptions } = options
+/** Mount an inkspace canvas (and, by default, its UI) into an element. */
+export function createInkspace(container: HTMLElement, options: InkspaceOptions = {}): InkspaceInstance {
+  const { ui: uiOption = true, sync, rememberTheme = 'inkspace:theme', ...editorOptions } = options
   const stored = rememberTheme ? readStoredTheme(rememberTheme) : null
   if (stored) editorOptions.theme = stored
-  let provider: NapkinProvider | null = null
+  let provider: InkspaceProvider | null = null
   if (sync) {
     const doc = editorOptions.doc ?? editorOptions.store?.ydoc ?? new Y.Doc()
     const awareness = editorOptions.awareness ?? new Awareness(doc)
-    provider = new NapkinProvider({ url: sync.url, docId: sync.docId, params: sync.params, doc, awareness })
+    provider = new InkspaceProvider({ url: sync.url, docId: sync.docId, params: sync.params, doc, awareness })
     Object.assign(editorOptions, { doc, awareness, createDefaultPage: false })
   }
   const editor = new Editor({ ...editorOptions, container })
-  const ui = uiOption ? new NapkinUI(editor, uiOption === true ? {} : uiOption) : null
+  const ui = uiOption ? new InkspaceUI(editor, uiOption === true ? {} : uiOption) : null
   const offs: (() => void)[] = []
   if (rememberTheme) {
     let first = true

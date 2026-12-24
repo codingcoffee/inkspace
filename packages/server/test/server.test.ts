@@ -3,32 +3,32 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as Y from 'yjs'
-import { NapkinStore } from '@napkin/core/model'
-import { NapkinProvider } from '@napkin/core/sync'
-import { createNapkinServer, PostgresStorage, SqliteStorage, type NapkinServer, type NapkinServerOptions, type StorageAdapter } from '../src'
+import { InkspaceStore } from '@inkspace/core/model'
+import { InkspaceProvider } from '@inkspace/core/sync'
+import { createInkspaceServer, PostgresStorage, SqliteStorage, type InkspaceServer, type InkspaceServerOptions, type StorageAdapter } from '../src'
 
-const dir = mkdtempSync(join(tmpdir(), 'napkin-test-'))
+const dir = mkdtempSync(join(tmpdir(), 'inkspace-test-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
-async function start(opts: Partial<NapkinServerOptions> & { storage: StorageAdapter }) {
-  const napkin = await createNapkinServer({ room: { persistDelay: 10, projectionDelay: 10 }, idleTimeout: 50, ...opts })
-  const http = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: napkin.fetch, websocket: napkin.websocket })
+async function start(opts: Partial<InkspaceServerOptions> & { storage: StorageAdapter }) {
+  const inkspace = await createInkspaceServer({ room: { persistDelay: 10, projectionDelay: 10 }, idleTimeout: 50, ...opts })
+  const http = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: inkspace.fetch, websocket: inkspace.websocket })
   const base = `http://127.0.0.1:${http.port}`
   return {
-    napkin,
+    inkspace,
     base,
     wsUrl: `ws://127.0.0.1:${http.port}/sync`,
     async stop() {
       await http.stop(true)
-      await napkin.close()
+      await inkspace.close()
     },
   }
 }
 
 function client(wsUrl: string, docId: string, params?: Record<string, string>) {
   const doc = new Y.Doc()
-  const provider = new NapkinProvider({ url: wsUrl, docId, doc, params })
-  return { doc, store: new NapkinStore(doc), provider }
+  const provider = new InkspaceProvider({ url: wsUrl, docId, doc, params })
+  return { doc, store: new InkspaceStore(doc), provider }
 }
 
 async function until(fn: () => boolean | Promise<boolean>, timeout = 3000) {
@@ -265,11 +265,11 @@ describe('refused and deleted documents', () => {
     const shape = c.store.createShape({ type: 'rect', x: 0, y: 0 })
     await Bun.sleep(300)
     c.provider.destroy()
-    await srv.napkin.unloadRoom('flaky')
+    await srv.inkspace.unloadRoom('flaky')
     const state = await storage.loadState('flaky')
     const doc = new Y.Doc()
     for (const u of [state.snapshot, ...state.updates].filter(Boolean)) Y.applyUpdate(doc, u!)
-    expect(new NapkinStore(doc).getShape(shape.id)).toBeTruthy()
+    expect(new InkspaceStore(doc).getShape(shape.id)).toBeTruthy()
     await srv.stop()
   })
 })
@@ -319,7 +319,7 @@ function rawAwareness(update: Uint8Array) {
   return new Uint8Array([...out, ...update])
 }
 
-const pgUrl = process.env.NAPKIN_TEST_PG_URL
+const pgUrl = process.env.INKSPACE_TEST_PG_URL
 describe.skipIf(!pgUrl)('postgres storage', () => {
   test('round trip', async () => {
     const s = new PostgresStorage(pgUrl!)

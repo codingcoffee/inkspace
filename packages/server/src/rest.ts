@@ -22,7 +22,7 @@
 import {
   applyOps, exportMarkdown, exportMermaid, importMermaid, layoutShapes, opsSchema, shapeSchema, toAgentContext, toAgentJSON,
   SHAPE_TYPE_DESCRIPTIONS, validate, anchorSchema, type BuiltinShapeType, type CommentAnchor, type ContextOptions, type Op,
-} from '@napkin/core/model'
+} from '@inkspace/core/model'
 import type { AuthUser, RouteContext } from './index'
 import { HttpError, json, readJson, text } from './http'
 import { DOC_ID_RE } from './storage/types'
@@ -87,7 +87,7 @@ function pageFor(room: Awaited<ReturnType<RouteContext['server']['getRoom']>>, p
 }
 
 function agentName(req: Request, body: { agent?: unknown }, fallback: string) {
-  const raw = typeof body.agent === 'string' ? body.agent : req.headers.get('x-napkin-agent') ?? fallback
+  const raw = typeof body.agent === 'string' ? body.agent : req.headers.get('x-inkspace-agent') ?? fallback
   return raw.slice(0, 64)
 }
 

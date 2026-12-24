@@ -1,5 +1,5 @@
 /**
- * NapkinStore wraps a Y.Doc and exposes the document as plain, immutable
+ * InkspaceStore wraps a Y.Doc and exposes the document as plain, immutable
  * JSON records (cached and replaced on change). It is DOM-free so it runs in
  * browsers, on the sync server and inside agent tooling alike.
  *
@@ -52,7 +52,7 @@ export type ShapePatch = Partial<Omit<AnyShape, 'id' | 'type' | 'props'>> & { pr
 
 const SHAPE_SCALAR_KEYS = ['id', 'type', 'pageId', 'parentId', 'index', 'x', 'y', 'w', 'h', 'rotation', 'locked'] as const
 
-export class NapkinStore extends Emitter<StoreEvents> {
+export class InkspaceStore extends Emitter<StoreEvents> {
   readonly ydoc: Y.Doc
   readonly shapesMap: Y.Map<Y.Map<any>>
   readonly pagesMap: Y.Map<PageRecord>

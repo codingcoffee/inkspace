@@ -1,20 +1,20 @@
-import type { Editor, NapkinInstance } from '@napkin/core'
+import type { Editor, InkspaceInstance } from '@inkspace/core'
 import { getContext, setContext } from 'svelte'
 
-const KEY = Symbol('napkin')
+const KEY = Symbol('inkspace')
 
-export function setNapkinContext(get: () => NapkinInstance | null) {
+export function setInkspaceContext(get: () => InkspaceInstance | null) {
   setContext(KEY, get)
 }
 
-/** The napkin instance of the enclosing <Napkin> (inside its children). */
-export function getNapkin(): NapkinInstance {
-  const get = getContext<(() => NapkinInstance | null) | undefined>(KEY)
+/** The inkspace instance of the enclosing <Inkspace> (inside its children). */
+export function getInkspace(): InkspaceInstance {
+  const get = getContext<(() => InkspaceInstance | null) | undefined>(KEY)
   const inst = get?.()
-  if (!inst) throw new Error('getNapkin() must be called inside <Napkin>')
+  if (!inst) throw new Error('getInkspace() must be called inside <Inkspace>')
   return inst
 }
 
 export function getEditor(): Editor {
-  return getNapkin().editor
+  return getInkspace().editor
 }

@@ -3,7 +3,7 @@ import * as Y from 'yjs'
 import { AI_TOOLS } from '../src/ai/tools'
 import { mockAdapter, type AIStreamEvent } from '../src/ai/adapter'
 import { applyOps } from '../src/model/ops'
-import { NapkinStore } from '../src/model/store'
+import { InkspaceStore } from '../src/model/store'
 import { mindmapOps, outlineFromMarkdown, outlineFromTexts } from '../src/model/transforms'
 
 describe('outlineFromMarkdown', () => {
@@ -41,7 +41,7 @@ Timeline is tight. Scope may creep.
   })
 
   test('mindmapOps applies cleanly and connects every node', () => {
-    const store = new NapkinStore(new Y.Doc())
+    const store = new InkspaceStore(new Y.Doc())
     const page = store.ensureDefaultPage()
     const tree = outlineFromMarkdown('# Root\n- a\n  - a1\n- b')
     const res = applyOps(store, mindmapOps(tree, { x: 100, y: 50 }), { pageId: page })
@@ -69,7 +69,7 @@ describe('AI tools', () => {
     const final = events.at(-1)!
     expect(final.type).toBe('message')
     const call = (final as Extract<AIStreamEvent, { type: 'message' }>).message.content[0]!
-    const store = new NapkinStore(new Y.Doc())
+    const store = new InkspaceStore(new Y.Doc())
     const res = applyOps(store, (call.input as { ops: never[] }).ops, { pageId: store.ensureDefaultPage() })
     expect(res.ok).toBe(true)
     const done: AIStreamEvent[] = []

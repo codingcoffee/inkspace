@@ -1,5 +1,5 @@
 /**
- * The napkin document schema.
+ * The inkspace document schema.
  *
  * This is the single source of truth for record types, defaults and the JSON
  * Schema used to validate edits from REST, MCP and the AI panel. Everything is

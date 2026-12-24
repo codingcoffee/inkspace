@@ -1,10 +1,10 @@
 const input = document.getElementById('doc') as HTMLInputElement
-const saved = localStorage.getItem('napkin-demo-doc')
+const saved = localStorage.getItem('inkspace-demo-doc')
 input.value = new URLSearchParams(location.search).get('doc') ?? saved ?? 'welcome'
 
 function sync() {
   const doc = input.checkValidity() ? input.value : 'welcome'
-  localStorage.setItem('napkin-demo-doc', doc)
+  localStorage.setItem('inkspace-demo-doc', doc)
   for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-path]')) {
     a.href = `${a.dataset.path}?doc=${encodeURIComponent(doc)}`
   }

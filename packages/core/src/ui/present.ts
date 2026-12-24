@@ -8,7 +8,7 @@ import type { AnyShape, FrameProps, ShapeRecord } from '../model/schema'
 type FrameShape = ShapeRecord<'frame', FrameProps>
 import { h } from './dom'
 import { ICONS } from './icons'
-import type { NapkinUI } from './index'
+import type { InkspaceUI } from './index'
 
 export function slideOrder(editor: Editor): FrameShape[] {
   const frames = editor.getPageShapes().filter((s: AnyShape): s is FrameShape => s.type === 'frame' && !s.parentId)
@@ -30,7 +30,7 @@ export class Presenter {
   private label!: HTMLElement
   private cleanup: (() => void)[] = []
 
-  constructor(private editor: Editor, private ui: NapkinUI) {}
+  constructor(private editor: Editor, private ui: InkspaceUI) {}
 
   get active() {
     return !!this.bar
@@ -53,12 +53,12 @@ export class Presenter {
     ed.select([])
     ed.readOnly.set(true)
     ed.root.classList.add('is-presenting')
-    this.label = h('span', { class: 'napkin-present-label' })
-    this.bar = h('div', { class: 'napkin-present-bar napkin-panel', role: 'toolbar', 'aria-label': 'Presentation' },
-      h('button', { class: 'napkin-btn', type: 'button', 'aria-label': 'Previous slide', html: ICONS.chevronLeft, on: { click: () => this.go(-1) } }),
+    this.label = h('span', { class: 'inkspace-present-label' })
+    this.bar = h('div', { class: 'inkspace-present-bar inkspace-panel', role: 'toolbar', 'aria-label': 'Presentation' },
+      h('button', { class: 'inkspace-btn', type: 'button', 'aria-label': 'Previous slide', html: ICONS.chevronLeft, on: { click: () => this.go(-1) } }),
       this.label,
-      h('button', { class: 'napkin-btn', type: 'button', 'aria-label': 'Next slide', html: ICONS.chevronRight, on: { click: () => this.go(1) } }),
-      h('button', { class: 'napkin-btn', type: 'button', 'aria-label': 'Exit presentation', 'data-tip': 'Exit (Esc)', html: ICONS.close, on: { click: () => this.stop() } }),
+      h('button', { class: 'inkspace-btn', type: 'button', 'aria-label': 'Next slide', html: ICONS.chevronRight, on: { click: () => this.go(1) } }),
+      h('button', { class: 'inkspace-btn', type: 'button', 'aria-label': 'Exit presentation', 'data-tip': 'Exit (Esc)', html: ICONS.close, on: { click: () => this.stop() } }),
     )
     this.ui.el.append(this.bar)
 

@@ -1,17 +1,17 @@
 <!--
-  The napkin canvas for Svelte 5.
-    <Napkin options={{ sync: { url, docId } }} onmount={(n) => …} />
+  The inkspace canvas for Svelte 5.
+    <Inkspace options={{ sync: { url, docId } }} onmount={(n) => …} />
   Re-created when options.sync points at another document; theme and readOnly
-  apply live. Children (snippet) can call getNapkin() / getEditor().
+  apply live. Children (snippet) can call getInkspace() / getEditor().
 -->
 <script lang="ts">
-  import { createNapkin, type NapkinInstance, type NapkinOptions } from '@napkin/core'
+  import { createInkspace, type InkspaceInstance, type InkspaceOptions } from '@inkspace/core'
   import { onMount, untrack, type Snippet } from 'svelte'
-  import { setNapkinContext } from './context'
+  import { setInkspaceContext } from './context'
 
   interface Props {
-    options?: NapkinOptions
-    onmount?: (instance: NapkinInstance) => void
+    options?: InkspaceOptions
+    onmount?: (instance: InkspaceInstance) => void
     class?: string
     style?: string
     children?: Snippet
@@ -19,8 +19,8 @@
   let { options = {}, onmount, class: className = '', style = '', children }: Props = $props()
 
   let el: HTMLDivElement
-  let instance = $state.raw<NapkinInstance | null>(null)
-  setNapkinContext(() => instance)
+  let instance = $state.raw<InkspaceInstance | null>(null)
+  setInkspaceContext(() => instance)
 
   const docKey = $derived(`${options.sync?.url ?? ''}|${options.sync?.docId ?? ''}`)
 
@@ -32,7 +32,7 @@
     createdFor = key
     untrack(() => {
       instance?.destroy()
-      instance = createNapkin(el, options)
+      instance = createInkspace(el, options)
       onmount?.(instance)
     })
   })
@@ -42,7 +42,7 @@
     instance = null
   })
 
-  // Only later changes of the theme prop: the initial one went into createNapkin, where a
+  // Only later changes of the theme prop: the initial one went into createInkspace, where a
   // theme the user picked (and that was remembered) takes precedence.
   let appliedTheme = untrack(() => options.theme)
   $effect(() => {

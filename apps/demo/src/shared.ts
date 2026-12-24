@@ -1,15 +1,15 @@
-import { httpAdapter, mockAdapter, type NapkinOptions } from '@napkin/core'
+import { httpAdapter, mockAdapter, type InkspaceOptions } from '@inkspace/core'
 
 const ADJECTIVES = ['Curious', 'Brave', 'Calm', 'Clever', 'Swift', 'Gentle', 'Bright', 'Bold', 'Witty', 'Merry']
 const ANIMALS = ['Otter', 'Falcon', 'Panda', 'Fox', 'Heron', 'Lynx', 'Koala', 'Orca', 'Raven', 'Gecko']
 
 /** A friendly name per browser, remembered across reloads. */
 function demoUserName(): string {
-  const saved = localStorage.getItem('napkin-demo-name')
+  const saved = localStorage.getItem('inkspace-demo-name')
   if (saved) return saved
   const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)]!
   const name = `${pick(ADJECTIVES)} ${pick(ANIMALS)}`
-  localStorage.setItem('napkin-demo-name', name)
+  localStorage.setItem('inkspace-demo-name', name)
   return name
 }
 
@@ -19,7 +19,7 @@ function demoUserName(): string {
  * together live. Add ?offline to run without the server, and ?ai=mock to try
  * the AI panel without a model (no API key needed).
  */
-export function demoOptions(framework: string): NapkinOptions {
+export function demoOptions(framework: string): InkspaceOptions {
   const params = new URLSearchParams(location.search)
   const docId = params.get('doc') ?? 'welcome'
   const wsProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:'

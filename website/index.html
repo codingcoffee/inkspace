@@ -3,16 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>napkin: an infinite canvas you can embed anywhere</title>
-    <meta name="description" content="napkin is an open-source, MIT-licensed infinite canvas SDK. Embed it in React, Vue, Svelte or plain HTML; sketch, diagram and write docs together, and let AI agents edit the same board." />
+    <title>inkspace: an infinite canvas you can embed anywhere</title>
+    <meta name="description" content="inkspace is an open-source, MIT-licensed infinite canvas SDK. Embed it in React, Vue, Svelte or plain HTML; sketch, diagram and write docs together, and let AI agents edit the same board." />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='3' y='3' width='26' height='26' rx='3' fill='%23F6F7F4' stroke='%232340B0' stroke-width='2'/><g transform='rotate(45 16 16) translate(16 16.5) scale(.8) translate(-16 -16)'><path d='M16 29.5 9.6 17c-.6-3.4.8-6.3 3-7.4V4h6.8v5.6c2.2 1.1 3.6 4 3 7.4z' fill='%232340B0'/><path d='M16 29V17.2' stroke='%23F6F7F4' stroke-width='1.3' stroke-linecap='round'/><circle cx='16' cy='15.3' r='1.8' fill='%23F6F7F4'/><path d='M12.6 9.6h6.8' stroke='%23F6F7F4'/></g></svg>" />
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <header class="top">
-      <a class="logo" href="#" aria-label="napkin home">
+      <a class="logo" href="#" aria-label="inkspace home">
         <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="3"/><g class="nib" transform="rotate(45 16 16) translate(16 16.5) scale(.72) translate(-16 -16)"><path d="M16 29.5 9.6 17c-.6-3.4.8-6.3 3-7.4V4h6.8v5.6c2.2 1.1 3.6 4 3 7.4z"/><path class="cut" d="M16 29V17.2"/><circle class="cut" cx="16" cy="15.3" r="1.8"/><path class="cut" d="M12.6 9.6h6.8"/></g></svg>
-        napkin
+        inkspace
       </a>
       <nav aria-label="Sections">
         <a href="#frameworks">Frameworks</a>
@@ -24,22 +24,22 @@
     <main id="main">
       <section class="hero">
         <div class="hero-text">
-          <h1>Think it through on a napkin. Then ship the napkin.</h1>
+          <h1>Think it through on an inkspace. Then ship the inkspace.</h1>
           <div class="hero-side">
           <p class="lede">
             An open-source infinite canvas you embed in your own web app. People sketch, draw architecture and write docs on it together, and AI agents edit the same board with plain JSON.
           </p>
           <div class="actions">
-            <button class="install" type="button" data-copy="bun add @napkin/core">
-              <code>bun add @napkin/core</code><span class="copy-state" aria-live="polite">Copy</span>
+            <button class="install" type="button" data-copy="bun add @inkspace/core">
+              <code>bun add @inkspace/core</code><span class="copy-state" aria-live="polite">Copy</span>
             </button>
             <a class="ghost" id="playground" href="http://localhost:8000">Open the playground</a>
           </div>
           </div>
         </div>
 
-        <figure class="napkin napkin-hero" data-board="hero">
-          <div class="board" id="hero-board" aria-label="A live napkin canvas you can edit"></div>
+        <figure class="inkspace inkspace-hero" data-board="hero">
+          <div class="board" id="hero-board" aria-label="A live inkspace canvas you can edit"></div>
           <figcaption class="wake">Click to draw, drag and zoom. Nothing you do here leaves your browser.</figcaption>
         </figure>
       </section>
@@ -51,7 +51,7 @@
             The canvas, toolbar and panels are plain DOM with no framework underneath. The React, Vue and Svelte packages are thin wrappers that add a component and a way to read editor state reactively.
           </p>
           <p>
-            Custom shapes can be components in your framework too: napkin handles geometry, selection and sync, and your component draws the inside.
+            Custom shapes can be components in your framework too: inkspace handles geometry, selection and sync, and your component draws the inside.
           </p>
         </div>
         <div class="code-tabs">
@@ -62,15 +62,15 @@
             <button role="tab" aria-selected="false" aria-controls="code-svelte" id="tab-svelte" tabindex="-1">Svelte</button>
             <button role="tab" aria-selected="false" aria-controls="code-element" id="tab-element" tabindex="-1">Web component</button>
           </div>
-<pre role="tabpanel" id="code-html" aria-labelledby="tab-html"><code>import { createNapkin } from '@napkin/core'
+<pre role="tabpanel" id="code-html" aria-labelledby="tab-html"><code>import { createInkspace } from '@inkspace/core'
 
-const napkin = createNapkin(document.getElementById('board'), {
+const inkspace = createInkspace(document.getElementById('board'), {
   user: { name: 'Ada' },
   sync: { url: 'wss://your-app.com/sync', docId: 'roadmap' },
 })
 
-napkin.editor.createShape({ type: 'sticky', x: 0, y: 0, text: 'Hello' })</code></pre>
-<pre role="tabpanel" id="code-react" aria-labelledby="tab-react" hidden><code>import { Napkin, useEditor, useValue } from '@napkin/react'
+inkspace.editor.createShape({ type: 'sticky', x: 0, y: 0, text: 'Hello' })</code></pre>
+<pre role="tabpanel" id="code-react" aria-labelledby="tab-react" hidden><code>import { Inkspace, useEditor, useValue } from '@inkspace/react'
 
 function SelectionCount() {
   const editor = useEditor()
@@ -80,39 +80,39 @@ function SelectionCount() {
 
 export function Board() {
   return (
-    &lt;Napkin sync={{ url: '/sync', docId: 'roadmap' }}&gt;
+    &lt;Inkspace sync={{ url: '/sync', docId: 'roadmap' }}&gt;
       &lt;SelectionCount /&gt;
-    &lt;/Napkin&gt;
+    &lt;/Inkspace&gt;
   )
 }</code></pre>
 <pre role="tabpanel" id="code-vue" aria-labelledby="tab-vue" hidden><code>&lt;script setup lang="ts"&gt;
-import { Napkin } from '@napkin/vue'
+import { Inkspace } from '@inkspace/vue'
 
 const options = { sync: { url: '/sync', docId: 'roadmap' } }
 &lt;/script&gt;
 
 &lt;template&gt;
-  &lt;Napkin :options="options" @mount="(n) =&gt; console.log(n.editor)" /&gt;
+  &lt;Inkspace :options="options" @mount="(n) =&gt; console.log(n.editor)" /&gt;
 &lt;/template&gt;</code></pre>
 <pre role="tabpanel" id="code-svelte" aria-labelledby="tab-svelte" hidden><code>&lt;script lang="ts"&gt;
-  import { Napkin, fromSignal } from '@napkin/svelte'
+  import { Inkspace, fromSignal } from '@inkspace/svelte'
 
   let tool = $state()
 &lt;/script&gt;
 
-&lt;Napkin
+&lt;Inkspace
   options={{ sync: { url: '/sync', docId: 'roadmap' } }}
   onmount={(n) =&gt; (tool = fromSignal(n.editor.tool))}
 /&gt;
 &lt;p&gt;Tool: {tool?.current}&lt;/p&gt;</code></pre>
-<pre role="tabpanel" id="code-element" aria-labelledby="tab-element" hidden><code>&lt;script src="napkin.iife.js"&gt;&lt;/script&gt;
+<pre role="tabpanel" id="code-element" aria-labelledby="tab-element" hidden><code>&lt;script src="inkspace.iife.js"&gt;&lt;/script&gt;
 
-&lt;napkin-canvas
+&lt;inkspace-canvas
   server="/sync"
   doc="roadmap"
   user-name="Ada"
   theme="system"
-&gt;&lt;/napkin-canvas&gt;</code></pre>
+&gt;&lt;/inkspace-canvas&gt;</code></pre>
         </div>
       </section>
 
@@ -137,7 +137,7 @@ const options = { sync: { url: '/sync', docId: 'roadmap' } }
             <button type="button" id="apply-ops" class="apply">Apply these ops</button>
           </div>
 <pre class="ops-json"><code id="ops-json"></code></pre>
-          <figure class="napkin napkin-small" data-board="agent">
+          <figure class="inkspace inkspace-small" data-board="agent">
             <div class="board" id="agent-board" aria-label="Canvas that the operations are applied to"></div>
             <figcaption class="empty-note" id="agent-empty">The board is empty. Apply the ops to watch it fill in.</figcaption>
           </figure>
@@ -167,7 +167,7 @@ const options = { sync: { url: '/sync', docId: 'roadmap' } }
             <dt>Storage you can query</dt>
             <dd>
               Run it on SQLite or Postgres. Next to the sync log, every shape and comment is kept as a readable row.
-<pre><code>select type, text from napkin_shapes
+<pre><code>select type, text from inkspace_shapes
 where doc_id = 'roadmap' and text ilike '%postgres%';</code></pre>
             </dd>
           </div>
@@ -180,9 +180,9 @@ where doc_id = 'roadmap' and text ilike '%postgres%';</code></pre>
     </main>
 
     <footer class="foot">
-      <p>napkin is MIT licensed. The SDK, server, MCP server and adapters live in one repository.</p>
-      <button class="install small" type="button" data-copy="bun add @napkin/core">
-        <code>bun add @napkin/core</code><span class="copy-state" aria-live="polite">Copy</span>
+      <p>inkspace is MIT licensed. The SDK, server, MCP server and adapters live in one repository.</p>
+      <button class="install small" type="button" data-copy="bun add @inkspace/core">
+        <code>bun add @inkspace/core</code><span class="copy-state" aria-live="polite">Copy</span>
       </button>
     </footer>
 

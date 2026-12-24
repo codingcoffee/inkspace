@@ -20,30 +20,30 @@ export type MenuEntry = MenuItem | 'separator'
 
 /** Render a menu list (used by the main menu and the context menu). */
 export function menuList(items: MenuEntry[], onDone: () => void): HTMLElement {
-  const list = h('div', { class: 'napkin-menu', role: 'menu' })
+  const list = h('div', { class: 'inkspace-menu', role: 'menu' })
   for (const item of items) {
     if (item === 'separator') {
-      list.append(h('div', { class: 'napkin-menu-sep', role: 'separator' }))
+      list.append(h('div', { class: 'inkspace-menu-sep', role: 'separator' }))
       continue
     }
     const btn = h('button', {
-      class: `napkin-menu-item${item.danger ? ' is-danger' : ''}${item.submenu ? ' has-submenu' : ''}`,
+      class: `inkspace-menu-item${item.danger ? ' is-danger' : ''}${item.submenu ? ' has-submenu' : ''}`,
       type: 'button',
       role: item.checked === undefined ? 'menuitem' : 'menuitemcheckbox',
       'aria-checked': item.checked === undefined ? undefined : String(item.checked),
       disabled: item.disabled,
-      html: `<span class="napkin-menu-icon">${item.checked ? ICONS.check : item.icon ?? ''}</span><span class="napkin-menu-label"></span>${item.kbd ? `<kbd></kbd>` : ''}${item.submenu ? `<span class="napkin-menu-chevron">${ICONS.chevronRight}</span>` : ''}`,
+      html: `<span class="inkspace-menu-icon">${item.checked ? ICONS.check : item.icon ?? ''}</span><span class="inkspace-menu-label"></span>${item.kbd ? `<kbd></kbd>` : ''}${item.submenu ? `<span class="inkspace-menu-chevron">${ICONS.chevronRight}</span>` : ''}`,
     })
-    btn.querySelector('.napkin-menu-label')!.textContent = item.label
+    btn.querySelector('.inkspace-menu-label')!.textContent = item.label
     if (item.kbd) btn.querySelector('kbd')!.textContent = platformKeys(item.kbd)
     if (item.submenu) {
       const sub = item.submenu
       let open: HTMLElement | null = null
       const show = () => {
         if (open) return
-        list.querySelectorAll('.napkin-submenu').forEach((s) => s.remove())
+        list.querySelectorAll('.inkspace-submenu').forEach((s) => s.remove())
         open = menuList(sub(), onDone)
-        open.classList.add('napkin-submenu', 'napkin-panel')
+        open.classList.add('inkspace-submenu', 'inkspace-panel')
         btn.append(open)
       }
       btn.addEventListener('pointerenter', show)
@@ -66,7 +66,7 @@ export function menuList(items: MenuEntry[], onDone: () => void): HTMLElement {
     list.append(btn)
   }
   list.addEventListener('keydown', (e) => {
-    const items = [...list.querySelectorAll<HTMLButtonElement>(':scope > .napkin-menu-item:not(:disabled)')]
+    const items = [...list.querySelectorAll<HTMLButtonElement>(':scope > .inkspace-menu-item:not(:disabled)')]
     const i = items.indexOf(document.activeElement as HTMLButtonElement)
     if (e.key === 'ArrowDown') items[(i + 1) % items.length]?.focus()
     else if (e.key === 'ArrowUp') items[(i - 1 + items.length) % items.length]?.focus()
@@ -93,14 +93,14 @@ export class MainMenu {
 
   constructor(private editor: Editor, private root: HTMLElement, private hooks: MainMenuHooks) {
     const ed = editor
-    const menuBtn = h('button', { class: 'napkin-btn', type: 'button', 'aria-label': 'Menu', 'data-tip': 'Menu', html: ICONS.menu })
+    const menuBtn = h('button', { class: 'inkspace-btn', type: 'button', 'aria-label': 'Menu', 'data-tip': 'Menu', html: ICONS.menu })
     menuBtn.onclick = () => this.openMenu(menuBtn)
-    const pageBtn = h('button', { class: 'napkin-btn napkin-page-btn', type: 'button', 'aria-label': 'Pages', 'aria-haspopup': 'menu' })
+    const pageBtn = h('button', { class: 'inkspace-btn inkspace-page-btn', type: 'button', 'aria-label': 'Pages', 'aria-haspopup': 'menu' })
     pageBtn.onclick = () => this.openPages(pageBtn)
-    const undo = h('button', { class: 'napkin-btn', type: 'button', 'aria-label': 'Undo', 'data-tip': 'Undo · ⌘Z', html: ICONS.undo, on: { click: () => ed.undo() } })
-    const redo = h('button', { class: 'napkin-btn', type: 'button', 'aria-label': 'Redo', 'data-tip': 'Redo · ⇧⌘Z', html: ICONS.redo, on: { click: () => ed.redo() } })
+    const undo = h('button', { class: 'inkspace-btn', type: 'button', 'aria-label': 'Undo', 'data-tip': 'Undo · ⌘Z', html: ICONS.undo, on: { click: () => ed.undo() } })
+    const redo = h('button', { class: 'inkspace-btn', type: 'button', 'aria-label': 'Redo', 'data-tip': 'Redo · ⇧⌘Z', html: ICONS.redo, on: { click: () => ed.redo() } })
     // Single-page boards (EditorOptions.pages = false) have no page switcher.
-    this.el = h('div', { class: 'napkin-menu-bar napkin-panel' }, menuBtn, ed.pagesEnabled ? pageBtn : null, h('span', { class: 'napkin-sep' }), undo, redo)
+    this.el = h('div', { class: 'inkspace-menu-bar inkspace-panel' }, menuBtn, ed.pagesEnabled ? pageBtn : null, h('span', { class: 'inkspace-sep' }), undo, redo)
     this.scope.effect(() => {
       undo.disabled = !ed.canUndo.get()
       redo.disabled = !ed.canRedo.get()
@@ -110,8 +110,8 @@ export class MainMenu {
     this.scope.effect(() => {
       ed.docVersion.get()
       const page = ed.store.getPage(ed.pageId.get())
-      pageBtn.innerHTML = `<span class="napkin-page-name"></span>${ICONS.chevronDown}`
-      pageBtn.querySelector('.napkin-page-name')!.textContent = page?.name ?? 'Page'
+      pageBtn.innerHTML = `<span class="inkspace-page-name"></span>${ICONS.chevronDown}`
+      pageBtn.querySelector('.inkspace-page-name')!.textContent = page?.name ?? 'Page'
     })
   }
 
@@ -159,11 +159,11 @@ export class MainMenu {
     const ro = ed.readOnly.peek()
     const pages = ed.store.getPages()
     const current = ed.pageId.peek()
-    const list = h('div', { class: 'napkin-pages' },
+    const list = h('div', { class: 'inkspace-pages' },
       pages.map((p) => {
-        const name = h('span', { class: 'napkin-page-label' }, p.name)
-        const row = h('div', { class: `napkin-page-row${p.id === current ? ' is-active' : ''}`, role: 'menuitemradio', tabindex: 0, 'aria-checked': String(p.id === current) },
-          h('span', { class: 'napkin-menu-icon', html: p.id === current ? ICONS.check : '' }), name)
+        const name = h('span', { class: 'inkspace-page-label' }, p.name)
+        const row = h('div', { class: `inkspace-page-row${p.id === current ? ' is-active' : ''}`, role: 'menuitemradio', tabindex: 0, 'aria-checked': String(p.id === current) },
+          h('span', { class: 'inkspace-menu-icon', html: p.id === current ? ICONS.check : '' }), name)
         row.onclick = () => {
           ed.setPage(p.id)
           closePopover()
@@ -177,10 +177,10 @@ export class MainMenu {
             closePopover()
           }
           row.ondblclick = rename
-          row.append(h('button', { class: 'napkin-btn napkin-btn-sm', type: 'button', 'aria-label': `Rename ${p.name}`, 'data-tip': 'Rename', html: ICONS.draw, on: { click: rename } }))
+          row.append(h('button', { class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': `Rename ${p.name}`, 'data-tip': 'Rename', html: ICONS.draw, on: { click: rename } }))
           if (pages.length > 1)
             row.append(h('button', {
-                  class: 'napkin-btn napkin-btn-sm', type: 'button', 'aria-label': `Delete ${p.name}`, 'data-tip': 'Delete page', html: ICONS.trash,
+                  class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': `Delete ${p.name}`, 'data-tip': 'Delete page', html: ICONS.trash,
                   on: {
                     click: (e) => {
                       e.stopPropagation()
@@ -195,7 +195,7 @@ export class MainMenu {
         }
         return row
       }),
-      ro ? null : h('button', { class: 'napkin-menu-item', type: 'button', html: `<span class="napkin-menu-icon">${ICONS.plus}</span><span>New page</span>`, on: { click: () => { ed.createPage(); closePopover() } } }),
+      ro ? null : h('button', { class: 'inkspace-menu-item', type: 'button', html: `<span class="inkspace-menu-icon">${ICONS.plus}</span><span>New page</span>`, on: { click: () => { ed.createPage(); closePopover() } } }),
     )
     popover(this.root, anchor, list, 'bottom')
   }

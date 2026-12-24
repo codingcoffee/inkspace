@@ -25,7 +25,7 @@ import {
   type Size,
   type Terminal,
 } from './schema'
-import type { NapkinStore, ShapeInput, ShapePatch } from './store'
+import type { InkspaceStore, ShapeInput, ShapePatch } from './store'
 import { validate, type JSONSchema, type ValidationError } from './validate'
 import { highlightEdits } from './highlight'
 import { MARK_STYLES, markShape, type MarkStyle } from './marks'
@@ -275,7 +275,7 @@ function autoSize(input: ShapeInput): { w?: number; h?: number } {
   return {}
 }
 
-export function applyOps(store: NapkinStore, ops: Op[], options: ApplyOptions = {}): OpResult {
+export function applyOps(store: InkspaceStore, ops: Op[], options: ApplyOptions = {}): OpResult {
   const result: OpResult = { ok: true, ids: {}, created: [], updated: [], deleted: [], threads: [], errors: [] }
   if (!Array.isArray(ops)) {
     result.ok = false
@@ -666,7 +666,7 @@ function pick<T extends object, K extends keyof T>(o: T, keys: K[]): Partial<T> 
 }
 
 /** Move shapes (and their descendants, and free arrow ends) by dx/dy. */
-export function translateShapes(store: NapkinStore, ids: string[], dx: number, dy: number, origin?: unknown) {
+export function translateShapes(store: InkspaceStore, ids: string[], dx: number, dy: number, origin?: unknown) {
   if (!dx && !dy) return
   const all = new Set<string>()
   for (const id of ids) {
@@ -697,7 +697,7 @@ export interface LayoutShapesOptions {
 }
 
 /** Lay out shapes using the arrows bound between them as edges. Returns moved ids. */
-export function layoutShapes(store: NapkinStore, opts: LayoutShapesOptions, origin?: unknown): string[] {
+export function layoutShapes(store: InkspaceStore, opts: LayoutShapesOptions, origin?: unknown): string[] {
   const candidates = (opts.ids ? opts.ids.map((id) => store.getShape(id)!) : store.getPageShapes(opts.pageId).filter((s) => !s.parentId))
     .filter((s) => s && s.type !== 'arrow' && s.type !== 'draw')
   if (!candidates.length) return []
