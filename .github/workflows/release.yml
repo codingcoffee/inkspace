@@ -1,10 +1,9 @@
-# Release from the Actions tab: Release → Run workflow → pick what to release.
+# Release from the Actions tab: Release → Run workflow → patch, minor or major.
+# Every release publishes the packages to npm and a GitHub release, then builds
+# the landing page image from the release commit and pushes it to ghcr.io.
 #
-#   patch / minor / major   release the packages (the same as `just release`), then
-#                           build the landing page image from the release commit
-#                           and push it to ghcr.io
-#   resume                  finish a release that failed after its push, then the image
-#   website                 only build and push the landing page image, from main
+# If a release failed after its push (say npm was down), running it again finishes
+# that release first; the run after that releases the next version.
 #
 # Two jobs, the second waiting for the first:
 #
@@ -18,7 +17,7 @@
 #
 #   website   builds the `website` target of the Containerfile on GitHub's runners
 #             (it needs no secrets), checks the image serves the site, and pushes:
-#               ghcr.io/<owner>/inkspace-website:<version>      e.g. 0.2.0, on releases
+#               ghcr.io/<owner>/inkspace-website:<version>      e.g. 0.2.0
 #               ghcr.io/<owner>/inkspace-website:latest
 #               ghcr.io/<owner>/inkspace-website:sha-<short>
 #
@@ -33,9 +32,9 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: What to release (resume finishes a release that failed after its push; website releases only the landing page)
+        description: Version bump
         type: choice
-        options: [patch, minor, major, resume, website]
+        options: [patch, minor, major]
         default: patch
       dry-run:
         description: Dry run (build and check everything, push and publish nothing)
@@ -53,7 +52,7 @@ permissions:
 jobs:
   release:
     # Releases are cut from main only.
-    if: github.ref == 'refs/heads/main' && inputs.bump != 'website'
+    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, inkspace-release]
     timeout-minutes: 30
     permissions:
@@ -89,31 +88,29 @@ jobs:
           [[ -r "$token_file" ]] || { echo "Can't read $token_file: put the npm token there." >&2; exit 1; }
           export NODE_AUTH_TOKEN="$(cat "$token_file")"
           echo "::add-mask::$NODE_AUTH_TOKEN"
-          case "$BUMP" in patch|minor|major|resume) ;; *) echo "Unknown version bump: $BUMP" >&2; exit 1 ;; esac
-          if [[ "$BUMP" == resume ]]; then
-            scripts/release/run.sh --resume
-          elif [[ "$DRY_RUN" == true ]]; then
+          case "$BUMP" in patch|minor|major) ;; *) echo "Unknown version bump: $BUMP" >&2; exit 1 ;; esac
+          if [[ "$DRY_RUN" == true ]]; then
             scripts/release/run.sh "$BUMP" --dry-run
           else
             scripts/release/run.sh "$BUMP"
           fi
 
-      # The commit the website image is built from: the release commit that was just
-      # pushed, or for a dry run the main it was rehearsed on.
+      # The commit the website image is built from: the newest release on GitHub's
+      # main (the one just released or finished), or for a dry run the main it was
+      # rehearsed on.
       - name: Find the release commit
         id: result
         working-directory: ${{ runner.temp }}/inkspace
         env:
           DRY_RUN: ${{ inputs.dry-run }}
-          BUMP: ${{ inputs.bump }}
         run: |
           set -euo pipefail
-          if [[ "$DRY_RUN" == true && "$BUMP" != resume ]]; then
+          if [[ "$DRY_RUN" == true ]]; then
             sha=$(git rev-parse HEAD) version=
           else
             git -c credential.helper= -c credential.helper="$GIT_AUTH" fetch --quiet --tags origin main
-            sha=$(git rev-parse FETCH_HEAD)
-            tag=$(git describe --tags --exact-match --match 'v[0-9]*' "$sha")
+            tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' FETCH_HEAD)
+            sha=$(git rev-list -n 1 "$tag")
             version=${tag#v}
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -126,10 +123,8 @@ jobs:
 
   website:
     needs: release
-    # After a successful release, or on its own for `website`; main only.
-    if: >-
-      !cancelled() && github.ref == 'refs/heads/main' &&
-      (needs.release.result == 'success' || (inputs.bump == 'website' && needs.release.result == 'skipped'))
+    # Every successful release (or dry run) also builds the landing page image.
+    if: needs.release.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -137,7 +132,7 @@ jobs:
       packages: write # push to ghcr.io
     env:
       DOCKER_BUILDKIT: '1'
-      SHA: ${{ needs.release.outputs.sha || github.sha }}
+      SHA: ${{ needs.release.outputs.sha }}
       VERSION: ${{ needs.release.outputs.version }}
     steps:
       - name: Check out

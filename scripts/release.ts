@@ -16,7 +16,10 @@
  * Nothing leaves the container before step 4, so a failure up to there changes nothing.
  *
  *   bun scripts/release.ts <patch|minor|major> [--dry-run]
- *   bun scripts/release.ts --resume    finish steps 5 and 6 for the tagged commit at HEAD
+ *
+ * If the newest release was pushed but its publishing didn't finish (a package
+ * missing on npm, or no GitHub release), the next run finishes that release
+ * instead of cutting a new one. Run it again afterwards for the new version.
  *
  * Environment: REPO_URL (the GitHub remote), GITHUB_TOKEN, NODE_AUTH_TOKEN (or
  * NPM_TOKEN; the npm token, NODE_AUTH_TOKEN wins), optionally
@@ -35,7 +38,6 @@ type Bump = (typeof BUMPS)[number]
 const root = resolve(import.meta.dir, '..')
 const args = process.argv.slice(2)
 const dryRun = args.includes('--dry-run')
-const resume = args.includes('--resume')
 const bump = args.find((a) => !a.startsWith('--')) as Bump | undefined
 
 const env = process.env
@@ -217,7 +219,7 @@ async function checkTokens(remote: Remote, required: boolean) {
 
 async function checkRepo() {
   const source = env.SOURCE_REPO
-  if (source && !resume) {
+  if (source) {
     const dirty = (await $`git --no-optional-locks -C ${source} status --porcelain --untracked-files=no`.quiet().text()).trim()
     if (dirty && dryRun) console.log('  · You have uncommitted changes; the dry run uses your commits only.')
     else if (dirty) die(`You have uncommitted changes:\n${dirty}\nCommit or stash them first. Releases are built from commits only.`)
@@ -227,13 +229,6 @@ async function checkRepo() {
 
   const fetched = await $`git fetch --quiet --tags --force origin main`.quiet().nothrow()
   if (fetched.exitCode !== 0) die(`Couldn't fetch from GitHub:\n${fetched.stderr.toString().trim()}`)
-  if (resume) {
-    // The release commit is on GitHub but maybe not in your local repo yet:
-    // finish from GitHub's main. (This clone is thrown away afterwards.)
-    await git('reset', '--hard', '--quiet', 'FETCH_HEAD')
-    ok(`using GitHub's main (${(await git('rev-parse', '--short', 'HEAD'))})`)
-    return
-  }
   const [head, remote] = [await git('rev-parse', 'HEAD'), await git('rev-parse', 'FETCH_HEAD')]
   if (head !== remote) {
     const ahead = await git('rev-list', '--count', `${remote}..${head}`)
@@ -296,7 +291,7 @@ async function githubRelease(remote: Remote, tag: string, notes: string) {
 // ── Main ────────────────────────────────────────────────────────────────────
 
 async function release() {
-  if (!resume && (!bump || !BUMPS.includes(bump))) die('Usage: just release <patch|minor|major>')
+  if (!bump || !BUMPS.includes(bump)) die('Usage: just release <patch|minor|major>')
   const remote = parseRemote(env.REPO_URL || (await git('remote', 'get-url', 'origin')))
   const site = await publicRepo()
 
@@ -305,18 +300,8 @@ async function release() {
   await checkTokens(remote, !dryRun)
   await checkRepo()
 
-  if (resume) {
-    const version = await currentVersion()
-    const tag = `v${version}`
-    if ((await tryGit('describe', '--exact-match', '--tags', 'HEAD')) !== tag)
-      die(`HEAD isn't tagged ${tag}, so there's no pushed release to finish. Use just release <patch|minor|major>.`)
-    stage = 'pushed'
-    const previous = await tryGit('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', `${tag}^`)
-    await testAndBuild(null)
-    await publish(version)
-    await githubRelease(remote, tag, await releaseNotes(site, `${tag}^`, tag, previous))
-    return done(site, version)
-  }
+  const unfinished = await unfinishedRelease(remote)
+  if (unfinished) return finish(remote, site, unfinished)
 
   const current = await currentVersion()
   const version = nextVersion(current, bump!)
@@ -356,6 +341,38 @@ async function release() {
   done(site, version)
 }
 
+/** The newest release tag whose publishing didn't finish: a package missing on
+ *  npm, or no GitHub release. */
+async function unfinishedRelease(remote: Remote): Promise<string | null> {
+  const tag = await tryGit('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', 'HEAD')
+  if (!tag) return null
+  const version = tag.slice(1)
+  for (const name of PACKAGES) if (!(await publishedOnNpm(`@inkspace/${name}`, version))) return tag
+  // Without a token (a dry run) a private repository's releases can't be seen.
+  if (GITHUB_TOKEN && (await github(remote, `/releases/tags/${tag}`)).status === 404) return tag
+  return null
+}
+
+/** Finish a release that was pushed but not fully published, from its tag. */
+async function finish(remote: Remote, site: Remote, tag: string) {
+  step(`Finishing ${tag}`)
+  console.log(`  · ${tag} was pushed but its publishing didn't finish, so this run finishes it instead of releasing a new version.`)
+  if (dryRun) {
+    console.log(`\n\x1b[1mDry run: a real run would finish ${tag}. Nothing was pushed or published.\x1b[0m`)
+    return
+  }
+  stage = 'pushed'
+  await git('checkout', '--quiet', tag)
+  const version = await currentVersion()
+  if (`v${version}` !== tag) die(`The packages at ${tag} are version ${version}, not ${tag.slice(1)}.`)
+  const previous = await tryGit('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', `${tag}^`)
+  await testAndBuild(null)
+  await publish(version)
+  await githubRelease(remote, tag, await releaseNotes(site, `${tag}^`, tag, previous))
+  done(site, version)
+  console.log(`\nThat finished ${tag}. Run the release again to release a new version.`)
+}
+
 function done(remote: Remote, version: string) {
   console.log(`\n\x1b[1mReleased ${version}\x1b[0m`)
   console.log(`  ${remote.web}/releases/tag/v${version}`)
@@ -368,6 +385,6 @@ try {
   const msg = e instanceof ReleaseError ? e.message : e instanceof $.ShellError ? `A command failed (exit ${e.exitCode}).\n${e.stderr.toString().trim()}` : String(e)
   console.error(`\n\x1b[31m✗ ${msg}\x1b[0m`)
   if (stage === 'local') console.error('\nNothing was pushed or published.')
-  else console.error('\nThe release commit and tag are on GitHub, but publishing didn\'t finish. Fix the problem, then run: just release-resume')
+  else console.error('\nThe release commit and tag are on GitHub, but publishing didn\'t finish. Fix the problem, then run the release again: it finishes this one first.')
   process.exit(1)
 }

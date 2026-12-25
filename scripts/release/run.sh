@@ -4,7 +4,6 @@
 # .github/workflows/release.yml, so local and CI releases are the same.
 #
 #   scripts/release/run.sh <patch|minor|major> [--dry-run]
-#   scripts/release/run.sh --resume
 #
 # Environment: NPM_TOKEN (or NODE_AUTH_TOKEN) and GITHUB_TOKEN (see scripts/release.ts), optionally
 # NPM_OTP, CONTAINER_ENGINE (default docker), and RELEASE_GIT_NAME /

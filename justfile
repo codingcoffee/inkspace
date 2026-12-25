@@ -25,9 +25,3 @@ release bump:
 # Do everything up to the push, then stop: nothing is pushed or published
 release-dry-run bump:
     scripts/release/run.sh {{ bump }} --dry-run
-
-# Finish a release whose push worked but whose npm publish or GitHub release didn't
-release-resume:
-    scripts/release/run.sh --resume
-    git pull --ff-only --quiet origin main
-    git fetch --tags --quiet origin
