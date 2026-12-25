@@ -68,7 +68,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          docker build --target website --build-arg VERSION="${SHA:0:7}" -t inkspace-website:ci .
+          docker build -f Containerfile --target website --build-arg VERSION="${SHA:0:7}" -t inkspace-website:ci .
           docker image ls inkspace-website:ci
 
       - name: Check the image

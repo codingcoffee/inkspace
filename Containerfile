@@ -6,10 +6,10 @@
 #   website  the landing page (https://inkspace.fun), static files served by nginx on :8080
 #   runtime  (default) the inkspace server serving the built demo on :8000
 #
-#   docker build -t inkspace .                 # runtime image
+#   docker build -f Containerfile -t inkspace .     # runtime image
 #   docker run -p 127.0.0.1:8000:8000 -v inkspace-data:/data inkspace
 #
-#   docker build --target website -t inkspace-website .
+#   docker build -f Containerfile --target website -t inkspace-website .
 #   docker run -p 127.0.0.1:8080:8080 --read-only --tmpfs /tmp inkspace-website
 
 ARG BUN_VERSION=1.4.5

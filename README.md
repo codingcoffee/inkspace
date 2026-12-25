@@ -342,7 +342,7 @@ unprivileged nginx (the `website` target in the `Containerfile`). The build gzip
 ahead of time and sets cache headers and a strict Content-Security-Policy:
 
 ```sh
-docker build --target website -t inkspace-website .
+docker build -f Containerfile --target website -t inkspace-website .
 docker run -p 127.0.0.1:8080:8080 --read-only --tmpfs /tmp inkspace-website
 ```
 
