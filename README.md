@@ -327,6 +327,11 @@ previous one. Nothing leaves the container until every check has passed.
 - `just release-dry-run minor` does everything up to the push and prints the release notes.
 - `just release-resume` finishes a release whose push worked but whose publish didn't.
 
+The same release runs from GitHub Actions: **Actions → Release → Run workflow**. It runs
+on your own runner, labelled `inkspace-release`, with git, bash and docker or podman, and
+`NPM_TOKEN=…` in the runner's `.env` file. The npm token never goes to GitHub; GitHub's
+own short-lived token pushes the commit and tag and creates the release.
+
 ## License
 
 [MIT](LICENSE)

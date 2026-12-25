@@ -192,8 +192,10 @@ async function checkTokens(remote: Remote, required: boolean) {
       die(`${remote.owner}/${remote.repo} has moved (renamed?). Point the git remote at its new name: git remote set-url origin <new url>`)
     if (!res.ok) die(`GitHub answered HTTP ${res.status} for ${remote.web}. Check GITHUB_TOKEN can see the repository.`)
     const body = (await res.json()) as { permissions?: { push?: boolean } }
-    if (!body.permissions?.push) die(`GITHUB_TOKEN can read ${remote.web} but can't push to it. It needs write access (Contents: read and write).`)
-    ok(`GitHub token can push to ${remote.owner}/${remote.repo}`)
+    // Personal tokens report their permissions here; the Actions token doesn't
+    // (the workflow's `permissions: contents: write` grants the push).
+    if (body.permissions && !body.permissions.push) die(`GITHUB_TOKEN can read ${remote.web} but can't push to it. It needs write access (Contents: read and write).`)
+    ok(body.permissions ? `GitHub token can push to ${remote.owner}/${remote.repo}` : `GitHub token can see ${remote.owner}/${remote.repo}`)
   } else if (required) die('GITHUB_TOKEN is not set. Export a GitHub token with write access to the repository.')
   else console.log('  · GITHUB_TOKEN not set: skipping the GitHub checks (dry run)')
 

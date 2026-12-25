@@ -1,0 +1,78 @@
+# Release from the Actions tab: Release → Run workflow → pick patch, minor or major.
+#
+# Runs scripts/release/run.sh (the same as `just release`) on your own runner, so
+# the npm token never goes to GitHub. The runner needs git, bash and docker (or
+# podman), the label `inkspace-release`, and NPM_TOKEN in its environment: put
+# `NPM_TOKEN=…` in the runner's .env file (next to its run.sh) and restart it.
+# Optionally CONTAINER_ENGINE=podman there too.
+#
+# GitHub's own short-lived token pushes the release commit and tag and creates
+# the release.
+#
+# No third-party actions: the checkout is a plain git clone, so nothing but this
+# repository's code runs on the machine that holds the npm token.
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which version to release (resume finishes a release that failed after its push)
+        type: choice
+        options: [patch, minor, major, resume]
+        default: patch
+      dry-run:
+        description: Dry run (stop before pushing and publishing)
+        type: boolean
+        default: false
+
+# One release at a time; a second run waits rather than racing the first.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write # push the release commit and tag, create the release
+
+jobs:
+  release:
+    # Releases are cut from main only.
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, inkspace-release]
+    timeout-minutes: 30
+    steps:
+      - name: Check out main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/inkspace"
+          rm -rf "$dir"
+          # Full history and tags: the release notes list commits since the last tag.
+          git -c credential.helper= \
+              -c credential.helper='!f() { test "$1" = get && echo username=x-access-token && echo "password=$GITHUB_TOKEN"; }; f' \
+              clone --quiet --branch main "$SERVER/$REPO.git" "$dir"
+
+      - name: Release
+        working-directory: ${{ runner.temp }}/inkspace
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUMP: ${{ inputs.bump }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          set -euo pipefail
+          case "$BUMP" in patch|minor|major|resume) ;; *) echo "Unknown version bump: $BUMP" >&2; exit 1 ;; esac
+          if [[ "$BUMP" == resume ]]; then
+            scripts/release/run.sh --resume
+          elif [[ "$DRY_RUN" == true ]]; then
+            scripts/release/run.sh "$BUMP" --dry-run
+          else
+            scripts/release/run.sh "$BUMP"
+          fi
+
+      - name: Clean up
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/inkspace"
