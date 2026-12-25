@@ -38,3 +38,5 @@ bunx inkspace-server
 ```
 
 MIT licensed.
+
+Setup, access control and the REST API: [SDK guide](https://github.com/codingcoffee/inkspace/blob/main/docs/sdk.md#the-server-configured-in-code) and [agents guide](https://github.com/codingcoffee/inkspace/blob/main/docs/agents.md). Source and issues: [github.com/codingcoffee/inkspace](https://github.com/codingcoffee/inkspace).

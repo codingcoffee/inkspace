@@ -30,3 +30,5 @@ bunx @inkspace/mcp --http 8788
 | `INKSPACE_READONLY` | `1` exposes only the read-only tools |
 
 To serve MCP from your own `@inkspace/server` setup, mount `createMcpRoute()` from this package. MIT licensed.
+
+The [agents guide](https://github.com/codingcoffee/inkspace/blob/main/docs/agents.md) covers the tools, the edit operations and access control. Source and issues: [github.com/codingcoffee/inkspace](https://github.com/codingcoffee/inkspace).

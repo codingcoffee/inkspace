@@ -16,6 +16,15 @@
     "web-component",
     "custom-element"
   ],
+  "homepage": "https://github.com/codingcoffee/inkspace/tree/main/packages/element#readme",
+  "bugs": {
+    "url": "https://github.com/codingcoffee/inkspace/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/codingcoffee/inkspace.git",
+    "directory": "packages/element"
+  },
   "author": "Ameya Shenoy",
   "license": "MIT",
   "type": "module",

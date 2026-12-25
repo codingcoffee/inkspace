@@ -84,9 +84,20 @@ function parseRemote(url: string): Remote {
   }
 }
 
+/** The public repository, from package.json: used for the links in notes and output.
+ *  (Git and API traffic go through REPO_URL, which may be a proxy in front of GitHub.) */
+async function publicRepo(): Promise<Remote> {
+  const url = (await Bun.file(manifestPath('core')).json()).repository?.url as string | undefined
+  if (!url) die('packages/core/package.json has no repository.url.')
+  return parseRemote(url!.replace(/^git\+/, ''))
+}
+
 async function github(remote: Remote, path: string, init: RequestInit = {}) {
   const res = await fetch(`${remote.api}/repos/${remote.owner}/${remote.repo}${path}`, {
     ...init,
+    // A redirect means the repository was renamed. Following it would turn a POST
+    // into a GET that "succeeds" without creating anything.
+    redirect: 'manual',
     headers: {
       accept: 'application/vnd.github+json',
       authorization: `Bearer ${GITHUB_TOKEN}`,
@@ -177,6 +188,8 @@ async function checkTokens(remote: Remote, required: boolean) {
   if (GITHUB_TOKEN) {
     const res = await github(remote, '')
     if (res.status === 401) die('GITHUB_TOKEN was rejected by GitHub. Create a new token with write access to the repository.')
+    if (res.status === 301 || res.status === 302 || res.status === 307)
+      die(`${remote.owner}/${remote.repo} has moved (renamed?). Point the git remote at its new name: git remote set-url origin <new url>`)
     if (!res.ok) die(`GitHub answered HTTP ${res.status} for ${remote.web}. Check GITHUB_TOKEN can see the repository.`)
     const body = (await res.json()) as { permissions?: { push?: boolean } }
     if (!body.permissions?.push) die(`GITHUB_TOKEN can read ${remote.web} but can't push to it. It needs write access (Contents: read and write).`)
@@ -258,16 +271,16 @@ async function publish(version: string) {
 async function githubRelease(remote: Remote, tag: string, notes: string) {
   step(`Creating the GitHub release ${tag}`)
   const existing = await github(remote, `/releases/tags/${tag}`)
-  if (existing.ok) {
-    ok(`${remote.web}/releases/tag/${tag} already exists`)
+  if (existing.status === 200) {
+    ok(`the release ${tag} already exists`)
     return
   }
   const res = await github(remote, '/releases', {
     method: 'POST',
     body: JSON.stringify({ tag_name: tag, name: tag, body: notes, draft: false, prerelease: false }),
   })
-  if (!res.ok) die(`GitHub didn't create the release (HTTP ${res.status}): ${await res.text()}`)
-  ok(`${remote.web}/releases/tag/${tag}`)
+  if (res.status !== 201) die(`GitHub didn't create the release (HTTP ${res.status}): ${await res.text()}`)
+  ok(String(((await res.json()) as { html_url?: string }).html_url ?? tag))
 }
 
 // ── Main ────────────────────────────────────────────────────────────────────
@@ -275,6 +288,7 @@ async function githubRelease(remote: Remote, tag: string, notes: string) {
 async function release() {
   if (!resume && (!bump || !BUMPS.includes(bump))) die('Usage: just release <patch|minor|major>')
   const remote = parseRemote(env.REPO_URL || (await git('remote', 'get-url', 'origin')))
+  const site = await publicRepo()
 
   step('Checking')
   await setUpAuth(remote)
@@ -290,8 +304,8 @@ async function release() {
     const previous = await tryGit('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', `${tag}^`)
     await testAndBuild(null)
     await publish(version)
-    await githubRelease(remote, tag, await releaseNotes(remote, `${tag}^`, tag, previous))
-    return done(remote, version)
+    await githubRelease(remote, tag, await releaseNotes(site, `${tag}^`, tag, previous))
+    return done(site, version)
   }
 
   const current = await currentVersion()
@@ -302,7 +316,7 @@ async function release() {
   const previous = await tryGit('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', 'HEAD')
   ok(`${current} → ${version} (${bump}); previous release: ${previous ?? 'none'}`)
 
-  const notes = await releaseNotes(remote, 'HEAD', tag, previous)
+  const notes = await releaseNotes(site, 'HEAD', tag, previous)
   await testAndBuild(version)
 
   step(`Committing and tagging ${tag}`)
@@ -329,7 +343,7 @@ async function release() {
 
   await publish(version)
   await githubRelease(remote, tag, notes)
-  done(remote, version)
+  done(site, version)
 }
 
 function done(remote: Remote, version: string) {

@@ -28,3 +28,5 @@ export const Board = () => (
 - `defineReactShape` renders your own shape types as React components.
 
 Requires React 18 or later. MIT licensed.
+
+The [SDK guide](https://github.com/codingcoffee/inkspace/blob/main/docs/sdk.md) covers every option, the editor API, events, comments, custom shapes and AI. Source and issues: [github.com/codingcoffee/inkspace](https://github.com/codingcoffee/inkspace).

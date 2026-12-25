@@ -16,6 +16,15 @@
     "mcp",
     "model-context-protocol"
   ],
+  "homepage": "https://github.com/codingcoffee/inkspace/tree/main/packages/mcp#readme",
+  "bugs": {
+    "url": "https://github.com/codingcoffee/inkspace/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/codingcoffee/inkspace.git",
+    "directory": "packages/mcp"
+  },
   "author": "Ameya Shenoy",
   "license": "MIT",
   "type": "module",

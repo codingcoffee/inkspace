@@ -26,3 +26,5 @@ Without a build step, the single-file bundle registers the element and exposes
 
 Attributes cover the common settings; for everything else, set the element's `options`
 property from JavaScript before it connects. MIT licensed.
+
+The [SDK guide](https://github.com/codingcoffee/inkspace/blob/main/docs/sdk.md) covers every option, the editor API, events, comments, custom shapes and AI. Source and issues: [github.com/codingcoffee/inkspace](https://github.com/codingcoffee/inkspace).

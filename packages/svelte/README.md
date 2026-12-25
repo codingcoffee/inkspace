@@ -23,3 +23,5 @@ npm install @inkspace/svelte @inkspace/core
 The package ships Svelte and TypeScript source, compiled by your app's Svelte tooling
 (Vite with `@sveltejs/vite-plugin-svelte`, or SvelteKit). Requires Svelte 5.7 or later.
 MIT licensed.
+
+The [SDK guide](https://github.com/codingcoffee/inkspace/blob/main/docs/sdk.md) covers every option, the editor API, events, comments, custom shapes and AI. Source and issues: [github.com/codingcoffee/inkspace](https://github.com/codingcoffee/inkspace).

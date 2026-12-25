@@ -18,6 +18,15 @@
     "sqlite",
     "postgres"
   ],
+  "homepage": "https://github.com/codingcoffee/inkspace/tree/main/packages/server#readme",
+  "bugs": {
+    "url": "https://github.com/codingcoffee/inkspace/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/codingcoffee/inkspace.git",
+    "directory": "packages/server"
+  },
   "author": "Ameya Shenoy",
   "license": "MIT",
   "type": "module",
