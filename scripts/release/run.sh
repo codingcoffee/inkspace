@@ -6,7 +6,7 @@
 #   scripts/release/run.sh <patch|minor|major> [--dry-run]
 #   scripts/release/run.sh --resume
 #
-# Environment: NPM_TOKEN and GITHUB_TOKEN (see scripts/release.ts), optionally
+# Environment: NPM_TOKEN (or NODE_AUTH_TOKEN) and GITHUB_TOKEN (see scripts/release.ts), optionally
 # NPM_OTP, CONTAINER_ENGINE (default docker), and RELEASE_GIT_NAME /
 # RELEASE_GIT_EMAIL to override who authors the release commit.
 set -euo pipefail
@@ -44,7 +44,7 @@ exec "$engine" run --rm -i "${tty[@]}" \
   -v inkspace-release-cache:/cache \
   -e SOURCE_REPO=/repo \
   -e REPO_URL="$(git remote get-url origin)" \
-  -e NPM_TOKEN -e GITHUB_TOKEN -e NPM_OTP \
+  -e NPM_TOKEN -e NODE_AUTH_TOKEN -e GITHUB_TOKEN -e NPM_OTP \
   -e GIT_AUTHOR_NAME="$name" -e GIT_AUTHOR_EMAIL="$email" \
   -e GIT_COMMITTER_NAME="$name" -e GIT_COMMITTER_EMAIL="$email" \
   "$image" \

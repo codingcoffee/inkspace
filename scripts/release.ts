@@ -18,7 +18,8 @@
  *   bun scripts/release.ts <patch|minor|major> [--dry-run]
  *   bun scripts/release.ts --resume    finish steps 5 and 6 for the tagged commit at HEAD
  *
- * Environment: REPO_URL (the GitHub remote), GITHUB_TOKEN, NPM_TOKEN, optionally
+ * Environment: REPO_URL (the GitHub remote), GITHUB_TOKEN, NODE_AUTH_TOKEN (or
+ * NPM_TOKEN; the npm token, NODE_AUTH_TOKEN wins), optionally
  * NPM_OTP, SOURCE_REPO (the mounted repo this was cloned from), and the GIT_AUTHOR_* /
  * GIT_COMMITTER_* identity for the release commit.
  */
@@ -39,11 +40,12 @@ const bump = args.find((a) => !a.startsWith('--')) as Bump | undefined
 
 const env = process.env
 const GITHUB_TOKEN = env.GITHUB_TOKEN ?? ''
-const NPM_TOKEN = env.NPM_TOKEN ?? ''
+// The workflow sets NODE_AUTH_TOKEN; a local `just release` uses your NPM_TOKEN.
+const NPM_TOKEN = env.NODE_AUTH_TOKEN || env.NPM_TOKEN || ''
 
 $.cwd(root)
-// Never prompt for credentials: fail instead.
-$.env({ ...env, GIT_TERMINAL_PROMPT: '0' })
+// Never prompt for credentials: fail instead. bun expands ${NODE_AUTH_TOKEN} in .npmrc.
+$.env({ ...env, NODE_AUTH_TOKEN: NPM_TOKEN, GIT_TERMINAL_PROMPT: '0' })
 
 class ReleaseError extends Error {}
 const die = (msg: string): never => {
@@ -179,9 +181,9 @@ async function setUpAuth(remote: Remote) {
   await git('remote', 'set-url', 'origin', `${remote.web}.git`)
   await git('config', 'credential.helper', '')
   await git('config', '--add', 'credential.helper', '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GITHUB_TOKEN"; }; f')
-  // bun reads the token from the environment when it publishes; ${NPM_TOKEN} is
-  // expanded by bun, not written out.
-  await Bun.write(join(homedir(), '.npmrc'), '//registry.npmjs.org/:_authToken=${NPM_TOKEN}\n')
+  // bun reads the token from the environment when it publishes; ${NODE_AUTH_TOKEN}
+  // is expanded by bun, not written out.
+  await Bun.write(join(homedir(), '.npmrc'), '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n')
 }
 
 async function checkTokens(remote: Remote, required: boolean) {
@@ -201,10 +203,10 @@ async function checkTokens(remote: Remote, required: boolean) {
 
   if (NPM_TOKEN) {
     const who = await $`bun pm whoami`.quiet().nothrow()
-    if (who.exitCode !== 0) die('NPM_TOKEN was rejected by npm. Create a new granular access token with read and write access to @inkspace.')
+    if (who.exitCode !== 0) die('The npm token (NODE_AUTH_TOKEN or NPM_TOKEN) was rejected by npm. Create a new granular access token with read and write access to @inkspace.')
     ok(`npm token belongs to ${who.stdout.toString().trim()}`)
-  } else if (required) die('NPM_TOKEN is not set. Export an npm token that can publish to @inkspace.')
-  else console.log('  · NPM_TOKEN not set: skipping the npm checks (dry run)')
+  } else if (required) die('No npm token: set NPM_TOKEN (or NODE_AUTH_TOKEN) to an npm token that can publish to @inkspace.')
+  else console.log('  · No npm token set: skipping the npm checks (dry run)')
 }
 
 async function checkRepo() {

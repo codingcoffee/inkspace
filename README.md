@@ -328,9 +328,11 @@ previous one. Nothing leaves the container until every check has passed.
 - `just release-resume` finishes a release whose push worked but whose publish didn't.
 
 The same release runs from GitHub Actions: **Actions → Release → Run workflow**. It runs
-on your own runner, labelled `inkspace-release`, with git, bash and docker or podman, and
-`NPM_TOKEN=…` in the runner's `.env` file. The npm token never goes to GitHub; GitHub's
-own short-lived token pushes the commit and tag and creates the release.
+on your own runner, labelled `inkspace-release`, with git, bash and docker or podman. The
+npm token lives in `$RUNNER_SECRETS_DIR/npm-token` on the runner (set `RUNNER_SECRETS_DIR`
+in the runner's `.env` file); the workflow reads it, masks it in the logs and hands it
+only to the release step. The npm token never goes to GitHub; GitHub's own short-lived
+token pushes the commit and tag and creates the release.
 
 ## License
 

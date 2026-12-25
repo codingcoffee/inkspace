@@ -2,9 +2,11 @@
 #
 # Runs scripts/release/run.sh (the same as `just release`) on your own runner, so
 # the npm token never goes to GitHub. The runner needs git, bash and docker (or
-# podman), the label `inkspace-release`, and NPM_TOKEN in its environment: put
-# `NPM_TOKEN=…` in the runner's .env file (next to its run.sh) and restart it.
-# Optionally CONTAINER_ENGINE=podman there too.
+# podman), the label `inkspace-release`, and the npm token in a file:
+#   $RUNNER_SECRETS_DIR/npm-token   (readable only by the runner user)
+# Set RUNNER_SECRETS_DIR in the runner's .env file (next to its run.sh) and restart
+# it; optionally CONTAINER_ENGINE=podman there too. The token is read and masked
+# in the Release step only, so no other step sees it.
 #
 # GitHub's own short-lived token pushes the release commit and tag and creates
 # the release.
@@ -64,6 +66,10 @@ jobs:
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
           set -euo pipefail
+          token_file="${RUNNER_SECRETS_DIR:?Set RUNNER_SECRETS_DIR in the .env file of the runner}/npm-token"
+          [[ -r "$token_file" ]] || { echo "Can't read $token_file: put the npm token there." >&2; exit 1; }
+          export NODE_AUTH_TOKEN="$(cat "$token_file")"
+          echo "::add-mask::$NODE_AUTH_TOKEN"
           case "$BUMP" in patch|minor|major|resume) ;; *) echo "Unknown version bump: $BUMP" >&2; exit 1 ;; esac
           if [[ "$BUMP" == resume ]]; then
             scripts/release/run.sh --resume
