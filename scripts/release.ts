@@ -267,7 +267,24 @@ async function publish(version: string) {
       ok(`${pkg}@${version} is already on npm`)
       continue
     }
-    await $`bun publish --access public ${otp}`.cwd(join(root, 'packages', name))
+    // Without a terminal (GitHub Actions) nobody can answer npm's 2FA prompt, so
+    // stdin is closed and a stuck publish is stopped instead of hanging the job.
+    const interactive = !!process.stdin.isTTY
+    const proc = Bun.spawn(['bun', 'publish', '--access', 'public', ...otp], {
+      cwd: join(root, 'packages', name),
+      stdin: interactive ? 'inherit' : 'ignore',
+      stdout: 'inherit',
+      stderr: 'inherit',
+      timeout: interactive ? undefined : 3 * 60_000,
+    })
+    if ((await proc.exited) !== 0)
+      die(
+        `npm didn't publish ${pkg}@${version}.` +
+          (interactive
+            ? ''
+            : ' If it asked you to authenticate, your account has 2FA on and the npm token can\'t skip it: create a granular ' +
+              'access token with read and write access to @inkspace and "Bypass two-factor authentication" ticked, and use that.'),
+      )
     ok(`published ${pkg}@${version}`)
   }
   stage = 'published'

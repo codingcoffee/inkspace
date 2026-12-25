@@ -35,10 +35,12 @@ fi
 
 "$engine" build --quiet -t "$image" scripts/release > /dev/null
 
+# A terminal gets -it, so npm can ask for a one-time password. Without one (CI),
+# stdin stays closed and a prompt fails instead of waiting forever.
 tty=()
-[[ -t 0 && -t 1 ]] && tty=(-t)
+[[ -t 0 && -t 1 ]] && tty=(-i -t)
 
-exec "$engine" run --rm -i "${tty[@]}" \
+exec "$engine" run --rm "${tty[@]}" \
   -v "$PWD:/repo:ro" \
   -v inkspace-release-cache:/cache \
   -e SOURCE_REPO=/repo \
