@@ -193,11 +193,17 @@ async function checkTokens(remote: Remote, required: boolean) {
     if (res.status === 301 || res.status === 302 || res.status === 307)
       die(`${remote.owner}/${remote.repo} has moved (renamed?). Point the git remote at its new name: git remote set-url origin <new url>`)
     if (!res.ok) die(`GitHub answered HTTP ${res.status} for ${remote.web}. Check GITHUB_TOKEN can see the repository.`)
-    const body = (await res.json()) as { permissions?: { push?: boolean } }
-    // Personal tokens report their permissions here; the Actions token doesn't
-    // (the workflow's `permissions: contents: write` grants the push).
-    if (body.permissions && !body.permissions.push) die(`GITHUB_TOKEN can read ${remote.web} but can't push to it. It needs write access (Contents: read and write).`)
-    ok(body.permissions ? `GitHub token can push to ${remote.owner}/${remote.repo}` : `GitHub token can see ${remote.owner}/${remote.repo}`)
+    // Ask git, not the API: the API's `permissions` field says push: false for the
+    // GitHub Actions token even when the workflow grants contents: write. A dry-run
+    // push of a new branch needs write access and changes nothing.
+    const push = await $`git push --dry-run --quiet origin HEAD:refs/heads/inkspace-release-check`.quiet().nothrow()
+    if (push.exitCode !== 0)
+      die(
+        `GITHUB_TOKEN can read ${remote.web} but can't push to it. A personal token needs Contents: read and write; ` +
+          `on GitHub Actions the workflow needs permissions: contents: write, and a protected main must let GitHub Actions push.\n` +
+          push.stderr.toString().trim(),
+      )
+    ok(`GitHub token can push to ${remote.owner}/${remote.repo}`)
   } else if (required) die('GITHUB_TOKEN is not set. Export a GitHub token with write access to the repository.')
   else console.log('  · GITHUB_TOKEN not set: skipping the GitHub checks (dry run)')
 
