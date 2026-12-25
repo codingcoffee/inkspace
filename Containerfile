@@ -3,12 +3,17 @@
 # inkspace: one image, four targets.
 #   dev      dependencies only; compose mounts the source and runs `bun run dev`
 #   build    builds the demo app and the <script> bundle
+#   website  the landing page (https://inkspace.fun), static files served by nginx on :8080
 #   runtime  (default) the inkspace server serving the built demo on :8000
 #
 #   docker build -t inkspace .                 # runtime image
 #   docker run -p 127.0.0.1:8000:8000 -v inkspace-data:/data inkspace
+#
+#   docker build --target website -t inkspace-website .
+#   docker run -p 127.0.0.1:8080:8080 --read-only --tmpfs /tmp inkspace-website
 
 ARG BUN_VERSION=1.4.5
+ARG NGINX_VERSION=1.29.8
 
 FROM docker.io/oven/bun:${BUN_VERSION}-slim AS base
 WORKDIR /app
@@ -42,6 +47,32 @@ CMD ["bun", "run", "dev"]
 FROM deps AS build
 COPY . .
 RUN bun run build
+
+# The landing page: Vite build, then gzip every text file once so nginx serves
+# the .gz directly (gzip_static) instead of compressing on each request.
+FROM deps AS website-build
+COPY . .
+RUN cd website && bun run build && bun -e ' \
+  const { Glob } = Bun; \
+  for (const f of new Glob("**/*.{html,css,js,svg,json,webmanifest,xml,txt}").scanSync("dist")) { \
+    const data = await Bun.file(`dist/${f}`).bytes(); \
+    if (data.length >= 1024) await Bun.write(`dist/${f}.gz`, Bun.gzipSync(data, { level: 9 })); \
+  }'
+
+FROM docker.io/nginxinc/nginx-unprivileged:${NGINX_VERSION}-alpine AS website
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="inkspace website" \
+      org.opencontainers.image.description="The inkspace landing page, served by nginx" \
+      org.opencontainers.image.url="https://inkspace.fun" \
+      org.opencontainers.image.source="https://github.com/codingcoffee/inkspace" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.version="${VERSION}"
+COPY website/nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY website/nginx/headers.conf /etc/nginx/snippets/headers.conf
+COPY --from=website-build /app/website/dist /usr/share/nginx/html
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
+  CMD ["wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
 
 # Only the server's production dependencies.
 FROM manifests AS prod-deps

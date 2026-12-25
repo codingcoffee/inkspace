@@ -19,5 +19,11 @@ export default defineConfig({
     watch: { usePolling: !!process.env.CHOKIDAR_USEPOLLING },
     fs: { allow: [resolve(root, '..')] },
   },
-  build: { outDir: 'dist', emptyOutDir: true },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    // Fonts and images stay separate files, so the CSP needs no data: fonts.
+    assetsInlineLimit: 0,
+    rollupOptions: { input: { main: resolve(root, 'index.html'), notFound: resolve(root, '404.html') } },
+  },
 })

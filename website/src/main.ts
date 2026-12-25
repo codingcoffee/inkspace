@@ -159,7 +159,12 @@ function mountCopy() {
 }
 
 const playground = import.meta.env.VITE_PLAYGROUND_URL as string | undefined
-if (playground) document.getElementById('playground')!.setAttribute('href', playground)
+// Development points the button at the local playground; the public site links the source.
+if (playground) {
+  const link = document.getElementById('playground')!
+  link.setAttribute('href', playground)
+  link.textContent = 'Open the playground'
+}
 
 ;(window as unknown as { inkspace: InkspaceInstance }).inkspace = mountHero()
 mountAgentDemo()

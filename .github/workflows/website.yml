@@ -1,0 +1,112 @@
+# Builds the landing page image (the `website` target in the root Containerfile),
+# checks it serves the site, and on main pushes it to the GitHub container registry:
+#
+#   ghcr.io/<owner>/inkspace-website:latest       the newest build from main
+#   ghcr.io/<owner>/inkspace-website:sha-<short>  one tag per commit, to pin or roll back
+#
+# Pull requests build and check the image without pushing it. This needs no
+# secrets beyond GitHub's own token, so it runs on GitHub's runners rather than
+# the release runner that holds the npm token.
+
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - website/**
+      - packages/core/**
+      - Containerfile
+      - .dockerignore
+      - package.json
+      - bun.lock
+      - .github/workflows/website.yml
+  pull_request:
+    paths:
+      - website/**
+      - packages/core/**
+      - Containerfile
+      - .dockerignore
+      - package.json
+      - bun.lock
+      - .github/workflows/website.yml
+  workflow_dispatch:
+
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io (main only)
+    env:
+      DOCKER_BUILDKIT: '1'
+    steps:
+      - name: Check out
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init --quiet .
+          git -c credential.helper= \
+              -c credential.helper='!f() { test "$1" = get && echo username=x-access-token && echo "password=$GITHUB_TOKEN"; }; f' \
+              fetch --quiet --depth 1 "$SERVER/$REPO.git" "$SHA"
+          git checkout --quiet FETCH_HEAD
+
+      - name: Build
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          docker build --target website --build-arg VERSION="${SHA:0:7}" -t inkspace-website:ci .
+          docker image ls inkspace-website:ci
+
+      - name: Check the image
+        run: |
+          set -euo pipefail
+          docker run -d --name website --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 inkspace-website:ci
+          trap 'docker logs website; docker rm -f website > /dev/null' EXIT
+          for _ in $(seq 30); do curl -fsS http://127.0.0.1:8080/healthz > /dev/null 2>&1 && break; sleep 1; done
+          fail() { echo "::error::$1"; exit 1; }
+          page=$(curl -fsS http://127.0.0.1:8080/)
+          grep -q '<link rel="canonical" href="https://inkspace.fun/"' <<< "$page" || fail "the page has no canonical link"
+          grep -q 'property="og:image"' <<< "$page" || fail "the page has no social preview image"
+          headers=$(curl -fsSI http://127.0.0.1:8080/)
+          grep -qi '^content-security-policy:' <<< "$headers" || fail "no Content-Security-Policy header"
+          grep -qi '^cache-control: no-cache' <<< "$headers" || fail "HTML should be revalidated (Cache-Control: no-cache)"
+          for path in robots.txt sitemap.xml og-image.png favicon.svg site.webmanifest; do
+            curl -fsS -o /dev/null "http://127.0.0.1:8080/$path" || fail "/$path is missing"
+          done
+          asset=$(grep -o 'assets/main-[^"]*\.js' <<< "$page" | head -1)
+          curl -fsSI -H 'Accept-Encoding: gzip' "http://127.0.0.1:8080/$asset" | grep -qi '^content-encoding: gzip' || fail "assets aren't served gzipped"
+          status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/no-such-page)
+          [[ "$status" == 404 ]] || fail "missing pages should return 404, got $status"
+          echo "The image serves the site."
+
+      - name: Push to ghcr.io
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${OWNER,,}/inkspace-website"
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          for tag in latest "sha-${SHA:0:7}"; do
+            docker tag inkspace-website:ci "$image:$tag"
+            docker push --quiet "$image:$tag"
+          done
+          docker logout ghcr.io
+          echo "Pushed $image:latest and $image:sha-${SHA:0:7}" >> "$GITHUB_STEP_SUMMARY"

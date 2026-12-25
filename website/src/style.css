@@ -182,3 +182,7 @@ pre code { font-size: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .install, .wake { transition: none; }
 }
+
+.missing { width: var(--page); margin: 0 auto; padding: 18vh 0 24vh; }
+.missing h1 { margin: 0 0 20px; max-width: 14ch; font-size: clamp(40px, 7vw, 76px); line-height: 1; }
+.missing p { max-width: var(--measure); color: var(--pencil); font-size: 19px; }
