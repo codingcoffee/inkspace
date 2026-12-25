@@ -1,36 +1,23 @@
 # Builds the landing page image (the `website` target in the root Containerfile),
-# checks it serves the site, and on main pushes it to the GitHub container registry:
+# checks it serves the site, and pushes it to the GitHub container registry:
 #
 #   ghcr.io/<owner>/inkspace-website:latest       the newest build from main
 #   ghcr.io/<owner>/inkspace-website:sha-<short>  one tag per commit, to pin or roll back
 #
-# Pull requests build and check the image without pushing it. This needs no
-# secrets beyond GitHub's own token, so it runs on GitHub's runners rather than
-# the release runner that holds the npm token.
+# It runs only when started by hand. Untick "push" to build and check without
+# pushing. It needs no secrets beyond GitHub's own token, so it runs on GitHub's
+# runners rather than the release runner that holds the npm token.
 
 name: Website
 
+# Manual only: Actions → Website → Run workflow.
 on:
-  push:
-    branches: [main]
-    paths:
-      - website/**
-      - packages/core/**
-      - Containerfile
-      - .dockerignore
-      - package.json
-      - bun.lock
-      - .github/workflows/website.yml
-  pull_request:
-    paths:
-      - website/**
-      - packages/core/**
-      - Containerfile
-      - .dockerignore
-      - package.json
-      - bun.lock
-      - .github/workflows/website.yml
   workflow_dispatch:
+    inputs:
+      push:
+        description: Push the image to ghcr.io (otherwise build and check only)
+        type: boolean
+        default: true
 
 concurrency:
   group: website-${{ github.ref }}
@@ -94,7 +81,7 @@ jobs:
           echo "The image serves the site."
 
       - name: Push to ghcr.io
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: inputs.push && github.ref == 'refs/heads/main'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
