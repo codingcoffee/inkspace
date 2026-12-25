@@ -1,18 +1,31 @@
-# Release from the Actions tab: Release → Run workflow → pick patch, minor or major.
+# Release from the Actions tab: Release → Run workflow → pick what to release.
 #
-# Runs scripts/release/run.sh (the same as `just release`) on your own runner, so
-# the npm token never goes to GitHub. The runner needs git, bash and docker (or
-# podman), the label `inkspace-release`, and the npm token in a file:
-#   $RUNNER_SECRETS_DIR/npm-token   (readable only by the runner user)
-# Set RUNNER_SECRETS_DIR in the runner's .env file (next to its run.sh) and restart
-# it; optionally CONTAINER_ENGINE=podman there too. The token is read and masked
-# in the Release step only, so no other step sees it.
+#   patch / minor / major   release the packages (the same as `just release`), then
+#                           build the landing page image from the release commit
+#                           and push it to ghcr.io
+#   resume                  finish a release that failed after its push, then the image
+#   website                 only build and push the landing page image, from main
 #
-# GitHub's own short-lived token pushes the release commit and tag and creates
-# the release.
+# Two jobs, the second waiting for the first:
 #
-# No third-party actions: the checkout is a plain git clone, so nothing but this
-# repository's code runs on the machine that holds the npm token.
+#   release   runs scripts/release/run.sh on your own runner, so the npm token never
+#             goes to GitHub. The runner needs git, bash and docker (or podman), the
+#             label `inkspace-release`, and the npm token in a file:
+#               $RUNNER_SECRETS_DIR/npm-token   (readable only by the runner user)
+#             Set RUNNER_SECRETS_DIR in the runner's .env file (next to its run.sh)
+#             and restart it; optionally CONTAINER_ENGINE=podman there too. The
+#             token is read and masked in the Release step only.
+#
+#   website   builds the `website` target of the Containerfile on GitHub's runners
+#             (it needs no secrets), checks the image serves the site, and pushes:
+#               ghcr.io/<owner>/inkspace-website:<version>      e.g. 0.2.0, on releases
+#               ghcr.io/<owner>/inkspace-website:latest
+#               ghcr.io/<owner>/inkspace-website:sha-<short>
+#
+# A dry run does the release up to (not including) the push, and builds and checks
+# the image without pushing it. GitHub's own short-lived token pushes the release
+# commit and tag, creates the release and pushes the image. No third-party
+# actions: checkouts are plain git, so only this repository's code runs.
 
 name: Release
 
@@ -20,12 +33,12 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: Which version to release (resume finishes a release that failed after its push)
+        description: What to release (resume finishes a release that failed after its push; website releases only the landing page)
         type: choice
-        options: [patch, minor, major, resume]
+        options: [patch, minor, major, resume, website]
         default: patch
       dry-run:
-        description: Dry run (stop before pushing and publishing)
+        description: Dry run (build and check everything, push and publish nothing)
         type: boolean
         default: false
 
@@ -35,18 +48,26 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write # push the release commit and tag, create the release
+  contents: read
 
 jobs:
   release:
     # Releases are cut from main only.
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.bump != 'website'
     runs-on: [self-hosted, inkspace-release]
     timeout-minutes: 30
+    permissions:
+      contents: write # push the release commit and tag, create the release
+    outputs:
+      sha: ${{ steps.result.outputs.sha }}
+      version: ${{ steps.result.outputs.version }}
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Lets git fetch from the private repository with GITHUB_TOKEN.
+      GIT_AUTH: '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GITHUB_TOKEN"; }; f'
     steps:
       - name: Check out main
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           SERVER: ${{ github.server_url }}
         run: |
@@ -54,14 +75,12 @@ jobs:
           dir="$RUNNER_TEMP/inkspace"
           rm -rf "$dir"
           # Full history and tags: the release notes list commits since the last tag.
-          git -c credential.helper= \
-              -c credential.helper='!f() { test "$1" = get && echo username=x-access-token && echo "password=$GITHUB_TOKEN"; }; f' \
+          git -c credential.helper= -c credential.helper="$GIT_AUTH" \
               clone --quiet --branch main "$SERVER/$REPO.git" "$dir"
 
       - name: Release
         working-directory: ${{ runner.temp }}/inkspace
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUMP: ${{ inputs.bump }}
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
@@ -79,6 +98,104 @@ jobs:
             scripts/release/run.sh "$BUMP"
           fi
 
+      # The commit the website image is built from: the release commit that was just
+      # pushed, or for a dry run the main it was rehearsed on.
+      - name: Find the release commit
+        id: result
+        working-directory: ${{ runner.temp }}/inkspace
+        env:
+          DRY_RUN: ${{ inputs.dry-run }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          if [[ "$DRY_RUN" == true && "$BUMP" != resume ]]; then
+            sha=$(git rev-parse HEAD) version=
+          else
+            git -c credential.helper= -c credential.helper="$GIT_AUTH" fetch --quiet --tags origin main
+            sha=$(git rev-parse FETCH_HEAD)
+            tag=$(git describe --tags --exact-match --match 'v[0-9]*' "$sha")
+            version=${tag#v}
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Website image from ${sha:0:7}${version:+ (v$version)}"
+
       - name: Clean up
         if: always()
         run: rm -rf "$RUNNER_TEMP/inkspace"
+
+  website:
+    needs: release
+    # After a successful release, or on its own for `website`; main only.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (needs.release.result == 'success' || (inputs.bump == 'website' && needs.release.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io
+    env:
+      DOCKER_BUILDKIT: '1'
+      SHA: ${{ needs.release.outputs.sha || github.sha }}
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - name: Check out
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+        run: |
+          set -euo pipefail
+          git init --quiet .
+          git -c credential.helper= \
+              -c credential.helper='!f() { test "$1" = get && echo username=x-access-token && echo "password=$GITHUB_TOKEN"; }; f' \
+              fetch --quiet --depth 1 "$SERVER/$REPO.git" "$SHA"
+          git checkout --quiet FETCH_HEAD
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          docker build -f Containerfile --target website --build-arg VERSION="${VERSION:-${SHA:0:7}}" -t inkspace-website:ci .
+          docker image ls inkspace-website:ci
+
+      - name: Check the image
+        run: |
+          set -euo pipefail
+          docker run -d --name website --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 inkspace-website:ci
+          trap 'docker logs website; docker rm -f website > /dev/null' EXIT
+          for _ in $(seq 30); do curl -fsS http://127.0.0.1:8080/healthz > /dev/null 2>&1 && break; sleep 1; done
+          fail() { echo "::error::$1"; exit 1; }
+          page=$(curl -fsS http://127.0.0.1:8080/)
+          grep -q '<link rel="canonical" href="https://inkspace.fun/"' <<< "$page" || fail "the page has no canonical link"
+          grep -q 'property="og:image"' <<< "$page" || fail "the page has no social preview image"
+          headers=$(curl -fsSI http://127.0.0.1:8080/)
+          grep -qi '^content-security-policy:' <<< "$headers" || fail "no Content-Security-Policy header"
+          grep -qi '^cache-control: no-cache' <<< "$headers" || fail "HTML should be revalidated (Cache-Control: no-cache)"
+          for path in robots.txt sitemap.xml og-image.png favicon.svg site.webmanifest; do
+            curl -fsS -o /dev/null "http://127.0.0.1:8080/$path" || fail "/$path is missing"
+          done
+          asset=$(grep -o 'assets/main-[^"]*\.js' <<< "$page" | head -1)
+          curl -fsSI -H 'Accept-Encoding: gzip' "http://127.0.0.1:8080/$asset" | grep -qi '^content-encoding: gzip' || fail "assets aren't served gzipped"
+          status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/no-such-page)
+          [[ "$status" == 404 ]] || fail "missing pages should return 404, got $status"
+          echo "The image serves the site."
+
+      - name: Push to ghcr.io
+        if: ${{ !inputs.dry-run }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${OWNER,,}/inkspace-website"
+          tags=(latest "sha-${SHA:0:7}")
+          [[ -n "$VERSION" ]] && tags=("$VERSION" "${tags[@]}")
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          for tag in "${tags[@]}"; do
+            docker tag inkspace-website:ci "$image:$tag"
+            docker push --quiet "$image:$tag"
+          done
+          docker logout ghcr.io
+          echo "Pushed $image with tags: ${tags[*]}" >> "$GITHUB_STEP_SUMMARY"
