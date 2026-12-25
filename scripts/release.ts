@@ -8,7 +8,7 @@
  *   2. tests    installs, type-checks and runs the tests
  *   3. builds   bumps every package to the next version, builds them and checks
  *               the tarballs in a fresh app (scripts/check-packages.ts)
- *   4. pushes   commits "Release vX.Y.Z", tags it vX.Y.Z, pushes both to GitHub
+ *   4. pushes   commits "chore(release): vX.Y.Z", tags it vX.Y.Z, pushes both to GitHub
  *   5. npm      publishes the packages to npm
  *   6. GitHub   creates the release, with the commits since the previous release as
  *               its notes (GitHub attaches the source archives itself)
@@ -168,7 +168,7 @@ async function releaseNotes(remote: Remote, to: string, tag: string, previous: s
     .split('\n')
     .filter(Boolean)
     .map((l) => l.split('\t') as [string, string])
-    .filter(([, subject]) => !/^Release v\d/.test(subject))
+    .filter(([, subject]) => !/^(chore\(release\): |Release )v\d/.test(subject))
     .map(([sha, subject]) => `- ${subject} (${sha})`)
   const out = [previous ? '## Changes' : '## Changes since the start', '', ...(lines.length ? lines : ['- No changes besides the version bump.'])]
   if (previous) out.push('', `**Full changelog**: ${remote.web}/compare/${previous}...${tag}`)
@@ -333,9 +333,9 @@ async function release() {
 
   step(`Committing and tagging ${tag}`)
   await $`git add ${PACKAGES.map((n) => `packages/${n}/package.json`)} bun.lock`.quiet()
-  await $`git commit --quiet -m ${`Release ${tag}`}`
+  await $`git commit --quiet -m ${`chore(release): ${tag}`} -m ${`Bump all ${PACKAGES.length} @inkspace packages to ${version}.`}`
   await $`git tag -a ${tag} -m ${tag}`
-  ok(`${(await git('rev-parse', '--short', 'HEAD'))} Release ${tag}`)
+  ok(`${(await git('rev-parse', '--short', 'HEAD'))} chore(release): ${tag}`)
 
   if (dryRun) {
     if (NPM_TOKEN) {

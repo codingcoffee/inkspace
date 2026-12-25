@@ -320,7 +320,7 @@ just release patch      # or minor, or major
 ```
 
 That runs the tests, bumps all seven packages to the next version, builds them and checks
-the packed tarballs in a fresh app, then commits `Release vX.Y.Z`, pushes it with the tag
+the packed tarballs in a fresh app, then commits `chore(release): vX.Y.Z`, pushes it with the tag
 `vX.Y.Z`, publishes to npm and creates a GitHub release listing the commits since the
 previous one. Nothing leaves the container until every check has passed.
 
