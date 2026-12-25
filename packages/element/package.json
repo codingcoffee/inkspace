@@ -1,6 +1,6 @@
 {
   "name": "@inkspace/element",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "<inkspace-canvas>: inkspace as a framework-free custom element, plus a single-file <script> bundle.",
   "keywords": [
     "inkspace",

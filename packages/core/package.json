@@ -1,6 +1,6 @@
 {
   "name": "@inkspace/core",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "Framework-agnostic, AI-native infinite canvas engine",
   "keywords": [
     "inkspace",

@@ -29,7 +29,7 @@
     },
     "packages/core": {
       "name": "@inkspace/core",
-      "version": "0.0.0",
+      "version": "0.0.1",
       "dependencies": {
         "lib0": "0.2.121",
         "y-protocols": "1.0.7",
@@ -38,14 +38,14 @@
     },
     "packages/element": {
       "name": "@inkspace/element",
-      "version": "0.0.0",
+      "version": "0.0.1",
       "dependencies": {
         "@inkspace/core": "workspace:*",
       },
     },
     "packages/mcp": {
       "name": "@inkspace/mcp",
-      "version": "0.0.0",
+      "version": "0.0.1",
       "bin": {
         "inkspace-mcp": "./src/cli.ts",
       },
@@ -59,7 +59,7 @@
     },
     "packages/react": {
       "name": "@inkspace/react",
-      "version": "0.0.0",
+      "version": "0.0.1",
       "dependencies": {
         "@inkspace/core": "workspace:*",
       },
@@ -76,7 +76,7 @@
     },
     "packages/server": {
       "name": "@inkspace/server",
-      "version": "0.0.0",
+      "version": "0.0.1",
       "bin": {
         "inkspace-server": "./src/cli.ts",
       },
@@ -91,7 +91,7 @@
     },
     "packages/svelte": {
       "name": "@inkspace/svelte",
-      "version": "0.0.0",
+      "version": "0.0.1",
       "dependencies": {
         "@inkspace/core": "workspace:*",
       },
@@ -104,7 +104,7 @@
     },
     "packages/vue": {
       "name": "@inkspace/vue",
-      "version": "0.0.0",
+      "version": "0.0.1",
       "dependencies": {
         "@inkspace/core": "workspace:*",
       },
