@@ -302,10 +302,30 @@ inkspace/
 ├── apps/demo/       # multi-framework demo served on :8000
 ├── website/         # landing page served on :8001
 ├── docs/            # data model and agent guides
-├── scripts/         # dev, build and a headless browser driver for UI checks
+├── scripts/         # dev, build, release and a headless browser driver for UI checks
 ├── compose.yml      # dev setup (docker compose up)
+├── justfile         # release tasks
 └── Containerfile    # production image
 ```
+
+## Releasing
+
+Releases run in a container, so the host needs only [just](https://just.systems), git and
+docker (or podman; set `CONTAINER_ENGINE=podman`). From a clean `main` that matches GitHub:
+
+```sh
+export NPM_TOKEN=…      # npm granular access token: read and write for @inkspace
+export GITHUB_TOKEN=…   # GitHub token with write access to this repository
+just release patch      # or minor, or major
+```
+
+That runs the tests, bumps all seven packages to the next version, builds them and checks
+the packed tarballs in a fresh app, then commits `Release vX.Y.Z`, pushes it with the tag
+`vX.Y.Z`, publishes to npm and creates a GitHub release listing the commits since the
+previous one. Nothing leaves the container until every check has passed.
+
+- `just release-dry-run minor` does everything up to the push and prints the release notes.
+- `just release-resume` finishes a release whose push worked but whose publish didn't.
 
 ## License
 

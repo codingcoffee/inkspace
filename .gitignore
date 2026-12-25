@@ -13,3 +13,6 @@ test-results/
 data/
 *.db
 *.db-*
+
+# Copied in from the root by scripts/build-packages.ts
+packages/*/LICENSE

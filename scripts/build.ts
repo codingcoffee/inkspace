@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Production build: the demo app (static, multi-page) and the <script> bundle.
+ * Production build: the publishable packages (dist/, including the <script>
+ * bundle), the demo app (static, multi-page) and the landing page.
  * The server runs from TypeScript source with Bun, so it needs no build step.
  */
 import { resolve } from 'node:path'
@@ -18,7 +19,7 @@ async function step(name: string, cmd: string[], cwd: string) {
   console.log(`✓ ${name} (${Math.round(performance.now() - t)} ms)`)
 }
 
-await step('element bundle', ['bun', 'run', 'build'], resolve(root, 'packages/element'))
+await step('packages', ['bun', 'scripts/build-packages.ts'], root)
 await step('demo app', ['bun', '--bun', 'x', 'vite', 'build'], resolve(root, 'apps/demo'))
 // The landing page has its own build when present.
 if (await Bun.file(resolve(root, 'website/package.json')).exists()) {

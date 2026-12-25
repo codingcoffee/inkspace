@@ -1,37 +1,48 @@
 {
   "name": "@inkspace/core",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "Framework-agnostic, AI-native infinite canvas engine",
+  "keywords": [
+    "inkspace",
+    "canvas",
+    "infinite-canvas",
+    "whiteboard",
+    "diagrams",
+    "collaboration",
+    "crdt",
+    "yjs",
+    "ai",
+    "agents"
+  ],
+  "author": "Ameya Shenoy",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
+  "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "bun": "./src/index.ts",
-      "source": "./src/index.ts",
       "default": "./dist/index.js"
     },
     "./model": {
-      "types": "./dist/model.d.ts",
+      "types": "./dist/model/index.d.ts",
       "bun": "./src/model/index.ts",
-      "source": "./src/model/index.ts",
-      "default": "./dist/model.js"
+      "default": "./dist/model/index.js"
     },
     "./sync": {
-      "types": "./dist/sync.d.ts",
+      "types": "./dist/sync/index.d.ts",
       "bun": "./src/sync/index.ts",
-      "source": "./src/sync/index.ts",
-      "default": "./dist/sync.js"
+      "default": "./dist/sync/index.js"
     },
     "./ai": {
-      "types": "./dist/ai.d.ts",
+      "types": "./dist/ai/index.d.ts",
       "bun": "./src/ai/index.ts",
-      "source": "./src/ai/index.ts",
-      "default": "./dist/ai.js"
+      "default": "./dist/ai/index.js"
     },
-    "./style.css": "./dist/inkspace.css"
+    "./style.css": "./dist/style.css",
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
@@ -40,6 +51,9 @@
   "sideEffects": [
     "*.css"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "dependencies": {
     "lib0": "0.2.121",
     "y-protocols": "1.0.7",

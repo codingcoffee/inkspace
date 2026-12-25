@@ -1,15 +1,41 @@
 {
   "name": "@inkspace/vue",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "Vue 3 bindings for inkspace: <Inkspace>, composables, and Vue-rendered custom shapes.",
+  "keywords": [
+    "inkspace",
+    "canvas",
+    "infinite-canvas",
+    "whiteboard",
+    "diagrams",
+    "collaboration",
+    "crdt",
+    "yjs",
+    "ai",
+    "agents",
+    "vue"
+  ],
+  "author": "Ameya Shenoy",
   "license": "MIT",
   "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/index.ts",
+      "types": "./dist/index.d.ts",
       "bun": "./src/index.ts",
-      "default": "./src/index.ts"
-    }
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
   },
   "dependencies": {
     "@inkspace/core": "workspace:*"

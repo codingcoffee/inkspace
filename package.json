@@ -13,7 +13,9 @@
     "build": "bun run scripts/build.ts",
     "test": "bun test",
     "typecheck": "tsc -p tsconfig.json --noEmit --noUnusedLocals --noUnusedParameters",
-    "server": "bun --watch packages/server/src/cli.ts"
+    "server": "bun --watch packages/server/src/cli.ts",
+    "build:packages": "bun scripts/build-packages.ts",
+    "check:packages": "bun scripts/check-packages.ts"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",

@@ -1,0 +1,17 @@
+# The release environment: git and Bun, nothing else. `just release` builds it
+# and runs scripts/release.ts inside it, so the host needs only just and docker.
+#
+# Built from two official images without touching a package mirror: alpine/git
+# for git (with HTTPS), plus the Bun binary and its C++ runtime from oven/bun.
+ARG BUN_VERSION=1.4.5
+FROM docker.io/oven/bun:${BUN_VERSION}-alpine AS bun
+
+FROM docker.io/alpine/git:v2.56.1
+COPY --from=bun /usr/lib/libstdc++.so.6* /usr/lib/libgcc_s.so.1 /usr/lib/
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+RUN ln -s /usr/local/bin/bun /usr/local/bin/bunx \
+ && git config --system safe.directory '*' \
+ && git config --system init.defaultBranch main
+ENV BUN_INSTALL_CACHE_DIR=/cache/bun
+WORKDIR /work
+ENTRYPOINT []

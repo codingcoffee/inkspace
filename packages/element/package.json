@@ -1,14 +1,44 @@
 {
   "name": "@inkspace/element",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "<inkspace-canvas>: inkspace as a framework-free custom element, plus a single-file <script> bundle.",
+  "keywords": [
+    "inkspace",
+    "canvas",
+    "infinite-canvas",
+    "whiteboard",
+    "diagrams",
+    "collaboration",
+    "crdt",
+    "yjs",
+    "ai",
+    "agents",
+    "web-component",
+    "custom-element"
+  ],
+  "author": "Ameya Shenoy",
   "license": "MIT",
   "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "unpkg": "./dist/inkspace.iife.js",
+  "jsdelivr": "./dist/inkspace.iife.js",
   "exports": {
-    ".": { "types": "./src/index.ts", "bun": "./src/index.ts", "default": "./src/index.ts" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./iife": "./dist/inkspace.iife.js",
+    "./package.json": "./package.json"
   },
-  "scripts": {
-    "build": "bun build ./src/iife.ts --format=iife --minify --sourcemap=linked --outdir=dist --entry-naming=inkspace.iife.js"
+  "files": [
+    "dist",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "dependencies": {
     "@inkspace/core": "workspace:*"

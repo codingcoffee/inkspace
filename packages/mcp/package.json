@@ -1,7 +1,22 @@
 {
   "name": "@inkspace/mcp",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "Model Context Protocol server for inkspace canvases: lets AI agents read and edit documents.",
+  "keywords": [
+    "inkspace",
+    "canvas",
+    "infinite-canvas",
+    "whiteboard",
+    "diagrams",
+    "collaboration",
+    "crdt",
+    "yjs",
+    "ai",
+    "agents",
+    "mcp",
+    "model-context-protocol"
+  ],
+  "author": "Ameya Shenoy",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -13,6 +28,15 @@
       "bun": "./src/index.ts",
       "default": "./src/index.ts"
     }
+  },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "bun": ">=1.2"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
