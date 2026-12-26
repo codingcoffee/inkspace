@@ -12,8 +12,8 @@
 #   docker build -f Containerfile --target website -t inkspace-website .
 #   docker run -p 127.0.0.1:8080:8080 --read-only --tmpfs /tmp inkspace-website
 
-ARG BUN_VERSION=1.4.5
-ARG NGINX_VERSION=1.29.8
+ARG BUN_VERSION=1.5.0
+ARG NGINX_VERSION=1.31.11
 
 FROM docker.io/oven/bun:${BUN_VERSION}-slim AS base
 WORKDIR /app
@@ -59,7 +59,10 @@ RUN cd website && bun run build && bun -e ' \
     if (data.length >= 1024) await Bun.write(`dist/${f}.gz`, Bun.gzipSync(data, { level: 9 })); \
   }'
 
-FROM docker.io/nginxinc/nginx-unprivileged:${NGINX_VERSION}-alpine AS website
+# The official alpine-slim image: nginx without njs and the other optional modules,
+# about a third the size of the full alpine image. It runs as root by default;
+# nginx.conf moves the pid file and temp paths to /tmp so it runs as the nginx user.
+FROM docker.io/library/nginx:${NGINX_VERSION}-alpine-slim AS website
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="inkspace website" \
       org.opencontainers.image.description="The inkspace landing page, served by nginx" \
@@ -67,9 +70,16 @@ LABEL org.opencontainers.image.title="inkspace website" \
       org.opencontainers.image.source="https://github.com/codingcoffee/inkspace" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${VERSION}"
+COPY website/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY website/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY website/nginx/headers.conf /etc/nginx/snippets/headers.conf
 COPY --from=website-build /app/website/dist /usr/share/nginx/html
+USER 101:101
+# Start nginx directly: the image's entrypoint scripts edit config files, which
+# this image neither needs nor can do on a read-only filesystem.
+ENTRYPOINT []
+CMD ["nginx", "-g", "daemon off;"]
+STOPSIGNAL SIGQUIT
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
   CMD ["wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]

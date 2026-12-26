@@ -12,10 +12,25 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { Plugin } from 'vite'
-import { parseMarkdown, renderHtml } from '../packages/core/src/markdown/gfm'
-import { sanitizeHtml } from '../packages/core/src/markdown/sanitize'
-import { escapeHtml, safeUrl } from '../packages/core/src/markdown/render'
+
+// The core markdown renderer, loaded when first needed rather than bundled into the
+// Vite config: its sources use extensionless imports, which Bun resolves at runtime.
+type Markdown = typeof import('../packages/core/src/markdown/gfm') &
+  typeof import('../packages/core/src/markdown/sanitize') &
+  typeof import('../packages/core/src/markdown/render')
+let markdown: Promise<Markdown> | undefined
+const loadMarkdown = (): Promise<Markdown> =>
+  (markdown ??= (async () => {
+    const dir = new URL('../packages/core/src/markdown/', import.meta.url)
+    const load = (name: string) => import(pathToFileURL(new URL(`${name}.ts`, dir).pathname).href)
+    const [gfm, sanitize, render] = await Promise.all([load('gfm'), load('sanitize'), load('render')])
+    return { ...gfm, ...sanitize, ...render } as Markdown
+  })())
+
+const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!)
 
 const SITE = 'https://inkspace.fun'
 const REPO = 'https://github.com/codingcoffee/inkspace'
@@ -54,7 +69,7 @@ const docsDir = (root: string) => resolve(root, '../docs')
 const readDoc = (root: string, d: Doc) => readFileSync(resolve(docsDir(root), `${d.file}.md`), 'utf8')
 
 /** Links between docs go to their pages; other repository paths go to GitHub. */
-function docUrl(u: string, kind: 'link' | 'image'): string {
+function docUrl(md: Markdown, u: string, kind: 'link' | 'image'): string {
   const m = /^(?:\.\/)?([\w-]+)\.md(#.*)?$/.exec(u)
   const doc = m && DOCS.find((d) => d.file === m[1])
   if (doc) return doc.path + (m[2] ?? '')
@@ -62,13 +77,15 @@ function docUrl(u: string, kind: 'link' | 'image'): string {
     const path = new URL(u, `${REPO}/blob/main/docs/`).pathname.replace(/^\/codingcoffee\/inkspace\/blob\/main\//, '')
     return kind === 'image' ? `${REPO}/raw/main/${path}` : `${REPO}/blob/main/${path}`
   }
-  return safeUrl(u, kind)
+  return md.safeUrl(u, kind)
 }
 
-function renderDoc(md: string): { html: string; lead: string } {
-  const html = renderHtml(parseMarkdown(md), {
-    sanitize: (h) => sanitizeHtml(h, { url: docUrl, linkAttrs: '' }),
-    url: docUrl,
+async function renderDoc(md: string): Promise<{ html: string; lead: string }> {
+  const m = await loadMarkdown()
+  const url = (u: string, kind: 'link' | 'image') => docUrl(m, u, kind)
+  const html = m.renderHtml(m.parseMarkdown(md), {
+    sanitize: (h) => m.sanitizeHtml(h, { url, linkAttrs: '' }),
+    url,
     linkAttrs: '',
     imageAttrs: ' loading="lazy"',
     anchors: true,
@@ -90,9 +107,9 @@ export const COLOPHON = `<footer class="colophon">
       <span>Crafted by <a href="https://www.codingcoffee.dev">Ameya Shenoy</a></span>
     </footer>`
 
-function docPage(root: string, doc: Doc): string {
+async function docPage(root: string, doc: Doc): Promise<string> {
   const md = readDoc(root, doc)
-  const { html, lead } = renderDoc(md)
+  const { html, lead } = await renderDoc(md)
   const url = SITE + doc.path
   const title = `${doc.title} · inkspace docs`
   const description = escapeHtml(lead.length > 160 ? lead.slice(0, 157).replace(/\s+\S*$/, '') + '…' : lead)
@@ -184,9 +201,9 @@ export function sitePlugin(root: string): Plugin {
     name: 'inkspace-site',
     transformIndexHtml: {
       order: 'pre',
-      handler(html, ctx) {
+      async handler(html, ctx) {
         const doc = docFor(ctx.filename)
-        if (doc) html = docPage(root, doc)
+        if (doc) html = await docPage(root, doc)
         return html.replace('<!--colophon-->', COLOPHON)
       },
     },

@@ -339,7 +339,7 @@ token pushes the commit and tag and creates the release.
 
 The site at [inkspace.fun](https://inkspace.fun) lives in `website/`. `docker compose up website`
 serves it with live reload on :8001. For production it's a static build served by
-unprivileged nginx (the `website` target in the `Containerfile`). The build gzips the assets
+nginx running as a non-root user (the `website` target in the `Containerfile`). The build gzips the assets
 ahead of time and sets cache headers and a strict Content-Security-Policy:
 
 ```sh
