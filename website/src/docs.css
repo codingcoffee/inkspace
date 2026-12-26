@@ -1,0 +1,36 @@
+/* Docs pages: a narrow sidebar and one readable column. */
+.top nav a[aria-current='page'] { color: var(--ink); }
+.docs { width: var(--page); margin: 0 auto; padding: 24px 0 96px; display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 64px; align-items: start; }
+.docs-nav { position: sticky; top: 24px; font-size: 16px; }
+.docs-nav ul { margin: 0 0 24px; padding: 0; list-style: none; display: grid; gap: 4px; }
+.docs-nav a { display: block; padding: 6px 0; color: var(--pencil); text-decoration: none; }
+.docs-nav a:hover { color: var(--ink); }
+.docs-nav a[aria-current='page'] { color: var(--ink); font-weight: 650; }
+.docs-nav p { margin: 0; padding-top: 16px; border-top: 1px solid var(--crease); font-size: 15px; }
+
+.doc { min-width: 0; max-width: 76ch; }
+.doc > p, .doc > ul, .doc > ol { max-width: 68ch; }
+.doc > :first-child { margin-top: 0; }
+.doc h1 { font-size: clamp(40px, 5vw, 64px); margin: 0 0 28px; }
+.doc h2, .doc h3, .doc h4 { scroll-margin-top: 24px; font-variation-settings: 'opsz' 28, 'wdth' 90; letter-spacing: -0.015em; line-height: 1.15; }
+.doc h2 { max-width: none; margin: 64px 0 16px; padding-top: 28px; border-top: 1px solid var(--crease); font-size: 32px; font-weight: 700; }
+.doc h3 { margin: 40px 0 12px; font-size: 23px; font-weight: 650; }
+.doc h4 { margin: 28px 0 8px; font-size: 19px; font-weight: 650; }
+.doc p, .doc ul, .doc ol, .doc blockquote { margin: 0 0 18px; }
+.doc li { margin: 4px 0; }
+.doc li > ul, .doc li > ol { margin: 4px 0 0; }
+.doc pre { margin: 0 0 22px; font-size: 13.5px; }
+.doc td code, .doc th code, .doc h2 code, .doc h3 code { padding: 0.05em 0.3em; border-radius: 4px; background: rgba(35, 64, 176, 0.07); color: var(--ink); }
+.doc blockquote { padding: 2px 0 2px 18px; border-left: 3px solid var(--ink); color: var(--pencil); }
+.doc table { display: block; max-width: 100%; overflow-x: auto; margin: 0 0 24px; border-collapse: collapse; font-size: 16px; }
+.doc th, .doc td { padding: 9px 14px 9px 0; border-bottom: 1px solid var(--crease); text-align: left; vertical-align: top; }
+.doc th { font-weight: 650; border-bottom-color: var(--graphite); }
+.doc hr { margin: 48px 0; border: 0; border-top: 1px solid var(--crease); }
+.doc img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--crease); }
+
+@media (max-width: 860px) {
+  .docs { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .docs-nav { position: static; }
+  .docs-nav ul { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 0; }
+  .docs-nav p { display: none; }
+}

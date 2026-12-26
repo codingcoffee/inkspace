@@ -60,6 +60,7 @@ h1 {
   max-width: 17ch;
   text-wrap: balance;
 }
+.tagline { grid-column: 1 / -1; margin: 0 0 -8px; font-size: clamp(17px, 1.6vw, 20px); font-weight: 600; color: var(--ink); }
 .lede { margin: 0 0 22px; font-size: 19px; line-height: 1.5; color: var(--graphite); max-width: var(--measure); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .install {
@@ -162,6 +163,9 @@ pre code { font-size: inherit; }
 /* Footer */
 .foot { width: var(--page); margin: 0 auto; padding: 48px 0 72px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid var(--crease); color: var(--pencil); }
 .foot p { margin: 0; max-width: var(--measure); }
+.colophon { width: var(--page); margin: 0 auto; padding: 20px 0 32px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; border-top: 1px solid var(--crease); color: var(--pencil); font-size: 15px; }
+.foot + .colophon { border-top: 0; padding-top: 0; }
+.foot:has(+ .colophon) { padding-bottom: 40px; }
 .install.small { box-shadow: 2px 2px 0 var(--ink); padding: 9px 12px 9px 14px; }
 
 /* Responsive -------------------------------------------------------------- */

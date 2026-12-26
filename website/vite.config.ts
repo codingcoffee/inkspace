@@ -1,11 +1,13 @@
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
+import { sitePlugin, DOCS } from './site-plugin'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 
 export default defineConfig({
   root,
+  plugins: [sitePlugin(root)],
   resolve: {
     // Dogfood the SDK from source, so the site always shows the current canvas.
     alias: [{ find: /^@inkspace\/core$/, replacement: resolve(root, '../packages/core/src/index.ts') }],
@@ -24,6 +26,12 @@ export default defineConfig({
     emptyOutDir: true,
     // Fonts and images stay separate files, so the CSP needs no data: fonts.
     assetsInlineLimit: 0,
-    rollupOptions: { input: { main: resolve(root, 'index.html'), notFound: resolve(root, '404.html') } },
+    rollupOptions: {
+      input: {
+        main: resolve(root, 'index.html'),
+        notFound: resolve(root, '404.html'),
+        ...Object.fromEntries(DOCS.map((d) => [`docs-${d.file}`, resolve(root, `.${d.path}index.html`)])),
+      },
+    },
   },
 })

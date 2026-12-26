@@ -347,6 +347,12 @@ docker build -f Containerfile --target website -t inkspace-website .
 docker run -p 127.0.0.1:8080:8080 --read-only --tmpfs /tmp inkspace-website
 ```
 
+The docs on the site are not a second copy: `website/site-plugin.ts` renders `docs/*.md` into
+`/docs/`, `/docs/data-model/` and `/docs/agents/` at build time, serves the raw markdown at
+`/docs/<name>.md`, and writes `/llms.txt` and `/llms-full.txt` for AI tools. Edit the
+markdown in `docs/` and the site follows. To add a page, add it to `DOCS` in that file and
+give it a shell `website/docs/<name>/index.html`.
+
 Every release also releases the site. After the packages are published, the **Release**
 workflow builds and checks that image from the release commit and pushes it to
 `ghcr.io/codingcoffee/inkspace-website`, tagged with the version, `:latest` and `:sha-<commit>`.

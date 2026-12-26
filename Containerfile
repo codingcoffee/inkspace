@@ -54,7 +54,7 @@ FROM deps AS website-build
 COPY . .
 RUN cd website && bun run build && bun -e ' \
   const { Glob } = Bun; \
-  for (const f of new Glob("**/*.{html,css,js,svg,json,webmanifest,xml,txt}").scanSync("dist")) { \
+  for (const f of new Glob("**/*.{html,css,js,svg,json,webmanifest,xml,txt,md}").scanSync("dist")) { \
     const data = await Bun.file(`dist/${f}`).bytes(); \
     if (data.length >= 1024) await Bun.write(`dist/${f}.gz`, Bun.gzipSync(data, { level: 9 })); \
   }'
