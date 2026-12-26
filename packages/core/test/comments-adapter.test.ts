@@ -103,6 +103,31 @@ describe('CommentsAdapter', () => {
     comments.destroy()
   })
 
+  test('canDelete narrows which delete buttons show', async () => {
+    const t: CommentThread = { id: 'thread:t', anchor: point, resolved: false, createdAt: 1, messages: [
+      { id: 'msg:a', createdAt: 1, editedAt: null, body: 'mine', ...ada },
+      { id: 'msg:b', createdAt: 2, editedAt: null, body: 'theirs', authorId: 'bob', authorName: 'Bob' },
+    ] }
+    const b = backend([t])
+    const asked: string[] = []
+    b.adapter.canDelete = (thread, message) => (asked.push(message?.id ?? thread.id), message?.authorId === 'ada')
+    const comments = new AdapterComments(b.adapter)
+    expect(comments.canDelete(t, t.messages[0])).toBe(true)
+    expect(comments.canDelete(t, t.messages[1])).toBe(false)
+    expect(comments.canDelete(t)).toBe(false)
+    expect(asked).toEqual(['msg:a', 'msg:b', 'thread:t'])
+
+    // Without the hook everything the editor allows stays allowed; a throwing hook hides the button.
+    const plain = new AdapterComments(backend().adapter)
+    expect(plain.canDelete(t)).toBe(true)
+    const errors: unknown[] = []
+    const broken = new AdapterComments({ ...backend().adapter, canDelete: () => { throw new Error('nope') } })
+    broken.on('error', (e) => errors.push(e))
+    expect(broken.canDelete(t)).toBe(false)
+    expect(errors).toHaveLength(1)
+    for (const c of [comments, plain, broken]) c.destroy()
+  })
+
   test('agent comment ops can target the adapter', async () => {
     const store = new InkspaceStore()
     store.ensureDefaultPage()

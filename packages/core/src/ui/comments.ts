@@ -308,7 +308,7 @@ export class CommentsUI {
     const me = ed.user.peek()
     // Commenters resolve and reply; editors can also delete anyone's thread (moderation).
     const ro = !ed.canComment.peek()
-    const canDelete = !ed.readOnly.peek() || (!ro && t.messages.every((m) => m.authorId === me.id))
+    const canDelete = (!ed.readOnly.peek() || (!ro && t.messages.every((m) => m.authorId === me.id))) && ed.comments.canDelete(t)
     const header = h('header', { class: 'inkspace-thread-head' },
       h('span', { class: 'inkspace-thread-title' }, t.resolved ? 'Resolved' : 'Comment'),
       ro ? null : h('button', {
@@ -342,8 +342,9 @@ export class CommentsUI {
     const ed = this.editor
     const canComment = ed.canComment.peek()
     const mine = m.authorId === ed.user.peek().id && canComment
-    // Editors may delete anyone's message; everyone else only their own.
-    const canDelete = mine || (canComment && !ed.readOnly.peek())
+    // Editors may delete anyone's message; everyone else only their own. The
+    // comments adapter can narrow that to what its backend allows.
+    const canDelete = (mine || (canComment && !ed.readOnly.peek())) && ed.comments.canDelete(t, m)
     const body = h('div', { class: 'inkspace-message-body inkspace-md', html: renderBody(m.body) })
     const el = h('article', { class: 'inkspace-message' },
       h('div', { class: 'inkspace-message-meta' },
@@ -353,7 +354,7 @@ export class CommentsUI {
       ),
       body,
     )
-    if (canDelete) {
+    if (canDelete || mine) {
       const actions = h('div', { class: 'inkspace-message-actions' },
         !mine ? null : h('button', { class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': 'Edit', html: ICONS.draw, on: { click: () => {
           const editor = this.composer('Edit message', (next) => ed.comments.editMessage(t.id, m.id, next), m.body, () => this.refreshOpenThread())
@@ -361,7 +362,7 @@ export class CommentsUI {
           actions.remove()
           ;(editor.querySelector('textarea') as HTMLTextAreaElement).focus()
         } } }),
-        h('button', { class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': 'Delete', html: ICONS.trash, on: { click: () => {
+        !canDelete ? null : h('button', { class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': 'Delete', html: ICONS.trash, on: { click: () => {
           if (t.messages.length === 1) closePopover()
           ed.comments.deleteMessage(t.id, m.id)
         } } }),

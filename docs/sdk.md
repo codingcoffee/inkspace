@@ -276,6 +276,10 @@ createInkspace(el, { comments, user, sync })
   where the shape was, through `update` with `{ kind: 'move' }`.
 - The pins, sidebar, `editor.addComment()`, agent `comment` ops and the AI's view of the
   board all use the adapter. Read threads with `editor.comments.getThreads()`.
+- Optional `canDelete(thread, message?)` hides delete buttons your backend would refuse.
+  It gets the message for a message's button, and no message for the button that
+  deletes the whole thread. It can only hide buttons: people never get more than their
+  role allows (editors may delete anything, commenters only their own).
 
 Your backend decides who may do what. The board's server never sees these comments.
 

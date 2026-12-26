@@ -34,6 +34,13 @@ export interface CommentsAdapter {
   update(thread: CommentThread, change: CommentChange): void | CommentThread | Promise<void | CommentThread>
   delete(threadId: string): void | Promise<void>
   /**
+   * Optional: whether to show a delete button. Called with a message for its own
+   * button, and without one for the button that deletes the whole thread. Return
+   * false where your backend would refuse, to hide the button. It can only hide
+   * buttons the editor would show: people still delete only what their role allows.
+   */
+  canDelete?(thread: CommentThread, message?: CommentMessage): boolean
+  /**
    * Optional live updates: call `onThreads` with the full list whenever comments
    * change elsewhere (your own WebSocket, polling, …). Return an unsubscribe function.
    */
@@ -58,6 +65,8 @@ export interface CommentSource {
   setThreadResolved(threadId: string, resolved: boolean): void
   moveThread(threadId: string, anchor: CommentAnchor): void
   deleteThread(threadId: string): void
+  /** Whether the backend allows deleting this message, or with no message the whole thread (on top of the editor's own rules). */
+  canDelete(thread: CommentThread, message?: CommentMessage): boolean
   on<K extends keyof CommentSourceEvents>(event: K, fn: (value: CommentSourceEvents[K]) => void): () => void
   destroy(): void
 }
@@ -82,6 +91,7 @@ export class DocComments extends Emitter<CommentSourceEvents> implements Comment
   setThreadResolved(id: string, resolved: boolean) { this.store.setThreadResolved(id, resolved, this.origin) }
   moveThread(id: string, anchor: CommentAnchor) { this.store.moveThread(id, anchor, this.origin) }
   deleteThread(id: string) { this.store.deleteThread(id, this.origin) }
+  canDelete() { return true }
 
   destroy() {
     this.off()
@@ -175,6 +185,15 @@ export class AdapterComments extends Emitter<CommentSourceEvents> implements Com
     this.version++
     this.emit('change', new Set([id]))
     this.write(id, () => this.adapter.delete(id))
+  }
+
+  canDelete(thread: CommentThread, message?: CommentMessage) {
+    try {
+      return this.adapter.canDelete?.(thread, message) ?? true
+    } catch (err) {
+      this.emit('error', err)
+      return false
+    }
   }
 
   destroy() {
