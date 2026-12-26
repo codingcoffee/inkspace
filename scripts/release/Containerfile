@@ -3,7 +3,8 @@
 #
 # Built from official images without touching a package mirror: alpine/git for
 # git (with HTTPS), the Bun binary and its C++ runtime from oven/bun, and the Go
-# toolchain (to test the Go package; it has no dependencies to download).
+# toolchain (to test the Go modules; go/engine's dependencies come from the Go
+# module proxy, checked against go.sum).
 ARG BUN_VERSION=1.5.0
 ARG GO_VERSION=1.27
 FROM docker.io/oven/bun:${BUN_VERSION}-alpine AS bun
@@ -20,7 +21,7 @@ ENV BUN_INSTALL_CACHE_DIR=/cache/bun \
     PATH=/usr/local/go/bin:$PATH \
     GOCACHE=/tmp/go-build \
     GOTOOLCHAIN=local \
-    GOPROXY=off \
+    GOMODCACHE=/cache/go-mod \
     GOFLAGS=-buildvcs=false
 WORKDIR /work
 ENTRYPOINT []

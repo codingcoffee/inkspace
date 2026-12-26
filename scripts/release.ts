@@ -8,8 +8,9 @@
  *   2. tests    installs, type-checks and runs the tests, the Go package's too
  *   3. builds   bumps every package to the next version, builds them and checks
  *               the tarballs in a fresh app (scripts/check-packages.ts)
- *   4. pushes   commits "chore(release): vX.Y.Z", tags it vX.Y.Z and go/vX.Y.Z (the Go
- *               package in go/, which Go fetches straight from GitHub), pushes them
+ *   4. pushes   commits "chore(release): vX.Y.Z", tags it vX.Y.Z, go/vX.Y.Z and
+ *               go/engine/vX.Y.Z (the Go modules in go/ and go/engine/, which Go
+ *               fetches straight from GitHub by tag), pushes them
  *   5. npm      publishes the packages to npm
  *   6. GitHub   creates the release, with the commits since the previous release as
  *               its notes (GitHub attaches the source archives itself)
@@ -134,6 +135,8 @@ function nextVersion(version: string, kind: Bump): string {
   return `${major}.${minor}.${patch}`
 }
 
+const GO_ENGINE_MOD = 'go/engine/go.mod'
+
 async function setVersion(version: string) {
   for (const name of PACKAGES) {
     const path = manifestPath(name)
@@ -141,6 +144,12 @@ async function setVersion(version: string) {
     manifest.version = version
     await Bun.write(path, JSON.stringify(manifest, null, 2) + '\n')
   }
+  // The engine module requires the Go package of the same release.
+  const mod = join(root, GO_ENGINE_MOD)
+  const text = await Bun.file(mod).text()
+  const next = text.replace(/^(require github\.com\/codingcoffee\/inkspace\/go) v\S+$/m, `$1 v${version}`)
+  if (next === text && !text.includes(`inkspace/go v${version}`)) die(`Couldn't set the Go package version in ${GO_ENGINE_MOD}.`)
+  await Bun.write(mod, next)
 }
 
 async function publishedOnNpm(pkg: string, version: string): Promise<boolean> {
@@ -247,8 +256,11 @@ async function testAndBuild(version: string | null) {
   await $`bun install --frozen-lockfile`
   await $`bun run typecheck`
   await $`bun test`
+  await $`bun scripts/build-go-engine.ts --check`
   await $`go -C go vet ./...`
   await $`go -C go test ./...`
+  await $`go -C go/engine vet ./...`
+  await $`go -C go/engine test ./...`
 
   step(version ? `Building ${version}` : 'Building')
   if (version) {
@@ -328,7 +340,8 @@ async function release() {
   const tag = `v${version}`
   // The Go module in go/ is versioned by a prefixed tag on the same commit.
   const goTag = `go/${tag}`
-  for (const t of [tag, goTag]) if (await tryGit('rev-parse', '-q', '--verify', `refs/tags/${t}`)) die(`The tag ${t} already exists.`)
+  const goEngineTag = `go/engine/${tag}`
+  for (const t of [tag, goTag, goEngineTag]) if (await tryGit('rev-parse', '-q', '--verify', `refs/tags/${t}`)) die(`The tag ${t} already exists.`)
   for (const name of PACKAGES) if (await publishedOnNpm(`@inkspace/${name}`, version)) die(`@inkspace/${name}@${version} is already on npm.`)
   const previous = await tryGit('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', 'HEAD')
   ok(`${current} → ${version} (${bump}); previous release: ${previous ?? 'none'}`)
@@ -337,10 +350,11 @@ async function release() {
   await testAndBuild(version)
 
   step(`Committing and tagging ${tag}`)
-  await $`git add ${PACKAGES.map((n) => `packages/${n}/package.json`)} bun.lock`.quiet()
+  await $`git add ${PACKAGES.map((n) => `packages/${n}/package.json`)} bun.lock ${GO_ENGINE_MOD}`.quiet()
   await $`git commit --quiet -m ${`chore(release): ${tag}`} -m ${`Bump all ${PACKAGES.length} @inkspace packages to ${version}.`}`
   await $`git tag -a ${tag} -m ${tag}`
   await $`git tag -a ${goTag} -m ${goTag}`
+  await $`git tag -a ${goEngineTag} -m ${goEngineTag}`
   ok(`${(await git('rev-parse', '--short', 'HEAD'))} chore(release): ${tag}`)
 
   if (dryRun) {
@@ -355,9 +369,9 @@ async function release() {
 
   step(`Pushing ${tag} to GitHub`)
   // Atomic: the commit and the tags land together or not at all.
-  await $`git push --atomic --quiet origin HEAD:refs/heads/main refs/tags/${tag} refs/tags/${goTag}`
+  await $`git push --atomic --quiet origin HEAD:refs/heads/main refs/tags/${tag} refs/tags/${goTag} refs/tags/${goEngineTag}`
   stage = 'pushed'
-  ok(`pushed main, ${tag} and ${goTag}`)
+  ok(`pushed main, ${tag}, ${goTag} and ${goEngineTag}`)
 
   await publish(version)
   await githubRelease(remote, tag, notes)
