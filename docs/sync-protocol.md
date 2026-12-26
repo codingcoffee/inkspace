@@ -7,7 +7,9 @@ covers the other ways:
    collaboration and any backend.
 2. [Sync over your own transport](#sync-over-your-own-transport), when your app already
    has a real-time channel.
-3. [Speak the wire protocol](#the-wire-protocol), so the built-in provider (`sync: { url,
+3. [Use the Go package](#go-backends) on a Go backend: live sync inside your existing
+   HTTP server, with your login and your database.
+4. [Speak the wire protocol](#the-wire-protocol), so the built-in provider (`sync: { url,
    docId }`) talks to a server you write in any language. There are
    [example servers](#example-servers) in Go, Python, Rust and Bun/Node, with no
    dependencies.
@@ -19,6 +21,7 @@ server doesn't need to understand them.
 - [Save and load boards yourself](#save-and-load-boards-yourself)
 - [The default page](#the-default-page)
 - [Sync over your own transport](#sync-over-your-own-transport)
+- [Go backends](#go-backends)
 - [The wire protocol](#the-wire-protocol)
 - [Writing a server](#writing-a-server)
 - [Example servers](#example-servers)
@@ -109,6 +112,35 @@ When a peer joins, send it the full state (`Y.encodeStateAsUpdate(doc)`), and se
 your awareness state too. Any existing Yjs provider works as well (`y-websocket`,
 `y-webrtc`, Liveblocks, Hocuspocus and so on). inkspace only needs the `doc` and
 `awareness`.
+
+## Go backends
+
+[`github.com/codingcoffee/inkspace/go`](../go) is the sync server as a Go package, using
+only the standard library. It's an `http.Handler`, so it mounts in your router. Your
+sessions decide access in one function, and boards are stored in your database through
+`database/sql` (Postgres, SQLite, MySQL) or in files:
+
+```go
+store, _ := inkspace.SQLStorage(db, inkspace.Postgres, "")
+store.CreateTable(ctx)
+
+boards, _ := inkspace.New(inkspace.Options{
+	Storage: store,
+	Authorize: func(r *http.Request, boardID string) (inkspace.Access, error) {
+		user, ok := sessionUser(r)
+		if !ok {
+			return inkspace.Access{}, inkspace.ErrUnauthorized
+		}
+		return inkspace.Access{User: inkspace.User{ID: user.ID, Name: user.Name}, CanWrite: canEdit(user, boardID)}, nil
+	},
+})
+mux.Handle("/sync/", boards)
+```
+
+It handles the whole protocol below: sync, presence, the saved signal, read-only access
+and compaction. It can also close a board's connections when access changes, and delete
+boards. Its [README](../go/README.md) covers comments, storage, shutdown and running more
+than one instance.
 
 ## The wire protocol
 
@@ -276,9 +308,10 @@ WASM) or [pycrdt](https://github.com/jupyter-server/pycrdt). Then
 
 ## Example servers
 
-[`examples/sync-server/`](../examples/sync-server) has the same server four times, each
-in one file using only the language's standard library (the WebSocket handshake and
-framing included):
+[`examples/sync-server/`](../examples/sync-server) has the same server in four languages,
+using only the standard library (the WebSocket handshake and framing included). The
+Python, Rust and Node ones are each a single file to copy. The Go one runs the
+[Go package](#go-backends) as a standalone server:
 
 | Language | Run |
 | --- | --- |

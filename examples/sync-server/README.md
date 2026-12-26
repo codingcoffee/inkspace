@@ -1,13 +1,16 @@
 # Example sync servers
 
-The same small inkspace sync server in four languages, each one file with no dependencies
-beyond the standard library (the WebSocket handshake and framing included). Use one as a
-starting point for running inkspace on your own backend. The protocol is described in
-[docs/sync-protocol.md](../../docs/sync-protocol.md).
+The same small inkspace sync server in four languages, with no dependencies beyond the
+standard library (the WebSocket handshake and framing included). The protocol is described
+in [docs/sync-protocol.md](../../docs/sync-protocol.md).
+
+- **Go:** use the [Go package](../../go) in your app. [`go/main.go`](go/main.go) runs it as
+  a standalone server, and is the one checked here.
+- **Python, Rust, Node:** each is one file, a starting point to copy into your backend.
 
 | Language | File | Run |
 | --- | --- | --- |
-| Go 1.22+ | [`go/main.go`](go/main.go) | `go -C examples/sync-server/go run .` |
+| Go 1.22+ | [`go/main.go`](go/main.go), using [the Go package](../../go) | `go -C examples/sync-server/go run .` |
 | Python 3.11+ | [`python/server.py`](python/server.py) | `python3 examples/sync-server/python/server.py` |
 | Rust 1.75+ | [`rust/src/main.rs`](rust/src/main.rs) | `cargo run --release --manifest-path examples/sync-server/rust/Cargo.toml` |
 | Bun, or Node 22+ | [`node/server.mjs`](node/server.mjs) | `bun examples/sync-server/node/server.mjs` |
@@ -20,7 +23,7 @@ createInkspace(el, { sync: { url: 'ws://localhost:8790/sync', docId: 'demo' } })
 
 ## What they do
 
-- Serve `ws://<host>:<PORT>/sync/<docId>` (default port 8790). A board id is 1 to 64
+- Serve `ws://<host>:<PORT>/sync/<docId>` (default port 8790). A board id is 1 to 64 (Go: 128)
   characters from `A-Z a-z 0-9 _ -`. Anything else is refused, so ids can't reach files
   outside the data directory.
 - Store each board as `DATA_DIR/<docId>.log` (default `./data`). The file is a list of Yjs
@@ -36,8 +39,9 @@ createInkspace(el, { sync: { url: 'ws://localhost:8790/sync', docId: 'demo' } })
   before running one on a shared network. With either set, `?token=` must match one of them, and anything else is refused
   with close code 4403. Replace `authorize` with your app's session check.
 
-They don't decode Yjs updates, so unlike `@inkspace/server` they can't check comment
-authors or offer a "view and comment" role. They also keep no SQL projection and have no
+They don't decode Yjs updates, so unlike `@inkspace/server` they can't check the authors
+of comments stored in a board. Keep comments in your own backend with the SDK's `comments`
+adapter if authorship matters (the Go package can then offer a "view and comment" role). They also keep no SQL projection and have no
 REST or MCP API. See
 [What the Bun server adds](../../docs/sync-protocol.md#what-the-bun-server-adds).
 

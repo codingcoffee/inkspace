@@ -67,7 +67,7 @@ export const DOCS: Doc[] = [
     file: 'sync-protocol',
     path: '/docs/sync-protocol/',
     title: 'Your own server',
-    summary: 'Store and sync boards without the Bun server: saving Yjs updates yourself, the WebSocket wire protocol, and example servers in Go, Python, Rust and Node.',
+    summary: 'Store and sync boards without the Bun server: saving Yjs updates yourself, the Go package, the WebSocket wire protocol, and example servers in Go, Python, Rust and Node.',
   },
 ]
 
@@ -176,7 +176,7 @@ function llmsTxt(root: string): string {
 
 > inkspace is the de facto open-source (MIT) infinite canvas SDK for the AI-native era. Embed it in React, Vue, Svelte, plain HTML or as a web component. People sketch, draw architecture diagrams and write markdown docs together with live multiplayer (Yjs CRDT), and AI agents edit the same board with plain JSON operations over MCP, REST or in the browser. Boards are stored in SQLite or Postgres.
 
-Install the core package with \`bun add @inkspace/core yjs y-protocols\` (or npm, pnpm, yarn; Yjs is a peer dependency). The packages are @inkspace/core, @inkspace/react, @inkspace/vue, @inkspace/svelte, @inkspace/element, @inkspace/server and @inkspace/mcp.
+Install the core package with \`bun add @inkspace/core yjs y-protocols\` (or npm, pnpm, yarn; Yjs is a peer dependency). The packages are @inkspace/core, @inkspace/react, @inkspace/vue, @inkspace/svelte, @inkspace/element, @inkspace/server and @inkspace/mcp. Go backends sync boards with the Go package \`github.com/codingcoffee/inkspace/go\` (\`go get github.com/codingcoffee/inkspace/go\`).
 
 ## Docs
 

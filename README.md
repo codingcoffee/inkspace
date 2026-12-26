@@ -128,6 +128,7 @@ bun run typecheck
 | `@inkspace/element` | `<inkspace-canvas>` web component and `inkspace.iife.js` |
 | `@inkspace/server` | Bun server: WebSocket sync, REST, SQLite/Postgres storage, AI proxy |
 | `@inkspace/mcp` | MCP server (stdio or HTTP) for Claude and other agents |
+| [`github.com/codingcoffee/inkspace/go`](go) | Sync server for Go backends: mounts in your router, your auth, your database |
 
 Install with `npm install @inkspace/core yjs y-protocols` (or Bun, pnpm, yarn). Yjs is a
 peer dependency, so an app that already uses it shares one copy.
@@ -211,9 +212,11 @@ The [SDK guide](docs/sdk.md) covers every option, plus the Editor API, events, c
 your app's users, custom shapes, your own AI adapter or chat, and configuring the server in
 code.
 
-You don't need the Bun server. [Without the Bun server](docs/sync-protocol.md) covers
-saving boards to your own backend, the WebSocket wire protocol, and dependency-free
-example sync servers in Go, Python, Rust and Node ([`examples/sync-server/`](examples/sync-server)).
+You don't need the Bun server. On a Go backend, the [Go package](go) adds live sync to
+your existing HTTP server, with your login and your database. For anything else,
+[Without the Bun server](docs/sync-protocol.md) covers saving boards to your own backend,
+the WebSocket wire protocol, and dependency-free example sync servers in Python, Rust and
+Node ([`examples/sync-server/`](examples/sync-server)).
 
 ## Run the server
 
@@ -306,6 +309,7 @@ inkspace/
 │   ├── element/     # <inkspace-canvas> and the IIFE bundle
 │   ├── server/      # Bun sync/REST/storage server and AI proxy
 │   └── mcp/         # MCP server for agents
+├── go/              # the Go sync server package (github.com/codingcoffee/inkspace/go)
 ├── website/         # landing page, docs and the multi-framework playground (/playground/)
 ├── docs/            # SDK, data model, agent and sync-protocol guides
 ├── examples/        # sync servers in Go, Python, Rust and Node, with a conformance test
