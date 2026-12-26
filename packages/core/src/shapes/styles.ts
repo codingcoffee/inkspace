@@ -53,7 +53,8 @@ const FONTS = {
   sans: "'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
   serif: "'Iowan Old Style', 'Charter', Georgia, 'Times New Roman', serif",
   mono: "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
-  hand: "'Virgil', 'Patrick Hand', 'Comic Neue', 'Chalkboard SE', 'Comic Sans MS', cursive",
+  // Built in (Caveat), so it doesn't depend on what the machine has installed.
+  hand: "'Inkspace Hand', 'Virgil', 'Patrick Hand', 'Comic Neue', 'Chalkboard SE', 'Comic Sans MS', cursive",
 }
 
 export const lightTheme: Theme = {

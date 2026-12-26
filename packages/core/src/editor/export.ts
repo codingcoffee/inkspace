@@ -1,5 +1,6 @@
 /** Export shapes as a standalone SVG string or a PNG blob. */
 import { expandBox, unionBoxes } from '../geometry/box'
+import { HAND_FONT_FAMILY, INKSPACE_FONT_CSS } from '../shapes/hand-font'
 import type { Color } from '../model/schema'
 import { THEMES, type Theme } from '../shapes/styles'
 import type { ExportContext } from '../shapes/types'
@@ -60,7 +61,11 @@ export function exportSvg(editor: Editor, opts: ExportOptions = {}): string {
     body.push(`<g transform="translate(${s.x} ${s.y})${rot}">${inner}</g>`)
   }
   const bg = opts.background === false ? '' : `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="${theme.ui.background}"/>`
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.x} ${box.y} ${box.w} ${box.h}" width="${Math.ceil(box.w)}" height="${Math.ceil(box.h)}"><style>${EXPORT_CSS}</style>${bg}${body.join('')}</svg>`
+  // The hand font travels with the file: an SVG opened elsewhere, or drawn into a canvas
+  // for PNG, can't see the page's fonts. Only when a shape uses it (it's 66 KB).
+  const content = body.join('')
+  const font = content.includes(HAND_FONT_FAMILY) ? INKSPACE_FONT_CSS : ''
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.x} ${box.y} ${box.w} ${box.h}" width="${Math.ceil(box.w)}" height="${Math.ceil(box.h)}"><style>${font}${EXPORT_CSS}</style>${bg}${content}</svg>`
 }
 
 export async function exportPng(editor: Editor, opts: ExportOptions & { scale?: number } = {}): Promise<Blob> {

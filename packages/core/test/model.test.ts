@@ -332,3 +332,11 @@ describe('single-page boards', () => {
     expect(applyOps(store, [{ op: 'createPage', name: 'Two' }]).errors).toEqual([])
   })
 })
+
+test('the hand font is built in and comes first', async () => {
+  const { HAND_FONT_FAMILY, INKSPACE_FONT_CSS } = await import('../src/shapes/hand-font')
+  const { THEMES } = await import('../src/shapes/styles')
+  expect(INKSPACE_FONT_CSS).toContain(`font-family:'${HAND_FONT_FAMILY}'`)
+  expect(INKSPACE_FONT_CSS).toContain('data:font/woff2;base64,')
+  for (const theme of Object.values(THEMES)) expect(theme.fonts.hand.startsWith(`'${HAND_FONT_FAMILY}'`)).toBe(true)
+})

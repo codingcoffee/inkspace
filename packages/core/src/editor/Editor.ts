@@ -32,6 +32,7 @@ import { Renderer } from './renderer'
 import { locateText } from './text-locate'
 import { platformKeys, type Shortcut } from './shortcuts'
 import { INKSPACE_CSS } from './styles.css'
+import { INKSPACE_FONT_CSS } from '../shapes/hand-font'
 import { createTools, type Tool, type ToolId } from '../tools'
 
 export interface Camera {
@@ -1437,6 +1438,7 @@ function resolveTheme(t: string | Theme | undefined): Theme {
 const injected = new WeakSet<Node>()
 /** Add inkspace's stylesheet to the document or shadow root that holds `el`. */
 export function injectStyles(el: HTMLElement) {
+  injectFont()
   const root = el.getRootNode() as Document | ShadowRoot
   const target = root instanceof ShadowRoot ? root : document
   if (injected.has(target)) return
@@ -1446,4 +1448,16 @@ export function injectStyles(el: HTMLElement) {
   style.textContent = INKSPACE_CSS
   if (target instanceof ShadowRoot) target.prepend(style)
   else document.head.prepend(style)
+}
+
+let fontInjected = false
+/** The hand font's @font-face goes on the document: browsers ignore it inside a shadow root. */
+function injectFont() {
+  if (fontInjected || typeof document === 'undefined') return
+  fontInjected = true
+  if (document.querySelector('style[data-inkspace-font]')) return
+  const style = document.createElement('style')
+  style.dataset.inkspaceFont = ''
+  style.textContent = INKSPACE_FONT_CSS
+  document.head.prepend(style)
 }

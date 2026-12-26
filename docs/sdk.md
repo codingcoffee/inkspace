@@ -75,7 +75,7 @@ The container needs a size; inkspace fills it.
 | `camera` | origin, 100% | Initial `{ x, y, z }`. |
 | `wheel` | `'pan'` | What the mouse wheel does without modifiers: `'pan'` or `'zoom'`. |
 | `showGrid`, `gridSize` | `true`, `24` | The dotted grid. |
-| `injectStyles` | `true` | Add inkspace's CSS to the page (or shadow root). Turn off if you ship the CSS yourself. |
+| `injectStyles` | `true` | Add inkspace's CSS to the page (or shadow root). Turn off if you ship the CSS yourself: `INKSPACE_CSS`, `INKSPACE_UI_CSS` and `INKSPACE_FONT_CSS` (the hand font, which must go in the document, not a shadow root). |
 | `store`, `doc`, `awareness` | new | Bring your own `InkspaceStore`, `Y.Doc` or Yjs awareness, e.g. to use another Yjs provider. |
 
 ## The built-in UI
@@ -104,6 +104,10 @@ createInkspace(el, {
 With `themeMenu: false`, inkspace also stops restoring the theme people picked before
 (`rememberTheme` defaults to off), so your app's theme applies. Set the theme yourself
 with `editor.setTheme('dark')`.
+
+The "hand" font style uses Caveat, built into `@inkspace/core` (SIL Open Font License),
+so it looks handwritten on every machine. Use another typeface by setting the
+`--inkspace-font-hand` CSS variable, or `fonts.hand` in a theme object.
 
 With `ui: false` you get only the canvas, and build any UI you like on the
 [Editor API](#driving-the-canvas-from-code).
