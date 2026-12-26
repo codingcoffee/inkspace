@@ -65,7 +65,9 @@ export const Inkspace = defineComponent({
       instance.value?.destroy()
       instance.value = null
     })
-    watch(() => [props.options.sync?.url, props.options.sync?.docId], create)
+    // Separate sources, so Vue compares each value; a getter returning a new array
+    // would count every new options object as a change and rebuild the board.
+    watch([() => props.options.sync?.url, () => props.options.sync?.docId], create)
     watch(() => props.options.theme, (t) => t && instance.value?.editor.setTheme(t))
     watch(() => props.options.readOnly, (r) => r !== undefined && instance.value?.editor.readOnly.set(r))
 
