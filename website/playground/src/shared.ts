@@ -14,10 +14,22 @@ function demoUserName(): string {
 }
 
 /**
- * Options shared by every framework demo. All demos join the same document
- * (?doc=…, default "welcome"), so tabs running different frameworks edit
- * together live. Add ?offline to run without the server, and ?ai=mock to try
- * the AI panel without a model (no API key needed).
+ * Whether an inkspace server is behind this site. Locally (`bun run dev`, or the
+ * runtime image) it is, so boards sync live and are saved. The public site is
+ * static, so there the playground runs in the browser only.
+ */
+export const serverAvailable: Promise<boolean> = fetch('/api/health', { headers: { accept: 'application/json' } })
+  .then((r) => r.ok && (r.headers.get('content-type') ?? '').includes('json'))
+  .catch(() => false)
+
+/** True when boards sync through the server; false offline or with ?offline. */
+export const online = !new URLSearchParams(location.search).has('offline') && (await serverAvailable)
+
+/**
+ * Options shared by every framework demo. With a server, all demos join the same
+ * document (?doc=…, default "welcome"), so tabs running different frameworks edit
+ * together live. Without one (or with ?offline) the board lives in this tab and
+ * the AI panel uses a mock model; ?ai=mock forces the mock model anywhere.
  */
 export function demoOptions(framework: string): InkspaceOptions {
   const params = new URLSearchParams(location.search)
@@ -28,10 +40,10 @@ export function demoOptions(framework: string): InkspaceOptions {
     theme: params.get('theme') ?? 'system',
     rememberTheme: params.has('theme') ? false : undefined,
     user: { name: params.get('name') ?? demoUserName() },
-    sync: params.has('offline') ? undefined : { url: `${wsProtocol}//${location.host}/sync`, docId },
+    sync: !online ? undefined : { url: `${wsProtocol}//${location.host}/sync`, docId },
     ui: {
       menuItems: () => [{ label: `Running: ${framework}`, disabled: true }],
-      ai: { adapter: params.get('ai') === 'mock' || params.has('offline') ? mockAdapter() : httpAdapter(), docId },
+      ai: { adapter: params.get('ai') === 'mock' || !online ? mockAdapter() : httpAdapter(), docId },
     },
   }
 }

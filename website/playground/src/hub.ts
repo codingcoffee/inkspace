@@ -23,11 +23,21 @@ function status(id: string, ok: boolean, text: string) {
   document.getElementById(`s-${id}`)!.className = ok ? 'ok' : 'off'
   document.getElementById(`t-${id}`)!.textContent = text
 }
+const json = (r: Response) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))
 fetch('/api/health')
-  .then((r) => r.json())
+  .then(json)
   .then((h: { storage: string }) => status('server', true, `connected · ${h.storage}`))
-  .catch(() => status('server', false, 'not reachable: demos run offline'))
+  .catch(() => {
+    // No server (the public site is static): boards stay in the browser.
+    status('server', false, 'none here: boards stay in your browser')
+    status('ai', false, 'mock model (no server)')
+    document.getElementById('intro-sync')!.hidden = true
+    document.getElementById('intro-local')!.hidden = false
+    document.getElementById('mcp-row')!.hidden = true
+    document.getElementById('board')!.hidden = true
+    document.getElementById('tips')!.hidden = true
+  })
 fetch('/api/ai/status')
-  .then((r) => r.json())
+  .then(json)
   .then((s: { enabled: boolean; model: string }) => status('ai', s.enabled, s.enabled ? `on · ${s.model}` : 'off: configure a provider in .env (or use ?ai=mock)'))
-  .catch(() => status('ai', false, 'unavailable'))
+  .catch(() => {})

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>inkspace · Web Component</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23f5c84c'/><g transform='rotate(45 16 16) translate(16 16.5) scale(.8) translate(-16 -16)'><path d='M16 29.5 9.6 17c-.6-3.4.8-6.3 3-7.4V4h6.8v5.6c2.2 1.1 3.6 4 3 7.4z' fill='%23222'/><path d='M16 29V17.2' stroke='%23f5c84c' stroke-width='1.3' stroke-linecap='round'/><circle cx='16' cy='15.3' r='1.8' fill='%23f5c84c'/><path d='M12.6 9.6h6.8' stroke='%23f5c84c'/></g></svg>" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="../src/demo.css" />
   </head>
   <body>
@@ -12,7 +12,7 @@
     <inkspace-canvas id="canvas" class="demo-canvas" server="/sync" doc="welcome" ai="server"></inkspace-canvas>
     <div class="demo-badge" data-framework="element"><span class="demo-badge-logo">&lt;inkspace-canvas&gt;</span><span id="count">Ready</span></div>
     <script type="module">
-      import { demoOptions } from '../src/shared.ts'
+      import { demoOptions, online } from '../src/shared.ts'
 
       const el = document.getElementById('canvas')
       const params = new URLSearchParams(location.search)
@@ -20,8 +20,8 @@
       el.setAttribute('doc', params.get('doc') ?? 'welcome')
       el.setAttribute('user-name', opts.user.name)
       if (params.get('theme')) el.setAttribute('theme', params.get('theme'))
-      if (params.has('offline')) el.removeAttribute('server')
-      if (params.get('ai') === 'mock' || params.has('offline')) el.setAttribute('ai', 'mock')
+      if (!online) el.removeAttribute('server')
+      if (params.get('ai') === 'mock' || !online) el.setAttribute('ai', 'mock')
       el.addEventListener('inkspace-ready', (e) => {
         window.inkspace = e.detail
         const count = document.getElementById('count')

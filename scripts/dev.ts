@@ -1,17 +1,18 @@
 #!/usr/bin/env bun
 /**
  * Dev setup: the inkspace server (sync, REST, MCP, AI proxy) in watch mode plus
- * the Vite demo app with live reload. Open http://localhost:8000.
+ * the website with live reload: the landing page at /, the docs at /docs/ and the
+ * framework playground at /playground/. Open http://localhost:8000.
  *
- * Environment: DEMO_PORT (8000), DEMO_HOST (127.0.0.1; 0.0.0.0 in containers),
- * SERVER_PORT (8787), and everything inkspace-server reads (INKSPACE_DB_URL,
- * ANTHROPIC_API_KEY, ...).
+ * Environment: DEV_PORT (8000), DEV_HOST (127.0.0.1; 0.0.0.0 in containers),
+ * DEV_ALLOWED_HOSTS, SERVER_PORT (8787), and everything inkspace-server reads
+ * (INKSPACE_DB_URL, ANTHROPIC_API_KEY, ...).
  */
 import { resolve } from 'node:path'
 
 const root = resolve(import.meta.dir, '..')
 const serverPort = process.env.SERVER_PORT ?? '8787'
-const colors = { server: '\x1b[35m', demo: '\x1b[36m' } as const
+const colors = { server: '\x1b[35m', site: '\x1b[36m' } as const
 const reset = '\x1b[0m'
 
 type Name = keyof typeof colors
@@ -57,6 +58,6 @@ run('server', ['bun', '--watch', 'packages/server/src/cli.ts'], root, {
   HOST: '127.0.0.1',
   INKSPACE_DB_URL: process.env.INKSPACE_DB_URL ?? resolve(root, 'data/inkspace.db'),
 })
-run('demo', ['bun', '--bun', 'x', 'vite'], resolve(root, 'apps/demo'), {
+run('site', ['bun', '--bun', 'x', 'vite'], resolve(root, 'website'), {
   INKSPACE_SERVER_URL: `http://127.0.0.1:${serverPort}`,
 })

@@ -60,7 +60,6 @@ h1 {
   max-width: 17ch;
   text-wrap: balance;
 }
-.tagline { grid-column: 1 / -1; margin: 0 0 -8px; font-size: clamp(17px, 1.6vw, 20px); font-weight: 600; color: var(--ink); }
 .lede { margin: 0 0 22px; font-size: 19px; line-height: 1.5; color: var(--graphite); max-width: var(--measure); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .install {

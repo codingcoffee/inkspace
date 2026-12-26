@@ -1,6 +1,7 @@
 # Development setup: `docker compose up` (or `podman compose up`), then open
-# http://localhost:8000. Source is mounted, so edits to packages/* and apps/*
-# reload live. Configure an AI provider in .env (see .env.example) to enable the AI panel.
+# http://localhost:8000 for the site, docs and playground. Source is mounted, so
+# edits to packages/*, website/ and docs/ reload live. Configure an AI provider in
+# .env (see .env.example) to enable the AI panel.
 #
 #   docker compose --profile postgres up    # Postgres instead of SQLite
 #                                           # (set INKSPACE_DB_URL, see .env.example)
@@ -16,7 +17,7 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     environment:
-      DEMO_HOST: 0.0.0.0
+      DEV_HOST: 0.0.0.0
       INKSPACE_DB_URL: ${INKSPACE_DB_URL:-/data/inkspace.db}
       INKSPACE_AI_PROVIDER: ${INKSPACE_AI_PROVIDER:-}
       INKSPACE_AI_MODEL: ${INKSPACE_AI_MODEL:-}
@@ -39,7 +40,6 @@ services:
       - /app/packages/vue/node_modules
       - /app/packages/svelte/node_modules
       - /app/packages/element/node_modules
-      - /app/apps/demo/node_modules
       - /app/website/node_modules
     # Refresh dependencies if the lockfile changed since the image was built.
     command: ["sh", "-c", "bun install --frozen-lockfile && exec bun run dev"]
@@ -47,35 +47,6 @@ services:
       postgres:
         condition: service_healthy
         required: false
-    init: true
-
-  # The landing page (website/), live-reloading on http://localhost:8001.
-  website:
-    build:
-      context: .
-      dockerfile: Containerfile
-      target: dev
-    ports:
-      - "127.0.0.1:8001:8001"
-    environment:
-      WEBSITE_HOST: 0.0.0.0
-      WEBSITE_PORT: "8001"
-      VITE_PLAYGROUND_URL: http://localhost:8000
-      CHOKIDAR_USEPOLLING: ${CHOKIDAR_USEPOLLING:-}
-    volumes:
-      - .:/app
-      - /app/node_modules
-      - /app/packages/core/node_modules
-      - /app/packages/server/node_modules
-      - /app/packages/mcp/node_modules
-      - /app/packages/react/node_modules
-      - /app/packages/vue/node_modules
-      - /app/packages/svelte/node_modules
-      - /app/packages/element/node_modules
-      - /app/apps/demo/node_modules
-      - /app/website/node_modules
-    working_dir: /app/website
-    command: ["sh", "-c", "cd /app && bun install --frozen-lockfile && cd website && exec bun run dev"]
     init: true
 
   postgres:

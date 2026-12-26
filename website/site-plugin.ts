@@ -142,6 +142,7 @@ async function docPage(root: string, doc: Doc): Promise<string> {
       <nav aria-label="Site">
         <a href="/">Home</a>
         <a href="/docs/" aria-current="${doc.file === 'sdk' ? 'page' : 'false'}">Docs</a>
+        <a href="/playground/">Playground</a>
         <a href="${REPO}">GitHub</a>
       </nav>
     </header>

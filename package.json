@@ -5,7 +5,6 @@
   "license": "MIT",
   "workspaces": [
     "packages/*",
-    "apps/*",
     "website"
   ],
   "scripts": {

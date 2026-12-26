@@ -81,7 +81,7 @@
 | Frameworks | [React](https://react.dev), [Vue](https://vuejs.org), [Svelte 5](https://svelte.dev), custom elements |
 | Server | [Bun](https://bun.sh): `Bun.serve`, `bun:sqlite`, `Bun.sql` for Postgres |
 | AI | Claude, or any OpenAI-compatible API with tool calling; [MCP](https://modelcontextprotocol.io) |
-| Dev | [Vite](https://vite.dev) demo, `bun test`, TypeScript strict |
+| Dev | [Vite](https://vite.dev) site and playground, `bun test`, TypeScript strict |
 
 ## Quickstart
 
@@ -96,11 +96,11 @@ cp .env.example .env    # optional: configure an AI provider for the AI panel
 docker compose up
 ```
 
-- <http://localhost:8000> opens the demo, with the same board in React, Vue, Svelte, plain
-  HTML and the web component. Open two of them side by side to watch live sync.
-- <http://localhost:8001> opens the landing page.
+<http://localhost:8000> opens the whole site: the landing page at `/`, the docs at `/docs/`
+and the playground at `/playground/`, where the same board opens in React, Vue, Svelte,
+plain HTML and the web component. Open two of them side by side to watch live sync.
 
-Both reload live as you edit anything under `packages/`, `apps/` or `website/`. Boards
+Everything reloads live as you edit anything under `packages/`, `website/` or `docs/`. Boards
 are stored in SQLite in a Docker volume. To use Postgres instead, set the `INKSPACE_DB_URL`
 line from `.env.example`, then:
 
@@ -112,7 +112,7 @@ docker compose --profile postgres up
 
 ```sh
 bun install
-bun run dev         # demo on :8000, inkspace server on :8787
+bun run dev         # site and playground on :8000, inkspace server on :8787
 bun test
 bun run typecheck
 ```
@@ -249,7 +249,7 @@ bun packages/server/src/cli.ts
 ```
 
 The `Containerfile` builds a production image (non-root, about 250 MB) that serves
-the demo, sync, REST and MCP on port 8000:
+the site and playground, sync, REST and MCP on port 8000:
 
 ```sh
 docker build -t inkspace -f Containerfile .
@@ -299,8 +299,7 @@ inkspace/
 │   ├── element/     # <inkspace-canvas> and the IIFE bundle
 │   ├── server/      # Bun sync/REST/storage server and AI proxy
 │   └── mcp/         # MCP server for agents
-├── apps/demo/       # multi-framework demo served on :8000
-├── website/         # landing page served on :8001
+├── website/         # landing page, docs and the multi-framework playground (/playground/)
 ├── docs/            # data model and agent guides
 ├── scripts/         # dev, build, release and a headless browser driver for UI checks
 ├── compose.yml      # dev setup (docker compose up)
@@ -337,8 +336,8 @@ token pushes the commit and tag and creates the release.
 
 ## Landing page
 
-The site at [inkspace.fun](https://inkspace.fun) lives in `website/`. `docker compose up website`
-serves it with live reload on :8001. For production it's a static build served by
+The site at [inkspace.fun](https://inkspace.fun) lives in `website/`, playground included;
+`bun run dev` or `docker compose up` serves it with live reload on :8000. For production it's a static build served by
 nginx running as a non-root user (the `website` target in the `Containerfile`). The build gzips the assets
 ahead of time and sets cache headers and a strict Content-Security-Policy:
 
@@ -346,6 +345,11 @@ ahead of time and sets cache headers and a strict Content-Security-Policy:
 docker build -f Containerfile --target website -t inkspace-website .
 docker run -p 127.0.0.1:8080:8080 --read-only --tmpfs /tmp inkspace-website
 ```
+
+The public site has no inkspace server behind it, so there the playground runs in the
+browser alone: no live sync or saved boards, and the AI panel uses a mock model. It finds
+out by asking for `/api/health`, so the same build syncs live when the inkspace server
+serves it (`bun run dev`, or the `runtime` image).
 
 The docs on the site are not a second copy: `website/site-plugin.ts` renders `docs/*.md` into
 `/docs/`, `/docs/data-model/` and `/docs/agents/` at build time, serves the raw markdown at

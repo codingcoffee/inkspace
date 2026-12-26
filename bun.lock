@@ -9,24 +9,6 @@
         "typescript": "7.1.2",
       },
     },
-    "apps/demo": {
-      "name": "@inkspace/demo",
-      "dependencies": {
-        "@inkspace/core": "workspace:*",
-        "react": "19.3.1",
-        "react-dom": "19.3.1",
-        "svelte": "5.61.1",
-        "vue": "3.5.48",
-      },
-      "devDependencies": {
-        "@sveltejs/vite-plugin-svelte": "7.3.3",
-        "@types/react": "19.3.4",
-        "@types/react-dom": "19.3.0",
-        "@vitejs/plugin-react": "6.3.1",
-        "@vitejs/plugin-vue": "6.1.2",
-        "vite": "8.4.4",
-      },
-    },
     "packages/core": {
       "name": "@inkspace/core",
       "version": "0.1.1",
@@ -123,8 +105,17 @@
         "@fontsource-variable/jetbrains-mono": "5.3.1",
         "@fontsource/caveat": "5.3.1",
         "@inkspace/core": "workspace:*",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "svelte": "5.61.1",
+        "vue": "3.5.48",
       },
       "devDependencies": {
+        "@sveltejs/vite-plugin-svelte": "7.3.3",
+        "@types/react": "19.3.4",
+        "@types/react-dom": "19.3.0",
+        "@vitejs/plugin-react": "6.3.1",
+        "@vitejs/plugin-vue": "6.1.2",
         "vite": "8.4.4",
       },
     },
@@ -151,8 +142,6 @@
     "@hono/node-server": ["@hono/node-server@2.1.13", "", { "peerDependencies": { "hono": "^4 || ^5.0.0-0" } }, "sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw=="],
 
     "@inkspace/core": ["@inkspace/core@workspace:packages/core"],
-
-    "@inkspace/demo": ["@inkspace/demo@workspace:apps/demo"],
 
     "@inkspace/element": ["@inkspace/element@workspace:packages/element"],
 
