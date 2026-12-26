@@ -7,6 +7,7 @@ import { Tooltips } from './tooltip'
 import type { Editor } from '../editor/Editor'
 import { atom, effect } from '../signals'
 import type { InkspaceProvider } from '../sync/provider'
+import { sessionCanComment } from '../sync/protocol'
 import { AIPanel, type AIPanelOptions } from './ai-panel'
 import { ImportExport } from './io'
 import { Presenter } from './present'
@@ -40,6 +41,8 @@ export interface UIOptions {
   contextMenu?: boolean
   /** Extra entries for the main menu. */
   menuItems?: () => MenuEntry[]
+  /** The Theme submenu in the main menu. Turn it off when your app has its own theme switch. Default true. */
+  themeMenu?: boolean
   /** Import and export: the canvas button, ⌘O / ⇧⌘E, and the menu entries. Default true. */
   importExport?: boolean
   /** Comment pins, threads and sidebar. Default true. */
@@ -110,7 +113,7 @@ export class InkspaceUI {
     if (o.menu) {
       const menu = new MainMenu(editor, root, {
         onHelp: () => this.openHelp(),
-        onTheme: (t) => editor.setTheme(t),
+        onTheme: o.themeMenu === false ? undefined : (t) => editor.setTheme(t),
         getTheme: () => editor.themeName.peek(),
         notify: (message, kind) => this.toast(message, kind === 'error' ? { kind: 'error' } : {}),
         extraItems: o.menuItems,
@@ -217,10 +220,11 @@ export class InkspaceUI {
     let timer: ReturnType<typeof setTimeout> | null = null
     const render = () => {
       const status = provider.status.peek()
-      const readOnly = provider.session.peek()?.readOnly
+      const session = provider.session.peek()
+      const readOnly = session?.readOnly
       const offline = status !== 'connected'
       this.statusEl.className = `inkspace-status inkspace-panel${offline ? ' is-offline' : ''}`
-      this.statusEl.textContent = offline ? (status === 'connecting' ? 'Reconnecting…' : 'Offline · changes saved locally') : readOnly ? 'View only' : ''
+      this.statusEl.textContent = offline ? (status === 'connecting' ? 'Reconnecting…' : 'Offline · changes saved locally') : readOnly ? (session && sessionCanComment(session) ? 'View and comment' : 'View only') : ''
       this.statusEl.hidden = !offline && !readOnly
     }
     const update = () => {

@@ -294,7 +294,7 @@ export class AIAgent {
         case 'apply_ops': {
           if (!Array.isArray(args.ops)) return fail('apply_ops needs an "ops" array.')
           const ops = (args.ops as Op[]).map((op) => this.placeLayout(op))
-          const res = applyOps(ed.store, ops, { origin: ed.origin, pageId: ed.pageId.peek(), author: { id: `agent:${this.name}`, name: this.name }, meta, locateText: ed.locateText })
+          const res = applyOps(ed.store, ops, { origin: ed.origin, pageId: ed.pageId.peek(), author: { id: `agent:${this.name}`, name: this.name }, meta, locateText: ed.locateText, comments: ed.comments })
           if (!res.ok) return { ok: false, summary: `${res.errors.length} error(s), nothing changed`, content: JSON.stringify({ ok: false, errors: res.errors }) }
           for (const id of [...res.created, ...res.updated]) changed.add(id)
           const n = new Set([...res.created, ...res.updated, ...res.deleted]).size

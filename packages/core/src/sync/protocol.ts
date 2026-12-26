@@ -15,11 +15,25 @@ export const MSG_AUTH = 2
 export const MSG_QUERY_AWARENESS = 3
 /** Server → client JSON: session info (permissions, server-assigned user). */
 export const MSG_SESSION = 4
+/**
+ * Server → client: a varuint count of the document-update frames (sync step 2 and
+ * sync update messages) received from this client on this connection that the server
+ * has finished with: stored durably, or refused for lack of permission. Cumulative.
+ */
+export const MSG_SAVED = 5
 
 export interface SessionInfo {
   docId: string
+  /** The connection can't change the board. */
   readOnly: boolean
+  /** The connection may add comments, even when read-only. Defaults to `!readOnly` when absent. */
+  canComment?: boolean
   user?: { id: string; name: string; color?: string }
+}
+
+/** Whether a session may comment (servers that predate `canComment` imply it from `readOnly`). */
+export function sessionCanComment(info: SessionInfo): boolean {
+  return info.canComment ?? !info.readOnly
 }
 
 export function encodeSyncStep1(doc: Y.Doc): Uint8Array {
@@ -56,6 +70,29 @@ export function encodeSession(info: SessionInfo): Uint8Array {
   return encoding.toUint8Array(enc)
 }
 
+export function encodeSaved(count: number): Uint8Array {
+  const enc = encoding.createEncoder()
+  encoding.writeVarUint(enc, MSG_SAVED)
+  encoding.writeVarUint(enc, count)
+  return encoding.toUint8Array(enc)
+}
+
+/** True for a sync message that carries document content (step 2 or update), as opposed to step 1. */
+export function isUpdateFrame(data: Uint8Array): boolean {
+  const dec = decoding.createDecoder(data)
+  if (decoding.readVarUint(dec) !== MSG_SYNC) return false
+  return decoding.readVarUint(dec) !== syncProtocol.messageYjsSyncStep1
+}
+
+/** True for a step 2 or update message whose update is empty (Yjs encodes "nothing" as two zero bytes). */
+export function isEmptyUpdateFrame(data: Uint8Array): boolean {
+  const dec = decoding.createDecoder(data)
+  if (decoding.readVarUint(dec) !== MSG_SYNC) return false
+  if (decoding.readVarUint(dec) === syncProtocol.messageYjsSyncStep1) return false
+  const update = decoding.readVarUint8Array(dec)
+  return update.length === 2 && update[0] === 0 && update[1] === 0
+}
+
 export function encodeAuthDenied(reason: string): Uint8Array {
   const enc = encoding.createEncoder()
   encoding.writeVarUint(enc, MSG_AUTH)
@@ -69,6 +106,7 @@ export type Decoded =
   | { type: 'awareness'; update: Uint8Array }
   | { type: 'query-awareness' }
   | { type: 'session'; info: SessionInfo }
+  | { type: 'saved'; count: number }
   | { type: 'auth-denied'; reason: string }
   | { type: 'unknown' }
 
@@ -84,6 +122,8 @@ export function decodeMessage(data: Uint8Array): Decoded {
       return { type: 'query-awareness' }
     case MSG_SESSION:
       return { type: 'session', info: JSON.parse(decoding.readVarString(decoder)) as SessionInfo }
+    case MSG_SAVED:
+      return { type: 'saved', count: decoding.readVarUint(decoder) }
     case MSG_AUTH:
       decoding.readVarUint(decoder)
       return { type: 'auth-denied', reason: decoding.readVarString(decoder) }

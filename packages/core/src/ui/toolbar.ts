@@ -45,6 +45,9 @@ export const DEFAULT_TOOLBAR: ToolbarItem[] = [
   { id: 'comment', label: 'Comment', icon: icon('comment'), kbd: 'C', tool: 'comment' },
 ]
 
+/** Tools a read-only user who may comment still gets. */
+const READ_ONLY_TOOLS = new Set(['select', 'hand', 'laser', 'comment'])
+
 export class Toolbar {
   readonly el: HTMLElement
   private scope = new Scope()
@@ -66,13 +69,14 @@ export class Toolbar {
       this.shapeBtn.classList.toggle('is-active', !!inMenu)
       this.el.classList.toggle('is-locked', locked)
     })
-    this.scope.effect(() => {
-      this.el.hidden = editor.readOnly.get()
-    })
-    // Buttons for turned-off tools disappear (EditorOptions.tools / setEnabledTools).
+    // Buttons for turned-off tools disappear (EditorOptions.tools / setEnabledTools). A
+    // read-only user who may comment keeps a short toolbar: select, hand, laser, comment.
     let first = true
     this.scope.effect(() => {
       editor.enabledTools.get()
+      const ro = editor.readOnly.get()
+      const comment = editor.canComment.get()
+      this.el.hidden = ro && !(comment && editor.isToolEnabled('comment'))
       if (!first) this.render()
       first = false
     })
@@ -80,7 +84,8 @@ export class Toolbar {
 
   private render() {
     this.bar.replaceChildren()
-    const items = this.items.filter((i) => !i.tool || this.editor.isToolEnabled(i.tool))
+    const ro = this.editor.readOnly.peek()
+    const items = this.items.filter((i) => (!i.tool || this.editor.isToolEnabled(i.tool)) && (!ro || READ_ONLY_TOOLS.has(i.tool ?? '')))
     const main = items.filter((i) => !i.inShapeMenu)
     const menu = items.filter((i) => i.inShapeMenu)
     const shapesAt = main.findIndex((i) => i.id === 'node')

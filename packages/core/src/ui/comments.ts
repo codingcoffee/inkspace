@@ -56,14 +56,27 @@ export class CommentsUI {
     this.layer.append(this.regionEl)
     ui.el.prepend(this.layer)
     this.scope.add(editor.on('comment-request', ({ anchor, screen }) => this.openComposer(anchor, screen)))
+    // Pins follow their shapes.
     this.scope.add(editor.store.on('change', (c) => {
-      if (c.comments.size || c.removed.size || c.updated.size) this.schedule()
-      if (c.comments.size) {
-        this.updateBadge()
-        this.renderPanelList()
-        if (this.openId && c.comments.has(this.openId)) this.refreshOpenThread()
-      }
+      if (c.removed.size || c.updated.size) this.schedule()
     }))
+    this.scope.add(editor.comments.on('change', (ids) => {
+      this.schedule()
+      this.updateBadge()
+      this.renderPanelList()
+      if (this.openId && ids.has(this.openId)) this.refreshOpenThread()
+    }))
+    this.scope.add(editor.comments.on('error', (err) => {
+      ui.toast(`Couldn't save the comment: ${err instanceof Error ? err.message : String(err)}`, { kind: 'error' })
+    }))
+    // Comment controls follow the permission (it can change when a sync session starts).
+    let first = true
+    this.scope.effect(() => {
+      editor.canComment.get()
+      editor.readOnly.get()
+      if (first) return void (first = false)
+      if (this.openId) this.refreshOpenThread()
+    })
     this.scope.effect(() => {
       editor.camera.get()
       editor.pageId.get()
@@ -91,7 +104,7 @@ export class CommentsUI {
   private visibleThreads() {
     const ed = this.editor
     const pageId = ed.pageId.peek()
-    return ed.store.getThreads().filter((t) => (this.showResolved || !t.resolved || t.id === this.openId) && ed.getAnchorPage(t.anchor) === pageId)
+    return ed.comments.getThreads().filter((t) => (this.showResolved || !t.resolved || t.id === this.openId) && ed.getAnchorPage(t.anchor) === pageId)
   }
 
   private renderPins() {
@@ -165,7 +178,7 @@ export class CommentsUI {
       let dragging = false
       pin.setPointerCapture(e.pointerId)
       const move = (ev: PointerEvent) => {
-        if (!dragging && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 4 && !ed.readOnly.peek()) {
+        if (!dragging && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 4 && ed.canComment.peek()) {
           dragging = true
           closePopover()
           pin.classList.add('is-dragging')
@@ -184,7 +197,7 @@ export class CommentsUI {
           return
         }
         const p = ed.screenToPage(ed.clientToScreen(ev.clientX, ev.clientY))
-        ed.store.moveThread(id, this.anchorAt(p), ed.commentOrigin)
+        ed.comments.moveThread(id, this.anchorAt(p))
       }
       pin.addEventListener('pointermove', move)
       pin.addEventListener('pointerup', up)
@@ -222,7 +235,7 @@ export class CommentsUI {
   }
 
   private updateRegion() {
-    const t = this.openId ? this.editor.store.getThread(this.openId) : null
+    const t = this.openId ? this.editor.comments.getThread(this.openId) : null
     if (!t || t.anchor.kind !== 'region') {
       this.regionEl.hidden = true
       return
@@ -243,7 +256,7 @@ export class CommentsUI {
   /** Open a thread, moving the camera to it if needed. */
   openThread(id: string, opts: { focus?: boolean } = {}) {
     const ed = this.editor
-    const t = ed.store.getThread(id)
+    const t = ed.comments.getThread(id)
     if (!t) return
     const page = ed.getAnchorPage(t.anchor)
     if (page && page !== ed.pageId.peek()) ed.setPage(page)
@@ -274,7 +287,7 @@ export class CommentsUI {
     const id = this.openId
     const pop = this.openPop
     if (!id || !pop) return
-    const t = this.editor.store.getThread(id)
+    const t = this.editor.comments.getThread(id)
     if (!t) {
       closePopover()
       return
@@ -293,23 +306,25 @@ export class CommentsUI {
   private threadView(t: CommentThread): HTMLElement {
     const ed = this.editor
     const me = ed.user.peek()
-    const ro = ed.readOnly.peek()
+    // Commenters resolve and reply; editors can also delete anyone's thread (moderation).
+    const ro = !ed.canComment.peek()
+    const canDelete = !ed.readOnly.peek() || (!ro && t.messages.every((m) => m.authorId === me.id))
     const header = h('header', { class: 'inkspace-thread-head' },
       h('span', { class: 'inkspace-thread-title' }, t.resolved ? 'Resolved' : 'Comment'),
       ro ? null : h('button', {
         class: `inkspace-btn inkspace-btn-sm${t.resolved ? ' is-active' : ''}`, type: 'button',
         'aria-label': t.resolved ? 'Reopen' : 'Resolve', 'data-tip': t.resolved ? 'Reopen' : 'Resolve', html: ICONS.resolve,
         on: { click: () => {
-          ed.store.setThreadResolved(t.id, !t.resolved, ed.commentOrigin)
+          ed.comments.setThreadResolved(t.id, !t.resolved)
           if (!t.resolved && !this.showResolved) closePopover()
         } },
       }),
-      ro || t.messages[0]?.authorId !== me.id ? null : h('button', {
+      !canDelete ? null : h('button', {
         class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': 'Delete thread', 'data-tip': 'Delete thread', html: ICONS.trash,
         on: { click: () => {
           if (!confirm('Delete this comment thread?')) return
           closePopover()
-          ed.store.deleteThread(t.id, ed.commentOrigin)
+          ed.comments.deleteThread(t.id)
         } },
       }),
       h('button', { class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': 'Close', html: ICONS.close, on: { click: () => closePopover() } }),
@@ -317,7 +332,7 @@ export class CommentsUI {
     const list = h('div', { class: 'inkspace-messages' }, t.messages.map((m) => this.messageView(t, m)))
     const composer = ro ? null : this.composer('Reply…', (body) => {
       const msg = ed.replyToComment(t.id, body)
-      const thread = ed.store.getThread(t.id)
+      const thread = ed.comments.getThread(t.id)
       if (msg && thread) this.options.onComment?.({ kind: 'reply', thread, message: msg, mentions: extractMentions(body) })
     })
     return h('div', { class: 'inkspace-thread' }, header, list, composer)
@@ -325,7 +340,10 @@ export class CommentsUI {
 
   private messageView(t: CommentThread, m: CommentMessage) {
     const ed = this.editor
-    const mine = m.authorId === ed.user.peek().id && !ed.readOnly.peek()
+    const canComment = ed.canComment.peek()
+    const mine = m.authorId === ed.user.peek().id && canComment
+    // Editors may delete anyone's message; everyone else only their own.
+    const canDelete = mine || (canComment && !ed.readOnly.peek())
     const body = h('div', { class: 'inkspace-message-body inkspace-md', html: renderBody(m.body) })
     const el = h('article', { class: 'inkspace-message' },
       h('div', { class: 'inkspace-message-meta' },
@@ -335,17 +353,17 @@ export class CommentsUI {
       ),
       body,
     )
-    if (mine) {
+    if (canDelete) {
       const actions = h('div', { class: 'inkspace-message-actions' },
-        h('button', { class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': 'Edit', html: ICONS.draw, on: { click: () => {
-          const editor = this.composer('Edit message', (next) => ed.store.editMessage(t.id, m.id, next, ed.commentOrigin), m.body, () => this.refreshOpenThread())
+        !mine ? null : h('button', { class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': 'Edit', html: ICONS.draw, on: { click: () => {
+          const editor = this.composer('Edit message', (next) => ed.comments.editMessage(t.id, m.id, next), m.body, () => this.refreshOpenThread())
           body.replaceWith(editor)
           actions.remove()
           ;(editor.querySelector('textarea') as HTMLTextAreaElement).focus()
         } } }),
         h('button', { class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': 'Delete', html: ICONS.trash, on: { click: () => {
           if (t.messages.length === 1) closePopover()
-          ed.store.deleteMessage(t.id, m.id, ed.commentOrigin)
+          ed.comments.deleteMessage(t.id, m.id)
         } } }),
       )
       el.querySelector('.inkspace-message-meta')!.append(actions)
@@ -388,7 +406,7 @@ export class CommentsUI {
   /** New-thread composer at the clicked point. */
   openComposer(anchor: CommentAnchor, screen: Vec) {
     const ed = this.editor
-    if (ed.readOnly.peek()) return
+    if (!ed.canComment.peek()) return
     closePopover()
     const ghost = h('div', { class: 'inkspace-pin is-ghost', style: `translate: ${screen.x}px ${screen.y}px; --pin: ${ed.user.peek().color}` }, h('span', { class: 'inkspace-pin-face' }, initials(ed.user.peek().name)))
     this.layer.append(ghost)
@@ -452,7 +470,7 @@ export class CommentsUI {
     if (!list) return
     const ed = this.editor
     const pages = new Map(ed.store.getPages().map((p) => [p.id, p.name]))
-    const threads = ed.store.getThreads()
+    const threads = ed.comments.getThreads()
       .filter((t) => (this.panelFilter === 'open' ? !t.resolved : this.panelFilter === 'resolved' ? t.resolved : true))
       .sort((a, b) => b.createdAt - a.createdAt)
     if (!threads.length) {
@@ -481,7 +499,7 @@ export class CommentsUI {
   }
 
   private updateBadge() {
-    const open = this.editor.store.getThreads().filter((t) => !t.resolved).length
+    const open = this.editor.comments.getThreads().filter((t) => !t.resolved).length
     const btn = this.ui.el.querySelector('[data-action="comments"]') as HTMLElement | null
     if (btn) btn.dataset.badge = open ? String(open) : ''
   }

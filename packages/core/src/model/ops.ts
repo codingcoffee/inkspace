@@ -26,6 +26,7 @@ import {
   type Terminal,
 } from './schema'
 import type { InkspaceStore, ShapeInput, ShapePatch } from './store'
+import type { CommentSource } from './comments'
 import { validate, type JSONSchema, type ValidationError } from './validate'
 import { highlightEdits } from './highlight'
 import { MARK_STYLES, markShape, type MarkStyle } from './marks'
@@ -64,6 +65,8 @@ export interface ApplyOptions {
   pageId?: string
   /** Author for comments. */
   author?: { id: string; name: string }
+  /** Where comment ops write (e.g. an editor's `comments` when they live in a CommentsAdapter). Default: the store. */
+  comments?: Pick<CommentSource, 'getThreads' | 'createThread' | 'addReply' | 'setThreadResolved'>
   /** Extra meta merged into created shapes (e.g. `{ source: { agent: 'claude' } }`). */
   meta?: Record<string, unknown>
   /**
@@ -294,7 +297,8 @@ export function applyOps(store: InkspaceStore, ops: Op[], options: ApplyOptions 
   //    the whole batch is valid.
   const parentOf = new Map<string, string | null>(store.allShapes().map((s) => [s.id, s.parentId ?? null]))
   const pages = new Set(store.getPages().map((p) => p.id))
-  const knownThreads = new Set(store.getThreads().map((t) => t.id))
+  const comments = options.comments ?? store
+  const knownThreads = new Set(comments.getThreads().map((t) => t.id))
   const textTouched = new Set<string>()
   const markIds = new Map<number, string[]>()
   const markLines = new Map<number, Box[]>()
@@ -638,16 +642,16 @@ export function applyOps(store: InkspaceStore, ops: Op[], options: ApplyOptions 
         }
         case 'comment': {
           const anchor = op.anchor.kind === 'shape' ? { ...op.anchor, shapeId: resolve(op.anchor.shapeId), dx: op.anchor.dx ?? 0, dy: op.anchor.dy ?? 0 } : { ...op.anchor, pageId: (op.anchor as any).pageId ?? pageId }
-          const t = store.createThread(anchor as CommentAnchor, { authorId: author.id, authorName: author.name, body: op.body })
+          const t = comments.createThread(anchor as CommentAnchor, { authorId: author.id, authorName: author.name, body: op.body })
           result.threads.push(t.id)
           break
         }
         case 'reply':
-          store.addReply(op.threadId, { authorId: author.id, authorName: author.name, body: op.body })
+          comments.addReply(op.threadId, { authorId: author.id, authorName: author.name, body: op.body })
           result.threads.push(op.threadId)
           break
         case 'resolve':
-          store.setThreadResolved(op.threadId, op.resolved ?? true)
+          comments.setThreadResolved(op.threadId, op.resolved ?? true)
           result.threads.push(op.threadId)
           break
         case 'createPage':

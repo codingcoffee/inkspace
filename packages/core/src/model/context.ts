@@ -18,6 +18,8 @@ export interface ContextOptions {
   fullDocs?: boolean
   /** Include comment threads (default true). */
   comments?: boolean
+  /** Where the threads come from, when not the store (e.g. an editor's CommentsAdapter). */
+  threads?: { getThreads(): CommentThread[] }
   /** Truncate long text to this many characters (default 2000). */
   maxText?: number
 }
@@ -110,7 +112,7 @@ export function toAgentContext(store: InkspaceStore, opts: ContextOptions = {}):
   }
   if (opts.comments !== false) {
     const ids = new Set(shapes.map((s) => s.id))
-    const threads = store.getThreads().filter((t) => (t.anchor.kind === 'shape' ? ids.has(t.anchor.shapeId) : t.anchor.pageId === pageId))
+    const threads = (opts.threads ?? store).getThreads().filter((t) => (t.anchor.kind === 'shape' ? ids.has(t.anchor.shapeId) : t.anchor.pageId === pageId))
     if (threads.length) {
       out.push('')
       out.push('## Comments')
@@ -148,7 +150,7 @@ export function toAgentJSON(store: InkspaceStore, opts: ContextOptions = {}) {
       if (Object.keys(s.meta).length) o.meta = s.meta
       return o
     }),
-    comments: opts.comments === false ? [] : store.getThreads(),
+    comments: opts.comments === false ? [] : (opts.threads ?? store).getThreads(),
   }
 }
 

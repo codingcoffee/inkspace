@@ -2,6 +2,7 @@
 export * from './schema'
 export * from './validate'
 export * from './store'
+export * from './comments'
 export * from './ops'
 export * from './mermaid'
 export * from './context'

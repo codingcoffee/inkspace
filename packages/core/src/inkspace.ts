@@ -2,6 +2,7 @@ import * as Y from 'yjs'
 import { Awareness } from 'y-protocols/awareness'
 import { Editor, type EditorOptions } from './editor/Editor'
 import { InkspaceProvider } from './sync/provider'
+import { sessionCanComment } from './sync/protocol'
 import { InkspaceUI, type UIOptions } from './ui'
 import { THEMES } from './shapes/styles'
 import { effect } from './signals'
@@ -39,7 +40,9 @@ export interface InkspaceInstance {
 
 /** Mount an inkspace canvas (and, by default, its UI) into an element. */
 export function createInkspace(container: HTMLElement, options: InkspaceOptions = {}): InkspaceInstance {
-  const { ui: uiOption = true, sync, rememberTheme = 'inkspace:theme', ...editorOptions } = options
+  // An app that hides the Theme menu runs its own theme switch: don't restore ours over it.
+  const themeMenuOff = typeof options.ui === 'object' && options.ui.themeMenu === false
+  const { ui: uiOption = true, sync, rememberTheme = themeMenuOff ? false : 'inkspace:theme', ...editorOptions } = options
   const stored = rememberTheme ? readStoredTheme(rememberTheme) : null
   if (stored) editorOptions.theme = stored
   let provider: InkspaceProvider | null = null
@@ -63,14 +66,24 @@ export function createInkspace(container: HTMLElement, options: InkspaceOptions 
   if (provider) {
     const p = provider
     const forcedReadOnly = !!options.readOnly
+    const mayComment = options.canComment ?? !options.readOnly
     offs.push(
-      p.on('session', (info) => editor.readOnly.set(forcedReadOnly || info.readOnly)),
+      p.on('session', (info) => {
+        editor.readOnly.set(forcedReadOnly || info.readOnly)
+        editor.canComment.set(mayComment && sessionCanComment(info))
+        // Comments and cursors carry the name the server knows; use it here too, so a
+        // server that checks comment authors accepts ours.
+        if (info.user && info.user.id !== 'anonymous') {
+          editor.user.set({ ...editor.user.peek(), id: info.user.id, name: info.user.name, ...(info.user.color ? { color: info.user.color } : {}) })
+        }
+      }),
       p.on('synced', (synced) => {
         if (synced) editor.store.ensureDefaultPage('sync')
       }),
       p.on('auth-denied', (reason) => {
         // Edits made now could never be saved, so stop accepting them.
         editor.readOnly.set(true)
+        editor.canComment.set(false)
         const message = reason === 'document deleted' ? 'This board was deleted. Changes are no longer saved.' : `You can't open this board: ${reason}.`
         ui?.toast(message, { kind: 'error', duration: 10_000 })
       }),

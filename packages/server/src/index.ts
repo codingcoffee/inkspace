@@ -25,6 +25,11 @@ export interface AuthResult {
   user: AuthUser
   canRead: boolean
   canWrite: boolean
+  /**
+   * May add comments. Default: `canWrite`. Set it with `canWrite: false` for a
+   * "can view and comment" role. Comments are always posted as `user`.
+   */
+  canComment?: boolean
 }
 
 export interface InkspaceServerOptions {
@@ -63,7 +68,7 @@ export interface InkspaceServerOptions {
 
 export interface RouteContext {
   server: InkspaceServer
-  auth: (docId: string | null, need: 'read' | 'write') => Promise<AuthResult>
+  auth: (docId: string | null, need: 'read' | 'comment' | 'write') => Promise<AuthResult>
 }
 
 interface SocketData {
@@ -153,11 +158,12 @@ export class InkspaceServer {
     return (await this.fetch(req, noUpgrade)) ?? json({ error: 'not found' }, 404)
   }
 
-  private async authorize(req: Request, docId: string | null, need: 'read' | 'write'): Promise<AuthResult> {
+  private async authorize(req: Request, docId: string | null, need: 'read' | 'comment' | 'write'): Promise<AuthResult> {
     const result = this.options.authorize ? await this.options.authorize(req, docId) : DEV_USER
     if (!result) throw new HttpError(401, 'unauthorized')
     if (need === 'read' && !result.canRead) throw new HttpError(403, 'forbidden')
     if (need === 'write' && !result.canWrite) throw new HttpError(403, 'read-only access')
+    if (need === 'comment' && !(result.canComment ?? result.canWrite)) throw new HttpError(403, 'you can view this board but not comment on it')
     return result
   }
 
@@ -172,6 +178,7 @@ export class InkspaceServer {
     if (!p) {
       p = Room.load(docId, this.storage, {
         onError: (err) => console.error(`[inkspace] storage error in ${docId}`, err),
+        onReject: ({ user, reason }) => console.warn(`[inkspace] refused an update to ${docId} from ${user?.id ?? 'anonymous'}: ${reason}`),
         ...this.options.room,
       })
       this.rooms.set(docId, p)
@@ -226,7 +233,7 @@ export class InkspaceServer {
       if (ws.readyState !== 1) return
       this.cancelIdle(docId)
       ws.data.room = room
-      room.addConnection(ws, { readOnly: !auth.canWrite, user: auth.user })
+      room.addConnection(ws, { readOnly: !auth.canWrite, canComment: auth.canComment ?? auth.canWrite, user: auth.user })
       for (const m of ws.data.backlog.splice(0)) room.handleMessage(ws, m)
     } catch (err) {
       console.error(`[inkspace] failed to open room ${docId}`, err)

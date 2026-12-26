@@ -21,7 +21,7 @@
  */
 import {
   applyOps, exportMarkdown, exportMermaid, importMermaid, layoutShapes, opsSchema, shapeSchema, toAgentContext, toAgentJSON,
-  SHAPE_TYPE_DESCRIPTIONS, validate, anchorSchema, type BuiltinShapeType, type CommentAnchor, type ContextOptions, type Op,
+  SHAPE_TYPE_DESCRIPTIONS, validate, anchorSchema, uid, type BuiltinShapeType, type CommentAnchor, type ContextOptions, type Op,
 } from '@inkspace/core/model'
 import type { AuthUser, RouteContext } from './index'
 import { HttpError, json, readJson, text } from './http'
@@ -77,6 +77,13 @@ async function writableRoom(ctx: RouteContext, id: string) {
   return ctx.server.getRoom(id)
 }
 
+/** Commenters reach existing boards only; creating one takes write access. */
+async function commentRoom(ctx: RouteContext, id: string, auth: { canWrite: boolean }) {
+  if (auth.canWrite) return writableRoom(ctx, id)
+  await existingDoc(ctx, id)
+  return ctx.server.getRoom(id)
+}
+
 function pageFor(room: Awaited<ReturnType<RouteContext['server']['getRoom']>>, page: unknown): string {
   const pages = room.store.getPages()
   if (page === undefined || page === null || page === '') return pages[0]!.id
@@ -121,7 +128,7 @@ route('GET', '/docs', async (_req, _p, ctx) => {
 route('POST', '/docs', async (req, _p, ctx) => {
   await ctx.auth(null, 'write')
   const body = await readJson<{ id?: unknown; name?: unknown }>(req, maxBody(ctx))
-  const id = typeof body.id === 'string' ? body.id : crypto.randomUUID().slice(0, 12)
+  const id = typeof body.id === 'string' ? body.id : uid()
   if (!DOC_ID_RE.test(id)) throw new HttpError(400, 'invalid document id (letters, digits, - and _; max 64)')
   const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 200) : 'Untitled'
   if (await ctx.server.storage.getDocument(id)) throw new HttpError(409, 'document already exists')
@@ -257,12 +264,12 @@ route('GET', '/docs/:id/comments', async (_req, { id }, ctx, url) => {
 })
 
 route('POST', '/docs/:id/comments', async (req, { id }, ctx) => {
-  const auth = await ctx.auth(id!, 'write')
+  const auth = await ctx.auth(id!, 'comment')
   const body = await readJson<{ anchor?: unknown; body?: unknown; agent?: unknown }>(req, maxBody(ctx))
   const errors = validate(body.anchor, anchorSchema)
   if (errors.length) throw new HttpError(400, 'invalid anchor', errors)
   if (typeof body.body !== 'string' || !body.body.trim()) throw new HttpError(400, 'body is required')
-  const room = await writableRoom(ctx, id!)
+  const room = await commentRoom(ctx, id!, auth)
   const anchor = body.anchor as CommentAnchor
   if (anchor.kind === 'shape' && !room.store.getShape(anchor.shapeId)) throw new HttpError(404, 'shape not found')
   const name = agentName(req, body, auth.user.name)
@@ -271,10 +278,10 @@ route('POST', '/docs/:id/comments', async (req, { id }, ctx) => {
 })
 
 route('POST', '/docs/:id/comments/:tid', async (req, { id, tid }, ctx) => {
-  const auth = await ctx.auth(id!, 'write')
+  const auth = await ctx.auth(id!, 'comment')
   const body = await readJson<{ body?: unknown; agent?: unknown }>(req, maxBody(ctx))
   if (typeof body.body !== 'string' || !body.body.trim()) throw new HttpError(400, 'body is required')
-  const room = await writableRoom(ctx, id!)
+  const room = await commentRoom(ctx, id!, auth)
   if (!room.store.getThread(tid!)) throw new HttpError(404, 'thread not found')
   const name = agentName(req, body, auth.user.name)
   const msg = room.store.addReply(tid!, { authorId: auth.user.id, authorName: authorName(name, auth.user), body: body.body.slice(0, 20_000) }, `agent:${name}`)
@@ -282,10 +289,10 @@ route('POST', '/docs/:id/comments/:tid', async (req, { id, tid }, ctx) => {
 })
 
 route('PATCH', '/docs/:id/comments/:tid', async (req, { id, tid }, ctx) => {
-  await ctx.auth(id!, 'write')
+  const auth = await ctx.auth(id!, 'comment')
   const body = await readJson<{ resolved?: unknown }>(req, maxBody(ctx))
   if (typeof body.resolved !== 'boolean') throw new HttpError(400, 'resolved must be a boolean')
-  const room = await writableRoom(ctx, id!)
+  const room = await commentRoom(ctx, id!, auth)
   if (!room.store.getThread(tid!)) throw new HttpError(404, 'thread not found')
   room.store.setThreadResolved(tid!, body.resolved, 'rest')
   return json(room.store.getThread(tid!))

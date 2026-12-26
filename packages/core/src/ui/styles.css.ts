@@ -454,8 +454,7 @@ export const INKSPACE_UI_CSS = /* css */ `
 .inkspace-present-bar:hover, .inkspace-present-bar:focus-within { opacity: 1; }
 .inkspace-present-label { min-width: 72px; padding: 0 8px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
 
-/* Read-only & reduced motion --------------------------------------------- */
-.inkspace.is-readonly .inkspace-toolbar { display: none; }
+/* Reduced motion --------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   .inkspace-ui *, .inkspace-ui *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }

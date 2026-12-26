@@ -79,7 +79,8 @@ export function menuList(items: MenuEntry[], onDone: () => void): HTMLElement {
 export interface MainMenuHooks {
   extraItems?: () => MenuEntry[]
   onHelp: () => void
-  onTheme: (name: string) => void
+  /** Omit to leave the Theme submenu out. */
+  onTheme?: (name: string) => void
   getTheme: () => string
   /** Short feedback for menu actions (exports, imports). */
   notify?: (message: string, kind?: 'error' | 'success') => void
@@ -128,10 +129,10 @@ export class MainMenu {
       'separator',
       { label: 'Zoom to fit', icon: ICONS.fit, kbd: '⇧1', run: () => ed.zoomToFit() },
       { label: 'Show grid', checked: ed.showGrid.peek(), kbd: "⌘'", run: () => ed.showGrid.update((v) => !v) },
-      {
+      ...(!this.hooks.onTheme ? [] : [{
         label: 'Theme', icon: ICONS.sun, submenu: () =>
-          ['system', ...Object.keys(THEMES)].map((t) => ({ label: t[0]!.toUpperCase() + t.slice(1), checked: this.hooks.getTheme() === t, run: () => this.hooks.onTheme(t) })),
-      },
+          ['system', ...Object.keys(THEMES)].map((t) => ({ label: t[0]!.toUpperCase() + t.slice(1), checked: this.hooks.getTheme() === t, run: () => this.hooks.onTheme?.(t) })),
+      }]),
       ...(this.hooks.extraItems?.() ?? []),
       'separator',
       { label: 'Keyboard shortcuts', icon: ICONS.keyboard, kbd: '?', run: () => this.hooks.onHelp() },

@@ -15,6 +15,7 @@ import { importMermaid } from '../model/mermaid'
 import { applyOps, layoutShapes, translateShapes, type ApplyOptions, type Op, type OpResult } from '../model/ops'
 import { isBuiltinType, TEXT_TYPES, type AnyShape, type CommentAnchor, type Terminal } from '../model/schema'
 import { DEFAULT_PAGE_ID, InkspaceStore, type ShapeInput, type ShapePatch, type StoreChange } from '../model/store'
+import { AdapterComments, DocComments, type CommentSource, type CommentsAdapter } from '../model/comments'
 import { BUILTIN_SHAPES, invalidateMarkdown } from '../shapes/builtin'
 import { THEMES, themeToCss, type Theme } from '../shapes/styles'
 import type { ShapeUtil } from '../shapes/types'
@@ -67,6 +68,16 @@ export interface EditorOptions {
   /** Built-in theme name, 'system' (follows prefers-color-scheme) or a Theme object. */
   theme?: string | Theme
   readOnly?: boolean
+  /**
+   * May add comments. Defaults to `!readOnly`; pass `readOnly: true, canComment: true`
+   * for a "can view and comment" role.
+   */
+  canComment?: boolean
+  /**
+   * Keep comments in your own backend instead of the board document. Without it,
+   * comments are part of the Y.Doc and sync with the board.
+   */
+  comments?: CommentsAdapter
   /** Extra or replacement shape utils. */
   shapes?: ShapeUtil[]
   /** Initial camera. */
@@ -155,6 +166,10 @@ export class Editor extends Emitter<EditorEvents> {
   readonly isPanning = atom(false)
   readonly gesture = atom<string | null>(null)
   readonly readOnly: Atom<boolean>
+  /** Whether the user may add, reply to and resolve comments (independent of `readOnly`). */
+  readonly canComment: Atom<boolean>
+  /** Comment threads, from the board document or from the `comments` adapter. */
+  readonly comments: CommentSource
   readonly theme: Atom<Theme>
   readonly showGrid: Atom<boolean>
   /** Styles applied to newly created shapes (updated by the style panel). */
@@ -205,6 +220,8 @@ export class Editor extends Emitter<EditorEvents> {
     this.pageId = atom(firstPage)
     this.camera = atom<Camera>(options.camera ?? { x: 0, y: 0, z: 1 }, (a, b) => a.x === b.x && a.y === b.y && a.z === b.z)
     this.readOnly = atom(!!options.readOnly)
+    this.canComment = atom(options.canComment ?? !options.readOnly)
+    this.comments = options.comments ? new AdapterComments(options.comments, this.store) : new DocComments(this.store, this.commentOrigin)
     this.pagesEnabled = options.pages !== false
     if (options.tools) this.enabledTools.set(new Set(options.tools))
     this.showGrid = atom(options.showGrid ?? true)
@@ -336,6 +353,7 @@ export class Editor extends Emitter<EditorEvents> {
     this.input.destroy()
     this.clipboard.destroy()
     this.renderer.destroy()
+    this.comments.destroy()
     this.undoManager.destroy()
     this.root.remove()
     this.emit('dispose', undefined)
@@ -944,7 +962,7 @@ export class Editor extends Emitter<EditorEvents> {
 
   setTool(id: ToolId, opts: { lock?: boolean } = {}) {
     if (!this.isToolEnabled(id)) return
-    if (this.readOnly.peek() && !['select', 'hand', 'laser'].includes(id)) return
+    if (this.readOnly.peek() && !['select', 'hand', 'laser'].includes(id) && !(id === 'comment' && this.canComment.peek())) return
     const prev = this.tools[this.tool.peek()]
     if (prev && this.tool.peek() !== id) prev.onExit?.()
     this.stopEditing()
@@ -1246,12 +1264,12 @@ export class Editor extends Emitter<EditorEvents> {
   readonly agent = {
     apply: (ops: Op[], opts: ApplyOptions = {}): OpResult => {
       this.mark()
-      const res = applyOps(this.store, ops, { pageId: this.pageId.peek(), origin: this.origin, locateText: this.locateText, pages: this.pagesEnabled, ...opts })
+      const res = applyOps(this.store, ops, { pageId: this.pageId.peek(), origin: this.origin, locateText: this.locateText, pages: this.pagesEnabled, comments: this.comments, ...opts })
       this.mark()
       return res
     },
-    context: (opts: ContextOptions = {}) => toAgentContext(this.store, { pageId: this.pageId.peek(), ...opts }),
-    json: (opts: ContextOptions = {}) => toAgentJSON(this.store, { pageId: this.pageId.peek(), ...opts }),
+    context: (opts: ContextOptions = {}) => toAgentContext(this.store, { pageId: this.pageId.peek(), threads: this.comments, ...opts }),
+    json: (opts: ContextOptions = {}) => toAgentJSON(this.store, { pageId: this.pageId.peek(), threads: this.comments, ...opts }),
     markdown: () => exportMarkdown(this.store, this.pageId.peek()),
     importMermaid: (source: string, at?: Vec) => {
       this.mark()
@@ -1276,12 +1294,12 @@ export class Editor extends Emitter<EditorEvents> {
 
   addComment(anchor: CommentAnchor, body: string) {
     const u = this.user.peek()
-    return this.store.createThread(anchor, { authorId: u.id, authorName: u.name, body }, this.commentOrigin)
+    return this.comments.createThread(anchor, { authorId: u.id, authorName: u.name, body })
   }
 
   replyToComment(threadId: string, body: string) {
     const u = this.user.peek()
-    return this.store.addReply(threadId, { authorId: u.id, authorName: u.name, body }, this.commentOrigin)
+    return this.comments.addReply(threadId, { authorId: u.id, authorName: u.name, body })
   }
 
   /** Page-space position of a comment anchor (follows its shape). */

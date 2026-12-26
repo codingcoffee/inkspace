@@ -8,7 +8,7 @@ import { Awareness, applyAwarenessUpdate, removeAwarenessStates } from 'y-protoc
 import { atom, type Atom } from '../signals'
 import { Emitter } from '../utils/emitter'
 import * as decoding from 'lib0/decoding'
-import { decodeMessage, encodeAwareness, encodeQueryAwareness, encodeSyncStep1, encodeUpdate, handleSync, syncProtocol, type SessionInfo } from './protocol'
+import { decodeMessage, encodeAwareness, encodeQueryAwareness, encodeSyncStep1, encodeUpdate, handleSync, isEmptyUpdateFrame, isUpdateFrame, syncProtocol, type SessionInfo } from './protocol'
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected'
 
@@ -31,6 +31,8 @@ export interface ProviderOptions {
 export interface ProviderEvents extends Record<string, unknown> {
   status: ConnectionStatus
   synced: boolean
+  /** True once the server has stored every local edit; false while some are unconfirmed. */
+  saved: boolean
   session: SessionInfo
   'auth-denied': string
 }
@@ -42,6 +44,19 @@ export class InkspaceProvider extends Emitter<ProviderEvents> {
   readonly status: Atom<ConnectionStatus> = atom<ConnectionStatus>('disconnected')
   readonly synced: Atom<boolean> = atom(false)
   readonly session: Atom<SessionInfo | null> = atom<SessionInfo | null>(null)
+  /**
+   * True when the server has confirmed that every edit made here is stored. It turns
+   * false on a local edit and true again once the server acknowledges it (a MSG_SAVED
+   * frame), so it stays false while offline. Needs a server that sends MSG_SAVED.
+   */
+  readonly saved: Atom<boolean> = atom(true)
+  /** Update frames sent, and acknowledged by the server, on the current socket. */
+  private sentFrames = 0
+  private ackedFrames = 0
+  /** The last sent frame that carried content (empty step 2 replies don't need confirming). */
+  private needAck = 0
+  /** A local edit wasn't sent (no open socket); the next sync step 2 we send carries it. */
+  private unsent = false
   private ws: WebSocket | null = null
   private shouldConnect = false
   private attempts = 0
@@ -92,6 +107,26 @@ export class InkspaceProvider extends Emitter<ProviderEvents> {
     this.setDisconnected()
   }
 
+  /** Resolve once the server has stored every local edit made so far. */
+  whenSaved(): Promise<void> {
+    if (this.saved.peek()) return Promise.resolve()
+    return new Promise((resolve) => {
+      const off = this.saved.subscribe((v) => {
+        if (v) {
+          off()
+          resolve()
+        }
+      })
+    })
+  }
+
+  private updateSaved() {
+    const saved = !this.unsent && this.ackedFrames >= this.needAck
+    if (saved === this.saved.peek()) return
+    this.saved.set(saved)
+    this.emit('saved', saved)
+  }
+
   /** Resolve once the document has synced with the server. */
   whenSynced(): Promise<void> {
     if (this.synced.peek()) return Promise.resolve()
@@ -122,10 +157,13 @@ export class InkspaceProvider extends Emitter<ProviderEvents> {
       this.attempts = 0
       this.status.set('connected')
       this.emit('status', 'connected')
+      this.sentFrames = this.ackedFrames = this.needAck = 0
       this.send(encodeSyncStep1(this.doc))
-      if (this.awareness.getLocalState() === null && this.savedLocalState) this.awareness.setLocalState(this.savedLocalState)
+      // Re-set our presence even when unchanged: the new clock makes peers and the
+      // server accept it, though they may still hold our old clock from before the drop.
+      const local = this.awareness.getLocalState() ?? this.savedLocalState
       this.savedLocalState = null
-      if (this.awareness.getLocalState() !== null) this.send(encodeAwareness(this.awareness, [this.doc.clientID]))
+      if (local !== null) this.awareness.setLocalState(local)
       this.send(encodeQueryAwareness())
       // Periodic step 1 heals any update lost in transit.
       this.resyncTimer = setInterval(() => this.send(encodeSyncStep1(this.doc)), 30_000)
@@ -144,9 +182,16 @@ export class InkspaceProvider extends Emitter<ProviderEvents> {
       }
       this.ws = null
       this.clearTimers()
-      // Remote peers are unknown while disconnected.
+      // Remote peers are unknown while disconnected. Forget their clocks too: after we
+      // reconnect, the server replays their unchanged state with the same clock, which
+      // y-protocols would otherwise ignore until they next moved.
       const others = [...this.awareness.getStates().keys()].filter((id) => id !== this.doc.clientID)
       removeAwarenessStates(this.awareness, others, this)
+      for (const id of others) this.awareness.meta.delete(id)
+      // Frames the server never acknowledged may be lost; the step 2 we send after
+      // reconnecting carries whatever it is missing.
+      if (this.ackedFrames < this.needAck) this.unsent = true
+      this.sentFrames = this.ackedFrames = this.needAck = 0
       this.setDisconnected()
       if (this.shouldConnect) this.scheduleReconnect()
     }
@@ -161,7 +206,16 @@ export class InkspaceProvider extends Emitter<ProviderEvents> {
       case 'sync': {
         const isStep2 = decoding.peekVarUint(msg.decoder) === syncProtocol.messageYjsSyncStep2
         const reply = handleSync(msg.decoder, this.doc, this)
-        if (reply) this.send(reply)
+        if (reply) {
+          // Our step 2 answers the server's step 1 with everything it lacks, offline edits included.
+          const carries = isUpdateFrame(reply)
+          if (this.send(reply) && carries) {
+            this.sentFrames++
+            if (!isEmptyUpdateFrame(reply)) this.needAck = this.sentFrames
+            this.unsent = false
+            this.updateSaved()
+          }
+        }
         // The server answers our step 1 with step 2; after that we're in sync.
         if (isStep2 && !this.synced.peek()) {
           this.synced.set(true)
@@ -174,6 +228,10 @@ export class InkspaceProvider extends Emitter<ProviderEvents> {
         break
       case 'query-awareness':
         this.send(encodeAwareness(this.awareness, [...this.awareness.getStates().keys()]))
+        break
+      case 'saved':
+        this.ackedFrames = Math.max(this.ackedFrames, msg.count)
+        this.updateSaved()
         break
       case 'session':
         this.session.set(msg.info)
@@ -189,7 +247,10 @@ export class InkspaceProvider extends Emitter<ProviderEvents> {
   }
 
   private onDocUpdate = (update: Uint8Array, origin: unknown) => {
-    if (origin !== this) this.send(encodeUpdate(update))
+    if (origin === this) return
+    if (this.send(encodeUpdate(update))) this.needAck = ++this.sentFrames
+    else this.unsent = true
+    this.updateSaved()
   }
 
   private onAwarenessUpdate = ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
@@ -202,8 +263,10 @@ export class InkspaceProvider extends Emitter<ProviderEvents> {
     removeAwarenessStates(this.awareness, [this.doc.clientID], 'unload')
   }
 
-  private send(data: Uint8Array) {
-    if (this.ws && this.ws.readyState === 1) this.ws.send(data as Uint8Array<ArrayBuffer>)
+  private send(data: Uint8Array): boolean {
+    if (!this.ws || this.ws.readyState !== 1) return false
+    this.ws.send(data as Uint8Array<ArrayBuffer>)
+    return true
   }
 
   private scheduleReconnect() {

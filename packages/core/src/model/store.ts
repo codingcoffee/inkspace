@@ -13,7 +13,7 @@
 import * as Y from 'yjs'
 import { Emitter } from '../utils/emitter'
 import { compareIndex, indexBetween } from '../utils/fractional'
-import { messageId, shapeId, threadId } from '../utils/id'
+import { messageId, pageId, shapeId, threadId } from '../utils/id'
 import { simpleDiff } from '../utils/misc'
 import {
   DEFAULT_PROPS,
@@ -30,6 +30,25 @@ import {
 } from './schema'
 
 export const DEFAULT_PAGE_ID = 'page:main'
+/**
+ * The Yjs client id that writes the default page. Every peer builds the same bytes
+ * from this id, so the page is one shared edit rather than a separate edit by each
+ * browser: a server that never stores it still serves documents that merge cleanly.
+ */
+export const DEFAULT_PAGE_CLIENT_ID = 1
+
+let defaultPageUpdate: Uint8Array | null = null
+/** The Yjs update that adds the default page, identical on every peer. */
+export function getDefaultPageUpdate(): Uint8Array {
+  if (!defaultPageUpdate) {
+    const doc = new Y.Doc()
+    doc.clientID = DEFAULT_PAGE_CLIENT_ID
+    doc.getMap<PageRecord>('pages').set(DEFAULT_PAGE_ID, { id: DEFAULT_PAGE_ID, name: 'Page 1', index: 'a0' })
+    defaultPageUpdate = Y.encodeStateAsUpdate(doc)
+    doc.destroy()
+  }
+  return defaultPageUpdate
+}
 
 export interface StoreChange {
   added: Set<string>
@@ -315,12 +334,28 @@ export class InkspaceStore extends Emitter<StoreEvents> {
   ensureDefaultPage(origin?: unknown): string {
     const pages = this.getPages()
     if (pages.length) return pages[0]!.id
-    // A deterministic id means two peers creating the first page converge on one.
-    this.transact(() => this.pagesMap.set(DEFAULT_PAGE_ID, { id: DEFAULT_PAGE_ID, name: 'Page 1', index: 'a0' }), origin)
-    return DEFAULT_PAGE_ID
+    // Written as client DEFAULT_PAGE_CLIENT_ID, so every peer makes the same edit
+    // (byte for byte, see getDefaultPageUpdate) and peers that each create the first
+    // page converge on one page and one edit. Not Y.applyUpdate: inside a caller's
+    // transaction it would mark the caller's own edits as remote.
+    if (Y.getState(this.ydoc.store, DEFAULT_PAGE_CLIENT_ID) === 0) {
+      this.transact(() => {
+        const own = this.ydoc.clientID
+        this.ydoc.clientID = DEFAULT_PAGE_CLIENT_ID
+        try {
+          this.pagesMap.set(DEFAULT_PAGE_ID, { id: DEFAULT_PAGE_ID, name: 'Page 1', index: 'a0' })
+        } finally {
+          this.ydoc.clientID = own
+        }
+      }, origin)
+      this.pagesCache = null
+      return DEFAULT_PAGE_ID
+    }
+    // The shared page was added once and later deleted; it can't come back, so add a fresh one.
+    return this.createPage('Page 1', undefined, origin).id
   }
 
-  createPage(name: string, id = `page:${crypto.randomUUID().slice(0, 12)}`, origin?: unknown): PageRecord {
+  createPage(name: string, id = pageId(), origin?: unknown): PageRecord {
     const pages = this.getPages()
     const page = { id, name, index: indexBetween(pages.at(-1)?.index ?? null, null) }
     this.transact(() => this.pagesMap.set(id, page), origin)

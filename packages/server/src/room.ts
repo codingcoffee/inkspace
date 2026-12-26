@@ -8,7 +8,8 @@ import * as encoding from 'lib0/encoding'
 import * as Y from 'yjs'
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import { InkspaceStore, shapeBounds, unionBoxes, type AnyShape, type CommentThread, type StoreChange } from '@inkspace/core/model'
-import { decodeMessage, encodeAuthDenied, encodeAwareness, encodeSession, encodeSyncStep1, encodeUpdate, handleSync, type SessionInfo } from '@inkspace/core/sync'
+import { decodeMessage, encodeAuthDenied, encodeAwareness, encodeSaved, encodeSession, encodeSyncStep1, encodeUpdate, handleSync, syncProtocol, type SessionInfo } from '@inkspace/core/sync'
+import { checkUpdate } from './comment-guard'
 import type { CommentRow, ShapeRow, StorageAdapter } from './storage/types'
 
 /** Anything that can receive binary frames (Bun's ServerWebSocket fits). */
@@ -19,7 +20,18 @@ export interface Connection {
 
 export interface ConnectionInfo {
   readOnly: boolean
+  /** May add comments even when read-only. Default: `!readOnly`. */
+  canComment?: boolean
   user?: SessionInfo['user']
+}
+
+interface ConnectionState extends ConnectionInfo {
+  canComment: boolean
+  /** Presence client ids this connection set. */
+  clients: Set<number>
+  /** Update frames received from it, and acknowledged with MSG_SAVED. */
+  received: number
+  acked: number
 }
 
 export interface RoomOptions {
@@ -31,6 +43,8 @@ export interface RoomOptions {
   compactEvery?: number
   /** Called when a persistence error happens (the room keeps working in memory). */
   onError?: (err: unknown) => void
+  /** Called when an update is refused, e.g. a comment posted under someone else's name. */
+  onReject?: (info: { docId: string; user?: SessionInfo['user']; reason: string }) => void
 }
 
 const LOAD_ORIGIN = Symbol('inkspace-load')
@@ -40,7 +54,7 @@ export class Room {
   readonly doc = new Y.Doc({ gc: true })
   readonly store: InkspaceStore
   readonly awareness: Awareness
-  readonly conns = new Map<Connection, ConnectionInfo & { clients: Set<number> }>()
+  readonly conns = new Map<Connection, ConnectionState>()
   private pending: Uint8Array[] = []
   private persistFailures = 0
   private projectionFailures = 0
@@ -54,7 +68,7 @@ export class Room {
   private queue: Promise<unknown> = Promise.resolve()
   private agents = new Map<string, { awareness: Awareness; timer: ReturnType<typeof setTimeout> }>()
   private destroyed = false
-  private opts: Required<Omit<RoomOptions, 'onError'>> & Pick<RoomOptions, 'onError'>
+  private opts: Required<Omit<RoomOptions, 'onError' | 'onReject'>> & Pick<RoomOptions, 'onError' | 'onReject'>
 
   private constructor(readonly docId: string, readonly storage: StorageAdapter, options: RoomOptions) {
     this.opts = { persistDelay: 150, projectionDelay: 500, compactEvery: 200, ...options }
@@ -115,8 +129,9 @@ export class Room {
   // Connections ---------------------------------------------------------------
 
   addConnection(conn: Connection, info: ConnectionInfo) {
-    this.conns.set(conn, { ...info, clients: new Set() })
-    safeSend(conn, encodeSession({ docId: this.docId, readOnly: info.readOnly, user: info.user }))
+    const canComment = info.canComment ?? !info.readOnly
+    this.conns.set(conn, { ...info, canComment, clients: new Set(), received: 0, acked: 0 })
+    safeSend(conn, encodeSession({ docId: this.docId, readOnly: info.readOnly, canComment, user: info.user }))
     safeSend(conn, encodeSyncStep1(this.doc))
     const states = [...this.awareness.getStates().keys()]
     if (states.length) safeSend(conn, encodeAwareness(this.awareness, states))
@@ -126,7 +141,11 @@ export class Room {
     const info = this.conns.get(conn)
     if (!info) return
     this.conns.delete(conn)
-    if (info.clients.size) removeAwarenessStates(this.awareness, [...info.clients], null)
+    if (info.clients.size) {
+      removeAwarenessStates(this.awareness, [...info.clients], null)
+      // Forget their clocks, so a client that reconnects with its old presence is seen again.
+      for (const id of info.clients) this.awareness.meta.delete(id)
+    }
   }
 
   handleMessage(conn: Connection, data: Uint8Array) {
@@ -135,8 +154,13 @@ export class Room {
     const msg = decodeMessage(data)
     switch (msg.type) {
       case 'sync': {
-        const reply = handleSync(msg.decoder, this.doc, conn, info.readOnly)
-        if (reply) safeSend(conn, reply)
+        if (decoding.peekVarUint(msg.decoder) === syncProtocol.messageYjsSyncStep1) {
+          const reply = handleSync(msg.decoder, this.doc, conn, true)
+          if (reply) safeSend(conn, reply)
+        } else {
+          decoding.readVarUint(msg.decoder)
+          this.receiveUpdate(conn, info, decoding.readVarUint8Array(msg.decoder))
+        }
         break
       }
       case 'awareness': {
@@ -155,11 +179,47 @@ export class Room {
   }
 
   /**
+   * Apply a client's update if the connection may make it, then schedule the
+   * MSG_SAVED acknowledgement. Refused updates are acknowledged too: the client
+   * shouldn't keep waiting for something that will never be stored.
+   */
+  private receiveUpdate(conn: Connection, info: ConnectionState, update: Uint8Array) {
+    info.received++
+    if (!info.readOnly || info.canComment) {
+      let reason: string | null
+      try {
+        reason = checkUpdate(this.doc, update, { canWrite: !info.readOnly, canComment: info.canComment, user: info.user })
+        if (!reason) Y.applyUpdate(this.doc, update, conn)
+      } catch {
+        reason = 'malformed update'
+      }
+      if (reason) this.opts.onReject?.({ docId: this.docId, user: info.user, reason })
+    }
+    this.schedulePersist()
+  }
+
+  /** Tell each connection how many of its update frames are now stored (after the storage queue drains). */
+  private ackSaved() {
+    const due: [Connection, number][] = []
+    for (const [conn, info] of this.conns) if (info.received > info.acked) due.push([conn, info.received])
+    return due
+  }
+
+  private sendAcks(due: [Connection, number][]) {
+    for (const [conn, count] of due) {
+      const info = this.conns.get(conn)
+      if (!info || count <= info.acked) continue
+      info.acked = count
+      safeSend(conn, encodeSaved(count))
+    }
+  }
+
+  /**
    * Keep only the presence entries this connection may set: its own client ids (an id
    * is bound to the first connection that uses it), never another person's or an
    * agent's. A signed-in user's name is the one the server knows, not a claimed one.
    */
-  private ownAwareness(conn: Connection, info: ConnectionInfo & { clients: Set<number> }, update: Uint8Array): Uint8Array | null {
+  private ownAwareness(conn: Connection, info: ConnectionState, update: Uint8Array): Uint8Array | null {
     const dec = decoding.createDecoder(update)
     const enc = encoding.createEncoder()
     const entries: [number, number, string][] = []
@@ -272,7 +332,13 @@ export class Room {
 
   /** Persist pending updates now. */
   flushUpdates() {
-    if (!this.pending.length) return this.queue
+    // Every frame received so far is in `pending` (or was a no-op), so it is stored
+    // once this batch is: acknowledge them after the write.
+    const due = this.ackSaved()
+    if (!this.pending.length) {
+      if (due.length) return this.enqueue(async () => this.sendAcks(due))
+      return this.queue
+    }
     const updates = this.pending
     this.pending = []
     const merged = updates.length === 1 ? updates[0]! : Y.mergeUpdates(updates)
@@ -288,6 +354,7 @@ export class Room {
         this.schedulePersist()
         throw err
       }
+      this.sendAcks(due)
       if (count >= this.opts.compactEvery) await this.storage.compact(this.docId, Y.encodeStateAsUpdate(this.doc))
     })
   }
