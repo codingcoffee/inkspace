@@ -5,10 +5,11 @@
  *
  *   1. checks   main is clean and matches GitHub, the new tag and npm versions are
  *               unused, and both tokens work
- *   2. tests    installs, type-checks and runs the tests
+ *   2. tests    installs, type-checks and runs the tests, the Go package's too
  *   3. builds   bumps every package to the next version, builds them and checks
  *               the tarballs in a fresh app (scripts/check-packages.ts)
- *   4. pushes   commits "chore(release): vX.Y.Z", tags it vX.Y.Z, pushes both to GitHub
+ *   4. pushes   commits "chore(release): vX.Y.Z", tags it vX.Y.Z and go/vX.Y.Z (the Go
+ *               package in go/, which Go fetches straight from GitHub), pushes them
  *   5. npm      publishes the packages to npm
  *   6. GitHub   creates the release, with the commits since the previous release as
  *               its notes (GitHub attaches the source archives itself)
@@ -246,6 +247,8 @@ async function testAndBuild(version: string | null) {
   await $`bun install --frozen-lockfile`
   await $`bun run typecheck`
   await $`bun test`
+  await $`go -C go vet ./...`
+  await $`go -C go test ./...`
 
   step(version ? `Building ${version}` : 'Building')
   if (version) {
@@ -323,7 +326,9 @@ async function release() {
   const current = await currentVersion()
   const version = nextVersion(current, bump!)
   const tag = `v${version}`
-  if (await tryGit('rev-parse', '-q', '--verify', `refs/tags/${tag}`)) die(`The tag ${tag} already exists.`)
+  // The Go module in go/ is versioned by a prefixed tag on the same commit.
+  const goTag = `go/${tag}`
+  for (const t of [tag, goTag]) if (await tryGit('rev-parse', '-q', '--verify', `refs/tags/${t}`)) die(`The tag ${t} already exists.`)
   for (const name of PACKAGES) if (await publishedOnNpm(`@inkspace/${name}`, version)) die(`@inkspace/${name}@${version} is already on npm.`)
   const previous = await tryGit('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', 'HEAD')
   ok(`${current} → ${version} (${bump}); previous release: ${previous ?? 'none'}`)
@@ -335,6 +340,7 @@ async function release() {
   await $`git add ${PACKAGES.map((n) => `packages/${n}/package.json`)} bun.lock`.quiet()
   await $`git commit --quiet -m ${`chore(release): ${tag}`} -m ${`Bump all ${PACKAGES.length} @inkspace packages to ${version}.`}`
   await $`git tag -a ${tag} -m ${tag}`
+  await $`git tag -a ${goTag} -m ${goTag}`
   ok(`${(await git('rev-parse', '--short', 'HEAD'))} chore(release): ${tag}`)
 
   if (dryRun) {
@@ -348,10 +354,10 @@ async function release() {
   }
 
   step(`Pushing ${tag} to GitHub`)
-  // Atomic: the commit and the tag land together or not at all.
-  await $`git push --atomic --quiet origin HEAD:refs/heads/main refs/tags/${tag}`
+  // Atomic: the commit and the tags land together or not at all.
+  await $`git push --atomic --quiet origin HEAD:refs/heads/main refs/tags/${tag} refs/tags/${goTag}`
   stage = 'pushed'
-  ok(`pushed main and ${tag}`)
+  ok(`pushed main, ${tag} and ${goTag}`)
 
   await publish(version)
   await githubRelease(remote, tag, notes)

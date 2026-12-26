@@ -1,17 +1,26 @@
-# The release environment: git and Bun, nothing else. `just release` builds it
+# The release environment: git, Bun and Go, nothing else. `just release` builds it
 # and runs scripts/release.ts inside it, so the host needs only just and docker.
 #
-# Built from two official images without touching a package mirror: alpine/git
-# for git (with HTTPS), plus the Bun binary and its C++ runtime from oven/bun.
+# Built from official images without touching a package mirror: alpine/git for
+# git (with HTTPS), the Bun binary and its C++ runtime from oven/bun, and the Go
+# toolchain (to test the Go package; it has no dependencies to download).
 ARG BUN_VERSION=1.5.0
+ARG GO_VERSION=1.27
 FROM docker.io/oven/bun:${BUN_VERSION}-alpine AS bun
+FROM docker.io/library/golang:${GO_VERSION}-alpine AS go
 
 FROM docker.io/alpine/git:v2.56.1
 COPY --from=bun /usr/lib/libstdc++.so.6* /usr/lib/libgcc_s.so.1 /usr/lib/
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=go /usr/local/go /usr/local/go
 RUN ln -s /usr/local/bin/bun /usr/local/bin/bunx \
  && git config --system safe.directory '*' \
  && git config --system init.defaultBranch main
-ENV BUN_INSTALL_CACHE_DIR=/cache/bun
+ENV BUN_INSTALL_CACHE_DIR=/cache/bun \
+    PATH=/usr/local/go/bin:$PATH \
+    GOCACHE=/tmp/go-build \
+    GOTOOLCHAIN=local \
+    GOPROXY=off \
+    GOFLAGS=-buildvcs=false
 WORKDIR /work
 ENTRYPOINT []
