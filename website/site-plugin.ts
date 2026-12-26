@@ -36,8 +36,10 @@ const SITE = 'https://inkspace.fun'
 const REPO = 'https://github.com/codingcoffee/inkspace'
 
 interface Doc {
-  /** docs/<file>.md in the repository. */
+  /** docs/<file>.md in the repository, unless `source` says otherwise; also served as /docs/<file>.md. */
   file: string
+  /** The markdown file's path in the repository, when it isn't docs/<file>.md. */
+  source?: string
   /** Where the rendered page is served. */
   path: string
   title: string
@@ -69,26 +71,36 @@ export const DOCS: Doc[] = [
     title: 'Your own server',
     summary: 'Store and sync boards without the Bun server: saving Yjs updates yourself, the Go package, the WebSocket wire protocol, and example servers in Go, Python, Rust and Node.',
   },
+  {
+    file: 'go',
+    source: 'go/README.md',
+    path: '/docs/go/',
+    title: 'Go backends',
+    summary: 'The Go package: live sync inside your Go HTTP server, with your own login, permissions and database (Postgres, SQLite, MySQL).',
+  },
 ]
 
 const docsDir = (root: string) => resolve(root, '../docs')
-const readDoc = (root: string, d: Doc) => readFileSync(resolve(docsDir(root), `${d.file}.md`), 'utf8')
+/** The doc's markdown file, relative to the repository root. */
+const sourceOf = (d: Doc) => d.source ?? `docs/${d.file}.md`
+const readDoc = (root: string, d: Doc) => readFileSync(resolve(root, '..', sourceOf(d)), 'utf8')
 
 /** Links between docs go to their pages; other repository paths go to GitHub. */
-function docUrl(md: Markdown, u: string, kind: 'link' | 'image'): string {
-  const m = /^(?:\.\/)?([\w-]+)\.md(#.*)?$/.exec(u)
-  const doc = m && DOCS.find((d) => d.file === m[1])
-  if (doc) return doc.path + (m[2] ?? '')
+function docUrl(md: Markdown, u: string, kind: 'link' | 'image', from: Doc): string {
   if (!/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(u)) {
-    const path = new URL(u, `${REPO}/blob/main/docs/`).pathname.replace(/^\/codingcoffee\/inkspace\/blob\/main\//, '')
-    return kind === 'image' ? `${REPO}/raw/main/${path}` : `${REPO}/blob/main/${path}`
+    const dir = sourceOf(from).replace(/[^/]*$/, '')
+    const resolved = new URL(u, `${REPO}/blob/main/${dir}`)
+    const path = resolved.pathname.replace(/^\/codingcoffee\/inkspace\/blob\/main\//, '')
+    const doc = kind === 'link' && DOCS.find((d) => sourceOf(d) === path)
+    if (doc) return doc.path + resolved.hash
+    return kind === 'image' ? `${REPO}/raw/main/${path}` : `${REPO}/blob/main/${path}${resolved.hash}`
   }
   return md.safeUrl(u, kind)
 }
 
-async function renderDoc(md: string): Promise<{ html: string; lead: string }> {
+async function renderDoc(md: string, doc: Doc): Promise<{ html: string; lead: string }> {
   const m = await loadMarkdown()
-  const url = (u: string, kind: 'link' | 'image') => docUrl(m, u, kind)
+  const url = (u: string, kind: 'link' | 'image') => docUrl(m, u, kind, doc)
   const html = m.renderHtml(m.parseMarkdown(md), {
     sanitize: (h) => m.sanitizeHtml(h, { url, linkAttrs: '' }),
     url,
@@ -115,7 +127,7 @@ export const COLOPHON = `<footer class="colophon">
 
 async function docPage(root: string, doc: Doc): Promise<string> {
   const md = readDoc(root, doc)
-  const { html, lead } = await renderDoc(md)
+  const { html, lead } = await renderDoc(md, doc)
   const url = SITE + doc.path
   const title = `${doc.title} · inkspace docs`
   const description = escapeHtml(lead.length > 160 ? lead.slice(0, 157).replace(/\s+\S*$/, '') + '…' : lead)
@@ -157,7 +169,7 @@ async function docPage(root: string, doc: Doc): Promise<string> {
         <ul>
           ${nav}
         </ul>
-        <p><a href="${REPO}/edit/main/docs/${doc.file}.md">Edit this page</a></p>
+        <p><a href="${REPO}/edit/main/${sourceOf(doc)}">Edit this page</a></p>
       </nav>
       <main id="main" class="doc">
 ${html}
@@ -215,9 +227,10 @@ export function sitePlugin(root: string): Plugin {
       },
     },
     configureServer(server) {
-      server.watcher.add(docsDir(root))
+      const sources = DOCS.map((d) => resolve(root, '..', sourceOf(d)))
+      server.watcher.add([docsDir(root), ...sources])
       server.watcher.on('change', (f) => {
-        if (f.startsWith(docsDir(root))) server.ws.send({ type: 'full-reload' })
+        if (f.startsWith(docsDir(root)) || sources.includes(f)) server.ws.send({ type: 'full-reload' })
       })
       const files = extraFiles(root)
       server.middlewares.use((req, res, next) => {

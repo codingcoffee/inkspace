@@ -491,6 +491,9 @@ Agents outside the browser use REST or MCP ([agents.md](agents.md)).
 
 ## The server, configured in code
 
+> **On a Go backend?** Use the [Go package](../go/README.md) instead of the Bun server.
+> It mounts in your existing HTTP server, with your own login and database.
+
 The `inkspace-server` CLI reads environment variables. When you embed the server, pass
 everything in code instead:
 

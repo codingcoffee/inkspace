@@ -115,7 +115,7 @@ your awareness state too. Any existing Yjs provider works as well (`y-websocket`
 
 ## Go backends
 
-[`github.com/codingcoffee/inkspace/go`](../go) is the sync server as a Go package, using
+[`github.com/codingcoffee/inkspace/go`](../go/README.md) is the sync server as a Go package, using
 only the standard library. It's an `http.Handler`, so it mounts in your router. Your
 sessions decide access in one function, and boards are stored in your database through
 `database/sql` (Postgres, SQLite, MySQL) or in files:
@@ -139,7 +139,7 @@ mux.Handle("/sync/", boards)
 
 It handles the whole protocol below: sync, presence, the saved signal, read-only access
 and compaction. It can also close a board's connections when access changes, and delete
-boards. Its [README](../go/README.md) covers comments, storage, shutdown and running more
+boards. Its [guide](../go/README.md) covers comments, storage, shutdown and running more
 than one instance.
 
 ## The wire protocol
@@ -311,7 +311,7 @@ WASM) or [pycrdt](https://github.com/jupyter-server/pycrdt). Then
 [`examples/sync-server/`](../examples/sync-server) has the same server in four languages,
 using only the standard library (the WebSocket handshake and framing included). The
 Python, Rust and Node ones are each a single file to copy. The Go one runs the
-[Go package](#go-backends) as a standalone server:
+[Go package](../go/README.md) as a standalone server:
 
 | Language | Run |
 | --- | --- |
