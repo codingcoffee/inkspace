@@ -3,11 +3,13 @@
 This guide covers embedding inkspace in your own app: what you can turn on and off, how to
 drive the canvas from code, comments as your app's users, plugging in your own AI, and
 running the server with your settings in code. For the record format see
-[data-model.md](data-model.md). For agents, REST and MCP see [agents.md](agents.md).
+[data-model.md](data-model.md). For agents, REST and MCP see [agents.md](agents.md). To
+store and sync boards without the Bun server, see [sync-protocol.md](sync-protocol.md).
 
 Every option is also documented in the TypeScript types, so your editor's autocomplete
 shows the same notes.
 
+- [Install](#install)
 - [Mount a board](#mount-a-board)
 - [Options](#options)
 - [The built-in UI](#the-built-in-ui)
@@ -17,11 +19,22 @@ shows the same notes.
 - [Comments as your users](#comments-as-your-users)
 - [Driving the canvas from code](#driving-the-canvas-from-code)
 - [Events and reactive state](#events-and-reactive-state)
+- [Connection and saving](#connection-and-saving)
 - [Extending the UI](#extending-the-ui)
 - [Custom shapes](#custom-shapes)
 - [AI: the built-in panel or your own](#ai-the-built-in-panel-or-your-own)
 - [The server, configured in code](#the-server-configured-in-code)
 - [Frameworks](#frameworks)
+
+## Install
+
+```sh
+bun add @inkspace/core yjs y-protocols   # or npm, pnpm, yarn
+```
+
+`yjs` and `y-protocols` are peer dependencies, so an app that already uses Yjs shares
+one copy with inkspace. Two copies of Yjs in one page break collaboration. npm, pnpm
+and Bun install peers automatically; listing them yourself pins the versions.
 
 ## Mount a board
 
@@ -48,11 +61,13 @@ The container needs a size; inkspace fills it.
 | Option | Default | |
 | --- | --- | --- |
 | `user` | random name and color | `{ id, name, color }` of the person using the board: shown on their cursor and as the author of their comments. |
-| `sync` | none | `{ url, docId, params? }` to collaborate live through an inkspace server. `params` adds query parameters to the connection, such as an auth token. |
+| `sync` | none | `{ url, docId, params? }` to collaborate live through an inkspace server (`@inkspace/server`, or your own: see [sync-protocol.md](sync-protocol.md)). `params` adds query parameters to the connection, such as an auth token. |
 | `ui` | `true` | `false` mounts a bare canvas; an object configures the parts ([below](#the-built-in-ui)). |
 | `tools` | every tool | The tools people can use ([Tools](#tools)). |
 | `pages` | `true` | `false` for single-page boards ([Pages](#pages)). |
 | `readOnly` | `false` | View only. Can change later: `editor.readOnly.set(true)`. |
+| `canComment` | `!readOnly` | May add comments. `readOnly: true, canComment: true` is a "can view and comment" user ([Comments](#comments-as-your-users)). |
+| `comments` | in the board | A `CommentsAdapter` to keep comments in your own backend ([Comments](#comments-as-your-users)). |
 | `theme` | `'light'` | `'light'`, `'dark'`, `'paper'`, `'midnight'`, `'system'` (follows the OS) or your own theme object. |
 | `rememberTheme` | `'inkspace:theme'` | localStorage key for the theme people pick in the menu; `false` turns it off. |
 | `shapes` | none | Extra or replacement shape types ([Custom shapes](#custom-shapes)). |
@@ -81,9 +96,14 @@ createInkspace(el, {
     comments: true, // pins, threads, sidebar; or { onComment } (see Comments)
     ai: undefined, // the AI panel: { adapter, … } to turn it on (see AI)
     menuItems: () => [], // extra main-menu entries
+    themeMenu: true, // the Theme submenu; turn it off when your app has its own theme switch
   },
 })
 ```
+
+With `themeMenu: false`, inkspace also stops restoring the theme people picked before
+(`rememberTheme` defaults to off), so your app's theme applies. Set the theme yourself
+with `editor.setTheme('dark')`.
 
 With `ui: false` you get only the canvas, and build any UI you like on the
 [Editor API](#driving-the-canvas-from-code).
@@ -198,7 +218,66 @@ To comment as someone else, such as a bot or an integration, use an op with an a
 editor.agent.apply([{ op: 'comment', anchor, body: 'Build failed on main' }], { author: { id: 'ci', name: 'CI' } })
 ```
 
-The server's `authorize` hook decides who can write to a document, comments included.
+### Who can comment
+
+`readOnly` and `canComment` are separate. A "can view and comment" user sees the board,
+gets a toolbar with only select, hand, laser and comment, and can post, reply, resolve
+and move threads:
+
+```ts
+createInkspace(el, { readOnly: true, canComment: true, user, sync })
+```
+
+With `@inkspace/server`, the server decides: return `canComment: true` with
+`canWrite: false` from `authorize`, and every client gets the role in its session (the
+banner reads "View and comment"). The server enforces it:
+
+- Everyone posts as themselves. A comment message must carry the signed-in user's id
+  and name, or the server refuses the edit. Nobody can post as someone else or edit
+  someone else's message.
+- People who can only comment can change nothing but comments, and can delete only their
+  own messages (and threads where every message is theirs).
+- Editors can also resolve, move and delete anyone's thread or message.
+
+When you sign people in, the editor takes their id and name from the server's session,
+so comments and cursors match what the server checks.
+
+### Keeping comments in your own backend
+
+By default, comments are part of the board document and sync with it. To keep them in
+your app's database instead, for permissions, notifications, search or retention,
+pass a `CommentsAdapter`:
+
+```ts
+import type { CommentsAdapter } from '@inkspace/core'
+
+const comments: CommentsAdapter = {
+  list: () => api.get(`/boards/${id}/comments`),
+  create: (thread) => api.post(`/boards/${id}/comments`, thread),
+  update: (thread, change) => api.patch(`/boards/${id}/comments/${thread.id}`, change),
+  delete: (threadId) => api.delete(`/boards/${id}/comments/${threadId}`),
+  // Optional: push changes made elsewhere (your WebSocket, polling…).
+  subscribe: (onThreads) => api.watch(`/boards/${id}/comments`, onThreads),
+}
+
+createInkspace(el, { comments, user, sync })
+```
+
+- `update` receives the whole thread as it now is, plus `change`, which says what
+  happened: `{ kind: 'reply', message }`, `{ kind: 'edit', messageId, body, editedAt }`,
+  `{ kind: 'delete-message', messageId }`, `{ kind: 'resolve', resolved }` or
+  `{ kind: 'move', anchor }`. Apply the change on your server if several people may edit
+  a thread at once.
+- Writes show at once. If one throws or rejects, the UI shows the error and reloads the
+  list. Return a thread from `create` or `update` to replace the local copy, for
+  example with ids your server assigned.
+- Methods may be synchronous or return promises.
+- When someone deletes a shape that has comments, its threads become point comments
+  where the shape was, through `update` with `{ kind: 'move' }`.
+- The pins, sidebar, `editor.addComment()`, agent `comment` ops and the AI's view of the
+  board all use the adapter. Read threads with `editor.comments.getThreads()`.
+
+Your backend decides who may do what. The board's server never sees these comments.
 
 ## Driving the canvas from code
 
@@ -261,6 +340,7 @@ State is exposed as signals you can read and watch:
 - `editor.camera`
 - `editor.pageId`
 - `editor.readOnly`
+- `editor.canComment`
 - `editor.editingId`
 - `editor.themeName`
 
@@ -272,6 +352,31 @@ const stop = effect(() => updateToolbar(editor.tool.get())) // re-runs on change
 ```
 
 React, Vue and Svelte wrap these (`useValue`, `fromSignal`).
+
+## Connection and saving
+
+With `sync`, `inkspace.provider` is the live connection:
+
+| Signal | |
+| --- | --- |
+| `provider.status` | `'connecting'`, `'connected'` or `'disconnected'`. |
+| `provider.synced` | True once the board has loaded from the server. |
+| `provider.saved` | True when the server has confirmed that every edit made here is stored. It turns false on each local edit, and stays false while offline. |
+| `provider.session` | What the server said about this connection: `{ readOnly, canComment, user }`. |
+
+```ts
+const { provider } = createInkspace(el, { sync: { url, docId } })
+provider!.saved.subscribe((saved) => (badge.textContent = saved ? 'Saved' : 'Saving…'))
+window.addEventListener('beforeunload', (e) => {
+  if (!provider!.saved.peek()) e.preventDefault() // unsaved edits
+})
+await provider!.whenSynced()
+await provider!.whenSaved()
+```
+
+The same events are available with `provider.on('saved' | 'synced' | 'status' | 'session'
+| 'auth-denied', fn)`. `saved` needs a server that confirms writes: `@inkspace/server`
+does, and so do the [example servers](sync-protocol.md#example-servers).
 
 ## Extending the UI
 
@@ -403,7 +508,9 @@ const inkspace = await createInkspaceServer({
   storage: storageFromUrl(config.databaseUrl), // SQLite path or postgres://…
   authorize: async (req, docId) => {
     const user = await sessionUser(req)
-    return user ? { user: { id: user.id, name: user.name }, canRead: true, canWrite: await canEdit(user, docId) } : null
+    if (!user) return null
+    const role = await roleOn(user, docId) // 'edit' | 'comment' | 'view'
+    return { user: { id: user.id, name: user.name }, canRead: true, canWrite: role === 'edit', canComment: role !== 'view' }
   },
   allowedHosts: ['inkspace.example.com'],
   cors: { origins: ['https://app.example.com'] },

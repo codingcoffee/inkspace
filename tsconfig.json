@@ -36,6 +36,7 @@
     "packages/react/src",
     "packages/vue/src",
     "packages/element/src",
-    "scripts"
+    "scripts",
+    "examples/sync-server/conformance.ts"
   ]
 }

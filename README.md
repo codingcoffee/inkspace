@@ -129,6 +129,9 @@ bun run typecheck
 | `@inkspace/server` | Bun server: WebSocket sync, REST, SQLite/Postgres storage, AI proxy |
 | `@inkspace/mcp` | MCP server (stdio or HTTP) for Claude and other agents |
 
+Install with `npm install @inkspace/core yjs y-protocols` (or Bun, pnpm, yarn). Yjs is a
+peer dependency, so an app that already uses it shares one copy.
+
 ## Use it
 
 Plain JavaScript:
@@ -207,6 +210,10 @@ Options you will likely want:
 The [SDK guide](docs/sdk.md) covers every option, plus the Editor API, events, comments as
 your app's users, custom shapes, your own AI adapter or chat, and configuring the server in
 code.
+
+You don't need the Bun server. [Without the Bun server](docs/sync-protocol.md) covers
+saving boards to your own backend, the WebSocket wire protocol, and dependency-free
+example sync servers in Go, Python, Rust and Node ([`examples/sync-server/`](examples/sync-server)).
 
 ## Run the server
 
@@ -300,7 +307,8 @@ inkspace/
 │   ├── server/      # Bun sync/REST/storage server and AI proxy
 │   └── mcp/         # MCP server for agents
 ├── website/         # landing page, docs and the multi-framework playground (/playground/)
-├── docs/            # data model and agent guides
+├── docs/            # SDK, data model, agent and sync-protocol guides
+├── examples/        # sync servers in Go, Python, Rust and Node, with a conformance test
 ├── scripts/         # dev, build, release and a headless browser driver for UI checks
 ├── compose.yml      # dev setup (docker compose up)
 ├── justfile         # release tasks

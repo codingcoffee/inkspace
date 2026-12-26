@@ -283,9 +283,13 @@ sync, REST, MCP and AI alike:
 authorize: async (req, docId) => {
   const user = await sessionUser(req) // your own auth
   if (!user) return null              // 401
-  return { user: { id: user.id, name: user.name }, canRead: true, canWrite: user.canEdit }
+  return { user: { id: user.id, name: user.name }, canRead: true, canWrite: user.canEdit, canComment: true }
 }
 ```
+
+`canComment` (default: `canWrite`) lets someone who can't edit still start, reply to and
+resolve comments, over sync and through the REST comment routes. Comments are always
+posted as `user`: the server refuses comment edits that claim another author.
 
 **Without `authorize`, everyone can read and write everything.** That is fine for the
 local dev setup and nowhere else.

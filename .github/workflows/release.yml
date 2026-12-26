@@ -167,7 +167,7 @@ jobs:
           headers=$(curl -fsSI http://127.0.0.1:8080/)
           grep -qi '^content-security-policy:' <<< "$headers" || fail "no Content-Security-Policy header"
           grep -qi '^cache-control: no-cache' <<< "$headers" || fail "HTML should be revalidated (Cache-Control: no-cache)"
-          for path in robots.txt sitemap.xml og-image.png favicon.svg site.webmanifest llms.txt llms-full.txt docs/ docs/agents/ docs/data-model/ docs/sdk.md playground/ playground/react/; do
+          for path in robots.txt sitemap.xml og-image.png favicon.svg site.webmanifest llms.txt llms-full.txt docs/ docs/agents/ docs/data-model/ docs/sync-protocol/ docs/sdk.md playground/ playground/react/; do
             curl -fsS -o /dev/null "http://127.0.0.1:8080/$path" || fail "/$path is missing"
           done
           asset=$(grep -o 'assets/main-[^"]*\.js' <<< "$page" | head -1)
