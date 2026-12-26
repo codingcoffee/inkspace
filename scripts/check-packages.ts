@@ -45,6 +45,9 @@ function targets(manifest: any): string[] {
 
 const FORBIDDEN = [/(^|\/)\.env/, /(^|\/)test\//, /\.test\.ts$/, /\.(db|sqlite)(-|$)/, /node_modules\//, /tsconfig\.build\.json$/]
 
+/** Yjs warns with this string when it is loaded twice; each copy of Yjs contains it once. */
+const yjsCopies = (js: string) => js.split('Yjs was already imported').length - 1
+
 const tarballs: Record<string, string> = {}
 const versions: Record<string, string> = {}
 
@@ -65,6 +68,15 @@ for (const name of PACKAGES) {
   for (const f of files) if (FORBIDDEN.some((re) => re.test(f))) fail(`${manifest.name}: ${f} shouldn't be published`)
   for (const [dep, range] of Object.entries({ ...packed.dependencies, ...packed.peerDependencies }))
     if (String(range).startsWith('workspace:')) fail(`${manifest.name}: ${dep} is still ${range}`)
+
+  // yjs must stay an import, so the app and every package share one copy (0.1.5 shipped
+  // one inside @inkspace/core, and shapes synced from the server lost their props).
+  // Only the plain-<script> bundle carries its own, exactly one.
+  for (const f of files.filter((f) => f.endsWith('.js'))) {
+    const copies = yjsCopies(await $`tar -xzOf ${file} ${'package/' + f}`.text())
+    const expected = f.endsWith('.iife.js') ? 1 : 0
+    if (copies !== expected) fail(`${manifest.name}: ${f} contains ${copies} copies of yjs, expected ${expected}`)
+  }
 
   const size = (await Bun.file(file).arrayBuffer()).byteLength
   console.log(`✓ packed ${manifest.name}@${manifest.version}: ${files.length} files, ${(size / 1024).toFixed(0)} kB`)
@@ -180,6 +192,8 @@ await check('bundled the browser packages for the browser', async () => {
   // The browser must get dist/, not the TypeScript source shipped for Bun.
   const js = await result.outputs.find((o) => o.path.endsWith('.js'))!.text()
   if (/node_modules\/@inkspace\/[a-z]+\/src\//.test(js)) throw new Error('the bundle pulled in src/ instead of dist/')
+  const copies = yjsCopies(js)
+  if (copies !== 1) throw new Error(`the app has ${copies} copies of yjs; it must have exactly one`)
 })
 
 await check('type-checked an app against the published .d.ts files', () => $`${process.execPath} ${join(app, 'node_modules/.bin/tsc')} -p ${app}`.cwd(app).quiet())

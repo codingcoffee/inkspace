@@ -29,19 +29,26 @@ async function externals(name: string): Promise<string[]> {
   return names.flatMap((n) => [n, `${n}/*`])
 }
 
-/** Keeps @inkspace/* imports as imports. Bun applies the monorepo's tsconfig `paths`
- *  before `external`, which would inline @inkspace/core's source into each adapter. */
-const inkspaceExternal: Bun.BunPlugin = {
-  name: 'inkspace-external',
-  setup(build) {
-    build.onResolve({ filter: /^@inkspace\// }, (args) => ({ path: args.path, external: true }))
-  },
+/** Keeps @inkspace/* and the package's dependencies and peers as imports. Bun applies
+ *  the monorepo's tsconfig `paths` before `external`, so without this a path entry
+ *  inlines the target: @inkspace/core's source into each adapter, or (0.1.5) a second
+ *  copy of yjs into @inkspace/core, which breaks every shape that syncs in. */
+function keepExternal(deps: string[]): Bun.BunPlugin {
+  const names = deps.filter((d) => !d.endsWith('/*')).map((d) => d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const filter = new RegExp(`^(?:@inkspace/|(?:${names.join('|') || '(?!)'})(?:/|$))`)
+  return {
+    name: 'keep-external',
+    setup(build) {
+      build.onResolve({ filter }, (args) => ({ path: args.path, external: true }))
+    },
+  }
 }
 
 async function bundle(name: string, entrypoints: string[], extra: Partial<Parameters<typeof Bun.build>[0]> = {}) {
+  const deps = await externals(name)
   const result = await Bun.build({
-    external: await externals(name),
-    plugins: [inkspaceExternal],
+    external: deps,
+    plugins: [keepExternal(deps)],
     entrypoints: entrypoints.map((e) => pkg(name, e)),
     root: pkg(name, 'src'),
     outdir: pkg(name, 'dist'),
