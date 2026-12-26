@@ -4,7 +4,7 @@ Svelte 5 bindings for [inkspace](https://www.npmjs.com/package/@inkspace/core), 
 canvas for sketches, diagrams and markdown docs that people and AI agents edit together.
 
 ```sh
-npm install @inkspace/svelte @inkspace/core
+npm install @inkspace/svelte @inkspace/core yjs y-protocols
 ```
 
 ```svelte

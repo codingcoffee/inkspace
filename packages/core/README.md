@@ -8,7 +8,7 @@ This is the framework-free engine and UI. For React, Vue, Svelte or a web compon
 `@inkspace/react`, `@inkspace/vue`, `@inkspace/svelte` or `@inkspace/element`.
 
 ```sh
-npm install @inkspace/core
+npm install @inkspace/core yjs y-protocols
 ```
 
 ```ts

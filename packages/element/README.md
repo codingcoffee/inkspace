@@ -7,7 +7,7 @@ that people and AI agents edit together.
 With a bundler:
 
 ```sh
-npm install @inkspace/element
+npm install @inkspace/element @inkspace/core yjs y-protocols
 ```
 
 ```ts

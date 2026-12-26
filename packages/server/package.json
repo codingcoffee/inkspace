@@ -56,9 +56,9 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.22.0",
     "@inkspace/core": "workspace:*",
-    "lib0": "0.2.121",
-    "y-protocols": "1.0.7",
-    "yjs": "13.6.33",
-    "@inkspace/mcp": "workspace:*"
+    "lib0": "^0.2.121",
+    "@inkspace/mcp": "workspace:*",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
   }
 }

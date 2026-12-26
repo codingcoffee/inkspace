@@ -4,7 +4,7 @@ React bindings for [inkspace](https://www.npmjs.com/package/@inkspace/core), an 
 canvas for sketches, diagrams and markdown docs that people and AI agents edit together.
 
 ```sh
-npm install @inkspace/react @inkspace/core
+npm install @inkspace/react @inkspace/core yjs y-protocols
 ```
 
 ```tsx
