@@ -47,6 +47,8 @@ function mountHero(): InkspaceInstance {
   const el = document.getElementById('hero-board')!
   const inkspace = createInkspace(el, {
     theme: paper,
+    // The playground shares this origin and saves its theme; the site always uses its own ink.
+    rememberTheme: false,
     showGrid: false,
     user: SITE_USER,
     ui: { minimap: false, menu: false, presence: false, comments: true },
@@ -89,7 +91,7 @@ function mountAgentDemo() {
   const figure = el.closest('figure')!
   const empty = document.getElementById('agent-empty')!
   const button = document.getElementById('apply-ops') as HTMLButtonElement
-  const inkspace = createInkspace(el, { theme: paper, showGrid: false, user: SITE_USER, ui: false })
+  const inkspace = createInkspace(el, { theme: paper, rememberTheme: false, showGrid: false, user: SITE_USER, ui: false })
   wheelGate(figure)
 
   let applied = false
