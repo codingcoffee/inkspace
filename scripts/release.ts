@@ -137,6 +137,16 @@ function nextVersion(version: string, kind: Bump): string {
 
 const GO_ENGINE_MOD = 'go/engine/go.mod'
 
+/**
+ * Point a go.mod's requirement on the Go package at `version`, in either form:
+ * `require github.com/codingcoffee/inkspace/go vX` or a line in a `require ( … )` block.
+ * Undefined if there is no such requirement.
+ */
+export function setGoRequire(mod: string, version: string): string | undefined {
+  const re = /^(\s*(?:require\s+)?github\.com\/codingcoffee\/inkspace\/go)\s+v\S+[ \t]*$/m
+  return re.test(mod) ? mod.replace(re, `$1 v${version}`) : undefined
+}
+
 async function setVersion(version: string) {
   for (const name of PACKAGES) {
     const path = manifestPath(name)
@@ -147,8 +157,7 @@ async function setVersion(version: string) {
   // The engine module requires the Go package of the same release.
   const mod = join(root, GO_ENGINE_MOD)
   const text = await Bun.file(mod).text()
-  const next = text.replace(/^(require github\.com\/codingcoffee\/inkspace\/go) v\S+$/m, `$1 v${version}`)
-  if (next === text && !text.includes(`inkspace/go v${version}`)) die(`Couldn't set the Go package version in ${GO_ENGINE_MOD}.`)
+  const next = setGoRequire(text, version) ?? die(`Couldn't set the Go package version in ${GO_ENGINE_MOD}.`)
   await Bun.write(mod, next)
 }
 
