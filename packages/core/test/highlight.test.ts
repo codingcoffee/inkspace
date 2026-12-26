@@ -130,3 +130,36 @@ describe('mark op over quoted text', () => {
     expect(applyOps(store, [{ op: 'mark', quote: 'beta' }]).errors[0]!.message).toContain('shape and quote')
   })
 })
+
+// These inputs once took quadratic time in regular expressions, which can't be
+// interrupted (the Go engine's timeout doesn't stop them).
+describe('highlightEdits on hostile text', () => {
+  test('a line of unclosed <mark>s', () => {
+    const text = '<mark>'.repeat(30_000) + ' tail'
+    const t = performance.now()
+    const { edits } = highlightEdits(text, ['tail'])
+    expect(performance.now() - t).toBeLessThan(500)
+    expect(applyTextEdits(text, edits).endsWith('<mark>tail</mark>')).toBe(true)
+  })
+
+  test('a quote that differs in whitespace, in long text', () => {
+    const text = 'a  '.repeat(60_000) + 'b'
+    const t = performance.now()
+    const { edits, missing } = highlightEdits(text, ['a a\nb'])
+    expect(performance.now() - t).toBeLessThan(500)
+    expect(missing).toEqual([])
+    expect(applyTextEdits(text, edits).endsWith('a  <mark>a  a  b</mark>')).toBe(true)
+  })
+
+  test('at most MAX_HIGHLIGHTS passages at once', () => {
+    const text = 'x '.repeat(1001)
+    expect(highlightEdits(text, ['x'], { all: true })).toEqual({ edits: [], missing: [], tooMany: 1001 })
+    expect(highlightEdits(text, ['x'], { all: false }).edits.length).toBe(2)
+    const store = new InkspaceStore()
+    store.ensureDefaultPage()
+    const r = applyOps(store, [{ op: 'create', shape: { id: '$t', type: 'text', text } }])
+    const res = applyOps(store, [{ op: 'highlight', id: r.ids.$t!, quotes: ['x'], all: true }])
+    expect(res.ok).toBe(false)
+    expect(res.errors[0]!.message).toContain('at most 1000')
+  })
+})

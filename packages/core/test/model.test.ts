@@ -197,6 +197,16 @@ describe('mermaid', () => {
     a -.-> db
     b == writes ==> db
     a --- cache`
+  test('mermaid edge labels parse in linear time', () => {
+    // `A -- <spaces>x` once took cubic time in a regular expression.
+    const t = performance.now()
+    // (2,000 spaces took 1.5s in Bun and more in goja; 20,000 never finished.)
+    parseMermaid('flowchart LR\nA -- ' + ' '.repeat(3_000) + 'x')
+    expect(performance.now() - t).toBeLessThan(500)
+    const g = parseMermaid('flowchart LR\nA --  two words  --> B\nC -- x --- D')
+    expect(g.edges.map((e) => e.label)).toEqual(['two words', 'x'])
+  })
+
   test('parse', () => {
     const g = parseMermaid(src)
     expect(g.direction).toBe('LR')

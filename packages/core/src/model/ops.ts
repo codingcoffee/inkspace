@@ -28,7 +28,7 @@ import {
 import type { InkspaceStore, ShapeInput, ShapePatch } from './store'
 import type { CommentSource } from './comments'
 import { validate, type JSONSchema, type ValidationError } from './validate'
-import { highlightEdits } from './highlight'
+import { highlightEdits, MAX_HIGHLIGHTS } from './highlight'
 import { MARK_STYLES, markShape, type MarkStyle } from './marks'
 
 export type Op =
@@ -404,7 +404,8 @@ export function applyOps(store: InkspaceStore, ops: Op[], options: ApplyOptions 
             const text = store.getYText(id)?.toString()
             if (text === undefined) err(i, '/id', `shape "${op.id}" has no text`)
             else {
-              const { missing } = highlightEdits(text, op.quotes ?? [], op)
+              const { missing, tooMany } = highlightEdits(text, op.quotes ?? [], op)
+              if (tooMany) err(i, '/quotes', `found in ${tooMany} places; highlight at most ${MAX_HIGHLIGHTS} at once (quote longer passages, or leave out "all")`)
               for (const q of missing) err(i, '/quotes', `not found in the text of "${op.id}": ${JSON.stringify(q.length > 80 ? q.slice(0, 80) + '…' : q)} (quote it exactly as it appears in the markdown)`)
             }
           }

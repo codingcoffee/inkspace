@@ -54,7 +54,9 @@ const SHAPES: [open: string, close: string, type: MermaidNode['type']][] = [
 ]
 
 const ID_RE = /^[A-Za-z0-9_\u00C0-\uFFFF]+(?:[.:][A-Za-z0-9_\u00C0-\uFFFF]+)*/
-const EDGE_TEXT_RE = /^(<?)(--|==|-\.)\s+(.+?)\s+(-{2,}>|-{3,}|={2,}>|={3,}|\.->|\.-|-{2,}o|-{2,}x)/
+// The label can't start or end with whitespace. Saying so keeps matching linear:
+// with `\s+(.+?)\s+` a line of spaces took cubic time (seconds for a few thousand).
+const EDGE_TEXT_RE = /^(<?)(--|==|-\.)\s+(\S(?:.*?\S)?)\s+(-{2,}>|-{3,}|={2,}>|={3,}|\.->|\.-|-{2,}o|-{2,}x)/
 const EDGE_RE = /^(<?)(-{2,}>|-{3,}|={2,}>|={3,}|-\.+->|-\.+-|-{2,}o|-{2,}x|~~~)/
 
 export function isMermaid(text: string): boolean {
