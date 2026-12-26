@@ -104,7 +104,7 @@ const LOGO = `<a class="logo" href="/" aria-label="inkspace home">
 
 export const COLOPHON = `<footer class="colophon">
       <span>Inkspace © 2026</span>
-      <span>Crafted by <a href="https://www.codingcoffee.dev">Ameya Shenoy</a></span>
+      <span>Crafted by <a href="https://www.codingcoffee.dev" target="_blank" rel="noopener">Ameya Shenoy</a></span>
     </footer>`
 
 async function docPage(root: string, doc: Doc): Promise<string> {
