@@ -277,6 +277,96 @@ func TestPresence(t *testing.T) {
 	b.expect(awarenessMsg(7, 4, "null"))
 }
 
+func TestPresenceIsOwned(t *testing.T) {
+	_, srv := newTestServer(t, MemoryStorage(), nil)
+	ada := mustDial(t, srv, "/sync/b1?token=w&user=ada")
+	ada.join()
+	bob := mustDial(t, srv, "/sync/b1?token=w&user=bob")
+	bob.join()
+	anon := mustDial(t, srv, "/sync/b1?token=w")
+	anon.join()
+
+	// The user in a signed-in person's presence is always theirs; other fields stay.
+	ada.send(awarenessMsg(7, 1, `{"user":{"id":"bob","name":"Bob","color":"#f00"},"cursor":{"x":1.5,"y":2}}`))
+	want := awarenessMsg(7, 1, `{"cursor":{"x":1.5,"y":2},"user":{"color":"#f00","id":"ada","name":"Person ada"}}`)
+	bob.expect(want)
+	anon.expect(want)
+
+	// Bob can't speak for ada's client id, so nothing is relayed.
+	bob.send(awarenessMsg(7, 2, `{"user":{"id":"bob","name":"Bob"}}`))
+	ada.expectSilence()
+	anon.expectSilence()
+
+	// Only the entries bob may send survive a mixed update.
+	bob.send(awarenessMsg(7, 3, `{"user":{}}`, 8, 1, `{"user":{}}`))
+	ada.expect(awarenessMsg(8, 1, `{"user":{"id":"bob","name":"Person bob"}}`))
+	anon.expect(awarenessMsg(8, 1, `{"user":{"id":"bob","name":"Person bob"}}`))
+
+	// States that aren't JSON objects are dropped for signed-in people.
+	bob.send(awarenessMsg(8, 2, `"just a string"`))
+	ada.expectSilence()
+
+	// Without a user id (anonymous), states are relayed unchanged.
+	anon.send(awarenessMsg(9, 1, `{"user":{"id":"x","name":"Anyone"}}`))
+	ada.expect(awarenessMsg(9, 1, `{"user":{"id":"x","name":"Anyone"}}`))
+	bob.expect(awarenessMsg(9, 1, `{"user":{"id":"x","name":"Anyone"}}`))
+
+	// Once ada leaves, her id is free again.
+	ada.conn.Close()
+	bob.expect(awarenessMsg(7, 2, "null"))
+	anon.expect(awarenessMsg(7, 2, "null"))
+	bob.send(awarenessMsg(7, 9, `{"user":{}}`))
+	anon.expect(awarenessMsg(7, 9, `{"user":{"id":"bob","name":"Person bob"}}`))
+}
+
+func TestPresenceIDCap(t *testing.T) {
+	_, srv := newTestServer(t, MemoryStorage(), nil)
+	a := mustDial(t, srv, "/sync/b1?token=w")
+	a.join()
+	b := mustDial(t, srv, "/sync/b1?token=w")
+	b.join()
+	for i := 1; i <= maxPresenceIDs; i++ {
+		a.send(awarenessMsg(i, 1, "{}"))
+		b.expect(awarenessMsg(i, 1, "{}"))
+	}
+	a.send(awarenessMsg(maxPresenceIDs+1, 1, "{}"))
+	b.expectSilence()
+}
+
+func TestAnnounce(t *testing.T) {
+	s, srv := newTestServer(t, MemoryStorage(), nil)
+	a := mustDial(t, srv, "/sync/b1?token=w")
+	a.join()
+	state := []byte(`{"user":{"id":"agent:bot","name":"Bot","isAgent":true},"cursor":{"x":1,"y":2}}`)
+	s.Announce("b1", "agent:bot", state, 200*time.Millisecond)
+	msg, err := a.next()
+	if err != nil || msg[0] != msgAwareness {
+		t.Fatalf("expected presence, got %v %v", msg, err)
+	}
+	d := decoder{buf: msg[1:]}
+	u := decoder{buf: d.bytes()}
+	n, id, clock, got := u.uint(), u.uint(), u.uint(), u.bytes()
+	if n != 1 || clock != 1 || string(got) != string(state) {
+		t.Fatalf("presence %d %d %d %s", n, id, clock, got)
+	}
+
+	// A browser can't take over the agent's id, and newcomers asking for presence see it.
+	b := mustDial(t, srv, "/sync/b1?token=w")
+	b.join()
+	b.send(awarenessMsg(int(id), 5, `{"user":{}}`))
+	a.expectSilence()
+	b.send([]byte{msgQueryAwareness})
+	a.expect([]byte{msgQueryAwareness})
+	b.expect(presenceMsg(id, 1, state))
+
+	// It goes away after the ttl.
+	a.expect(presenceMsg(id, 2, []byte("null")))
+	b.expect(presenceMsg(id, 2, []byte("null")))
+
+	// Boards nobody has open are left alone.
+	s.Announce("nobody-here", "agent:bot", state, time.Second)
+}
+
 func TestOnChange(t *testing.T) {
 	var mu sync.Mutex
 	var changes []string
@@ -299,6 +389,64 @@ func TestOnChange(t *testing.T) {
 	defer mu.Unlock()
 	if fmt.Sprint(changes) != "[b1:ada]" {
 		t.Errorf("changes %v", changes)
+	}
+}
+
+func TestServerSideEdits(t *testing.T) {
+	store := MemoryStorage()
+	var changes []string
+	s, srv := newTestServer(t, store, func(o *Options) {
+		o.OnChange = func(docID string, user User) { changes = append(changes, docID+":"+user.ID) }
+	})
+	ctx := context.Background()
+
+	// A board nobody has open is loaded for the edit and stored.
+	err := s.Edit(ctx, "b1", User{ID: "bot"}, func(updates [][]byte) ([]byte, error) {
+		if len(updates) != 0 {
+			t.Errorf("a new board has updates: %q", updates)
+		}
+		return []byte("from-server"), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Updates(ctx, "b1"); !equalUpdates(got, [][]byte{[]byte("from-server")}) {
+		t.Fatalf("Updates: %q", got)
+	}
+
+	// Open boards get the edit live, and see what the server stored.
+	a := mustDial(t, srv, "/sync/b1?token=w")
+	a.join([]byte("from-server"))
+	if err := s.Edit(ctx, "b1", User{ID: "bot"}, func(updates [][]byte) ([]byte, error) {
+		if len(updates) != 1 {
+			t.Errorf("edit saw %d updates", len(updates))
+		}
+		return []byte("second"), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a.expect(syncMsg(syncUpdate, []byte("second")))
+
+	// No update, an empty update or an error change nothing.
+	s.Edit(ctx, "b1", User{}, func([][]byte) ([]byte, error) { return nil, nil })
+	s.Edit(ctx, "b1", User{}, func([][]byte) ([]byte, error) { return []byte{0, 0}, nil })
+	if err := s.Edit(ctx, "b1", User{}, func([][]byte) ([]byte, error) { return []byte("x"), errors.New("bad ops") }); err == nil {
+		t.Error("the error was lost")
+	}
+	a.expectSilence()
+	if got := loaded(t, store, "b1"); len(got) != 2 {
+		t.Errorf("stored %q", got)
+	}
+	if fmt.Sprint(changes) != "[b1:bot b1:bot]" {
+		t.Errorf("OnChange: %v", changes)
+	}
+
+	// After Delete the board starts empty.
+	if err := s.Delete(ctx, "b1"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Updates(ctx, "b1"); len(got) != 0 {
+		t.Errorf("deleted board has %q", got)
 	}
 }
 

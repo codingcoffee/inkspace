@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"hash/fnv"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -223,7 +224,7 @@ func (s *Server) refuse(ws *wsConn, docID string, err error) {
 func (s *Server) serve(ws *wsConn, docID string, access Access) {
 	c := &client{
 		ws: ws, docID: docID, user: access.User, canWrite: access.CanWrite,
-		clocks: map[uint64]uint64{},
+		clocks: map[uint64]uint64{}, owned: map[uint64]bool{},
 	}
 	session := map[string]any{"docId": docID, "readOnly": !c.canWrite, "canComment": c.canWrite || access.CanComment}
 	if access.User.ID != "" {
@@ -234,6 +235,9 @@ func (s *Server) serve(ws *wsConn, docID string, access Access) {
 
 	b, err := s.join(c)
 	if err != nil {
+		if b != nil {
+			s.leave(b, c)
+		}
 		if errors.Is(err, ErrNotFound) {
 			ws.close(4404, "board deleted")
 		} else {
@@ -273,26 +277,18 @@ func (s *Server) serve(ws *wsConn, docID string, access Access) {
 // join adds c to its board, loading the board first if nobody has it open.
 func (s *Server) join(c *client) (*board, error) {
 	s.mu.Lock()
-	b := s.boards[c.docID]
-	if b == nil {
-		b = &board{id: c.docID, clients: map[*client]struct{}{}}
-		s.boards[c.docID] = b
-	}
-	b.refs++
 	s.clients[c] = struct{}{}
 	s.mu.Unlock()
-
-	b.loadOnce.Do(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), s.opts.StorageTimeout)
-		defer cancel()
-		b.updates, b.loadErr = s.opts.Storage.Load(ctx, b.id)
-	})
+	b, err := s.open(c.docID)
+	if err != nil {
+		s.mu.Lock()
+		delete(s.clients, c)
+		s.mu.Unlock()
+		return nil, err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	switch {
-	case b.loadErr != nil:
-		return b, b.loadErr
-	case b.deleted:
+	if b.deleted {
 		return b, ErrNotFound
 	}
 	b.clients[c] = struct{}{}
@@ -302,12 +298,9 @@ func (s *Server) join(c *client) (*board, error) {
 func (s *Server) leave(b *board, c *client) {
 	s.mu.Lock()
 	delete(s.clients, c)
-	b.refs--
-	if b.refs == 0 && s.boards[b.id] == b {
-		delete(s.boards, b.id) // the next person to open it loads it again
-	}
-	s.mu.Unlock() // before waiting for the board, which may be busy storing
-	b.mu.Lock()
+	s.mu.Unlock()
+	s.release(b) // the last one out unloads it; the next person to open it loads it again
+	b.mu.Lock()  // after releasing Server.mu: the board may be busy storing
 	defer b.mu.Unlock()
 	if _, ok := b.clients[c]; !ok {
 		return
@@ -324,6 +317,146 @@ func (s *Server) leave(b *board, c *client) {
 		}
 		b.broadcast(c, appendBytes(appendUint(nil, msgAwareness), update))
 	}
+}
+
+// open returns a board, loaded, with a reference held; call release when done.
+func (s *Server) open(docID string) (*board, error) {
+	s.mu.Lock()
+	b := s.boards[docID]
+	if b == nil {
+		b = &board{id: docID, clients: map[*client]struct{}{}}
+		s.boards[docID] = b
+	}
+	b.refs++
+	s.mu.Unlock()
+	b.loadOnce.Do(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), s.opts.StorageTimeout)
+		defer cancel()
+		b.updates, b.loadErr = s.opts.Storage.Load(ctx, b.id)
+	})
+	if b.loadErr != nil {
+		s.release(b)
+		return nil, b.loadErr
+	}
+	return b, nil
+}
+
+func (s *Server) release(b *board) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b.refs--
+	if b.refs == 0 && s.boards[b.id] == b {
+		delete(s.boards, b.id)
+	}
+}
+
+// Updates returns a board's current Yjs updates, oldest first: what a browser
+// opening it now would receive. Use them to read the board on the server, e.g.
+// with the github.com/codingcoffee/inkspace/go/engine module.
+func (s *Server) Updates(ctx context.Context, docID string) ([][]byte, error) {
+	b, err := s.open(docID)
+	if err != nil {
+		return nil, err
+	}
+	defer s.release(b)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.deleted {
+		return nil, ErrNotFound
+	}
+	return append([][]byte(nil), b.updates...), nil
+}
+
+// Edit changes a board from the server. fn gets the board's current updates and
+// returns one Yjs update to add (or nil for no change). The update is stored, sent
+// live to everyone on the board, and reported to OnChange as made by user. fn runs
+// while the board is locked, so no edit can land in between; keep it quick.
+//
+// The github.com/codingcoffee/inkspace/go/engine module builds on this to apply
+// agent operations and Mermaid diagrams.
+func (s *Server) Edit(ctx context.Context, docID string, user User, fn func(updates [][]byte) ([]byte, error)) error {
+	b, err := s.open(docID)
+	if err != nil {
+		return err
+	}
+	defer s.release(b)
+	changed, err := func() (bool, error) {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if b.deleted {
+			return false, ErrNotFound
+		}
+		update, err := fn(append([][]byte(nil), b.updates...))
+		if err != nil || len(update) == 0 || isEmptyUpdate(update) {
+			return false, err
+		}
+		ctx, cancel := context.WithTimeout(ctx, s.opts.StorageTimeout)
+		defer cancel()
+		if err := s.opts.Storage.Append(ctx, b.id, update); err != nil {
+			return false, err
+		}
+		b.updates = append(b.updates, update)
+		b.broadcast(nil, appendBytes([]byte{msgSync, syncUpdate}, update))
+		return true, nil
+	}()
+	if changed && s.opts.OnChange != nil {
+		s.opts.OnChange(docID, user)
+	}
+	return err
+}
+
+// Announce shows a presence that isn't a browser's, such as an agent's cursor, to
+// everyone who has the board open, for ttl (30 seconds if 0). key names it, e.g.
+// "agent:assistant": announcing the same key again moves it. state is presence
+// JSON as the browser SDK uses it, e.g.
+//
+//	{"user":{"id":"agent:assistant","name":"Assistant","isAgent":true},"pageId":"page:main","cursor":{"x":120,"y":80}}
+//
+// Nothing happens if nobody has the board open.
+func (s *Server) Announce(docID, key string, state []byte, ttl time.Duration) {
+	if ttl <= 0 {
+		ttl = 30 * time.Second
+	}
+	s.mu.Lock()
+	b := s.boards[docID]
+	s.mu.Unlock()
+	if b == nil || len(state) == 0 {
+		return
+	}
+	h := fnv.New32a()
+	h.Write([]byte(key))
+	id := uint64(h.Sum32())
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.deleted || b.presenceOwner(id) != nil {
+		return
+	}
+	if b.announced == nil {
+		b.announced = map[uint64]*announcement{}
+	}
+	a := b.announced[id]
+	if a == nil {
+		a = &announcement{}
+		b.announced[id] = a
+	} else {
+		a.timer.Stop()
+	}
+	a.clock++
+	a.state = append([]byte(nil), state...)
+	b.broadcast(nil, presenceMsg(id, a.clock, a.state))
+	a.timer = time.AfterFunc(ttl, func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if b.announced[id] != a {
+			return
+		}
+		delete(b.announced, id)
+		b.broadcast(nil, presenceMsg(id, a.clock+1, []byte("null")))
+	})
+}
+
+func presenceMsg(id, clock uint64, state []byte) []byte {
+	return appendBytes([]byte{msgAwareness}, appendBytes(appendUint(appendUint(appendUint(nil, 1), id), clock), state))
 }
 
 // Disconnect closes every connection to a board. The browsers reconnect at once

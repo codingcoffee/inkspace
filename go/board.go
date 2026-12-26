@@ -1,9 +1,17 @@
 package inkspace
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"sync"
+	"time"
 )
+
+// maxPresenceIDs caps the presence (awareness) client ids one connection may speak
+// for. The provider uses one per board; the cap only stops a client from making the
+// server remember unbounded ids.
+const maxPresenceIDs = 16
 
 // A board is loaded while anyone has it open. Its mutex serializes everything that
 // happens on it, so updates are stored in the order they are forwarded.
@@ -20,6 +28,15 @@ type board struct {
 	compactions int      // bumped on every compaction, so stale marks can be spotted
 	deleted     bool
 	clients     map[*client]struct{}
+	announced   map[uint64]*announcement // presence the server shows itself, by client id
+}
+
+// announcement is a presence shown by the server rather than a browser, such as an
+// agent's cursor (Server.Announce).
+type announcement struct {
+	clock uint64
+	state []byte
+	timer *time.Timer
 }
 
 type client struct {
@@ -35,6 +52,7 @@ type client struct {
 	markCompactions int
 	received        uint64            // step 2 and update frames received, for "saved"
 	clocks          map[uint64]uint64 // awareness client id -> latest clock seen here
+	owned           map[uint64]bool   // awareness client ids this connection has claimed
 }
 
 func (b *board) broadcast(from *client, msg []byte) {
@@ -79,11 +97,22 @@ func (b *board) handle(s *Server, c *client, msg []byte) (changed bool, err erro
 			c.ws.sendBinary(appendUint(appendUint(nil, msgSaved), c.received))
 		}
 	case msgAwareness:
-		b.broadcast(c, msg)
-		c.rememberClocks(d.bytes())
+		update := b.ownPresence(c, d.bytes())
+		if update == nil {
+			return false, nil
+		}
+		b.broadcast(c, appendBytes([]byte{msgAwareness}, update))
+		c.rememberClocks(update)
 	case msgQueryAwareness:
 		// The others answer with their presence, which is relayed back as awareness.
 		b.broadcast(c, msg)
+		if len(b.announced) > 0 {
+			update := appendUint(nil, uint64(len(b.announced)))
+			for id, a := range b.announced {
+				update = appendBytes(appendUint(appendUint(update, id), a.clock), a.state)
+			}
+			c.ws.sendBinary(appendBytes([]byte{msgAwareness}, update))
+		}
 	}
 	return changed, nil // unknown message types are ignored
 }
@@ -142,6 +171,80 @@ func (b *board) store(s *Server, c *client, kind uint64, update, msg []byte) err
 	}
 	b.broadcast(c, msg)
 	return nil
+}
+
+// ownPresence filters a presence (awareness) update from c before it is relayed:
+// it drops entries for client ids another connection on the board has claimed, and
+// for a signed-in user it sets the state's user id and name (and colour, if the
+// app gave one) to the ones Authorize returned, so nobody can show up under someone
+// else's name. It returns nil if nothing is left.
+func (b *board) ownPresence(c *client, update []byte) []byte {
+	d := decoder{buf: update}
+	n := d.uint()
+	if d.bad {
+		return nil
+	}
+	var out []byte
+	kept := uint64(0)
+	for ; n > 0; n-- {
+		id, clock, state := d.uint(), d.uint(), d.bytes()
+		if d.bad {
+			return nil
+		}
+		if !c.owned[id] {
+			if len(c.owned) >= maxPresenceIDs || b.presenceOwner(id) != nil || b.announced[id] != nil {
+				continue
+			}
+			c.owned[id] = true
+		}
+		if c.user.ID != "" && string(state) != "null" {
+			var ok bool
+			if state, ok = withUser(state, c.user); !ok {
+				continue
+			}
+		}
+		out = appendUint(out, id)
+		out = appendUint(out, clock)
+		out = appendBytes(out, state)
+		kept++
+	}
+	if kept == 0 {
+		return nil
+	}
+	return append(appendUint(nil, kept), out...)
+}
+
+// presenceOwner returns the connection on the board that claimed a presence id.
+func (b *board) presenceOwner(id uint64) *client {
+	for other := range b.clients {
+		if other.owned[id] {
+			return other
+		}
+	}
+	return nil
+}
+
+// withUser sets state.user.id and .name (and .color when given) in a presence
+// state, keeping its other fields. It reports false for a state that isn't a JSON
+// object.
+func withUser(state []byte, u User) ([]byte, bool) {
+	dec := json.NewDecoder(bytes.NewReader(state))
+	dec.UseNumber()
+	var parsed map[string]any
+	if err := dec.Decode(&parsed); err != nil || parsed == nil {
+		return nil, false
+	}
+	user, _ := parsed["user"].(map[string]any)
+	if user == nil {
+		user = map[string]any{}
+	}
+	user["id"], user["name"] = u.ID, u.Name
+	if u.Color != "" {
+		user["color"] = u.Color
+	}
+	parsed["user"] = user
+	out, err := json.Marshal(parsed)
+	return out, err == nil
 }
 
 // rememberClocks records the latest clock of each awareness client id this
