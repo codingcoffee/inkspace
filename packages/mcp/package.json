@@ -1,6 +1,6 @@
 {
   "name": "@inkspace/mcp",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Model Context Protocol server for inkspace canvases: lets AI agents read and edit documents.",
   "keywords": [
     "inkspace",
