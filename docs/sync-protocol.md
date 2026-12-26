@@ -137,9 +137,11 @@ boards, _ := inkspace.New(inkspace.Options{
 mux.Handle("/sync/", boards)
 ```
 
-It handles the whole protocol below: sync, presence, the saved signal, read-only access
-and compaction. It can also close a board's connections when access changes, and delete
-boards. Its [guide](../go/README.md) covers comments, storage, shutdown and running more
+It handles the whole protocol below: sync, presence (with cursor names checked against
+the signed-in user), the saved signal, read-only access and compaction. It can also close
+a board's connections when access changes, and delete boards. Its `engine` module reads
+boards and applies agent operations and Mermaid diagrams on the server, for an AI
+assistant. Its [guide](../go/README.md) covers comments, storage, shutdown and running more
 than one instance.
 
 ## The wire protocol

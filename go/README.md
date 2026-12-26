@@ -18,6 +18,9 @@ go get github.com/codingcoffee/inkspace/go
 - **The whole protocol.** Live sync, cursors and presence, the "saved" signal,
   read-only access, reconnects and storage compaction.
 - **No dependencies.** It uses only the standard library, Go 1.22 or newer.
+- **An AI assistant on the server.** The optional [engine](#reading-and-editing-boards-from-go)
+  module reads boards and draws on them: agent operations and Mermaid diagrams, live
+  for everyone watching.
 
 ## Quick start
 
@@ -117,7 +120,9 @@ func asUser(u *User) inkspace.User {
   other error is treated as a server error: the browser gets code 1011 and tries again
   later.
 - **Users.** The browser takes on the `User` you return. Cursors and new comments show
-  the name your app knows, not one someone typed in.
+  the name your app knows, not one someone typed in. The server enforces it for
+  cursors: whatever a browser sends, a signed-in person's cursor carries their own id
+  and name, and nobody can take over someone else's cursor.
 - **Read-only.** Without `CanWrite`, a person sees every change live, and their own
   edits are ignored.
 - **Tokens instead of cookies.** Browsers can't set headers on a WebSocket. Pass a
@@ -179,12 +184,111 @@ case "commenter":
 	return inkspace.Access{User: asUser(user), CanComment: true}, nil
 ```
 
+If your backend has rules of its own about deleting, add `canDelete` to the adapter.
+The canvas then hides the delete buttons your backend would refuse (it can only hide
+buttons, never show more than a person's role allows):
+
+```ts
+canDelete: (thread, message) =>
+  message ? message.authorId === me.id || iModerate : thread.messages.every((m) => m.authorId === me.id),
+```
+
+`message` is set for a single message's button, and left out for the button that
+deletes the whole thread.
+
 Only grant `CanComment` when you use the adapter. Without it, a read-only person's
 comments would go into the board, where the server ignores them like any other edit.
 
 The server doesn't decode board contents, so it can't check who wrote a comment stored
 in the board. If authorship matters (it usually does in a team tool), use the adapter.
 Your endpoints then decide who may post, edit or resolve what.
+
+## Reading and editing boards from Go
+
+An assistant in your app needs to read a board and draw on it. The
+[engine](engine) module does that on the server: it describes a board for an AI
+model, applies inkspace operations (create, connect, layout, …) and imports Mermaid
+diagrams. Its edits are stored and appear live for everyone who has the board open,
+with the agent's cursor showing where it worked.
+
+```sh
+go get github.com/codingcoffee/inkspace/go/engine
+```
+
+```go
+import "github.com/codingcoffee/inkspace/go/engine"
+
+eng, err := engine.New(engine.Options{})
+if err != nil {
+	log.Fatal(err)
+}
+assistant := engine.Boards{Server: boards, Engine: eng} // boards is your *inkspace.Server
+
+// What's on the board, as text for the model (or "json", "markdown", "mermaid").
+text, err := assistant.Read(ctx, boardID, engine.ReadOptions{})
+
+// The model's tool call: a JSON array of operations.
+opts := engine.ApplyOptions{Agent: "Assistant", User: inkspace.User{ID: user.ID, Name: user.Name}}
+res, err := assistant.Apply(ctx, boardID, []byte(`[
+  {"op": "create", "shape": {"id": "$api", "type": "rect", "text": "API"}},
+  {"op": "create", "shape": {"id": "$db", "type": "ellipse", "text": "Postgres"}},
+  {"op": "connect", "from": "$api", "to": "$db", "label": "reads"},
+  {"op": "layout"}
+]`), opts)
+if err == nil && !res.OK {
+	// Nothing changed; res.Errors says which op was wrong and why. Give it back to the model.
+}
+
+// Or a whole diagram at once.
+res, err = assistant.ImportMermaid(ctx, boardID, "flowchart LR\n  web --> api --> db[(Postgres)]",
+	engine.MermaidOptions{ApplyOptions: opts})
+```
+
+The operations are the ones the Bun server, MCP tools and the browser's `editor.agent`
+take. [docs/agents.md](../docs/agents.md) lists them, with the JSON Schema to give the
+model as a tool.
+
+- **Read options.** `Page` picks a page by id or name. `IDs` limits the result to some
+  shapes, with their full text. If your app keeps comments itself, pass its threads
+  as `Threads` (a JSON array of `CommentThread`), so the model sees the discussion.
+  `NoComments` leaves comments out.
+- **Comments are refused.** `comment`, `reply` and `resolve` ops are rejected unless
+  you set `AllowComments`, because apps that store comments themselves should create
+  them through their own backend. With `AllowComments`, the author shows as
+  "Assistant (via Ada)".
+- **Results and errors.** If any op in a batch is invalid, nothing changes:
+  `res.OK` is false and `res.Errors` explains, which is what the model needs to try
+  again. Go errors are for everything else: `*engine.ScriptError` for input the model
+  can't use (an unknown page, Mermaid it can't parse), `engine.ErrTimeout`,
+  `engine.ErrTooLarge`, storage failures and `inkspace.ErrNotFound`.
+- **Without a sync server.** `Engine.Read`, `Engine.Apply` and
+  `Engine.ImportMermaid` work on a board's Yjs updates directly and return the edit as
+  one update, for apps that store boards their own way.
+
+### How it runs
+
+The engine runs the inkspace model (the browser's own code, built into the module) in
+[goja](https://github.com/dop251/goja), a JavaScript engine written in Go, so there's no
+cgo and no separate process. It is its own Go module, so only apps that import it get
+goja and its dependencies (`dlclark/regexp2`, `go-sourcemap/sourcemap`,
+`golang.org/x/text`, `google/pprof`). It needs Go 1.26 or newer, as goja does; the main
+package still works with 1.22.
+
+It only ever runs that bundled code: boards, ops and Mermaid source go in as data, and
+nothing your users send is run as code. The script can't reach files, the network,
+timers or anything else in your process. It gets random bytes for ids and nothing else.
+
+| Option | Default | |
+| --- | --- | --- |
+| `Runtimes` | CPUs, at most 4 | Calls that can run at once. Others wait. |
+| `Timeout` | 10 s | A call that runs longer is stopped, and its runtime thrown away. |
+| `MaxInput` | 4 MiB | Largest ops, Mermaid source or threads accepted. |
+
+Each call starts from a fresh copy of the board, so nothing carries over between calls
+or boards. A batch takes milliseconds; the timeout is there for pathological input.
+
+`Read` returns what people wrote on the board. When you pass it to a model, treat it
+like any other user content: it can contain instructions meant to mislead the model.
 
 ## Storage
 
@@ -228,6 +332,16 @@ boards.Delete(ctx, boardID)       // when the board (or its task) is deleted
   and `Authorize` runs again with the new permissions.
 - `Delete` removes the board from storage and closes its connections with 4404. The
   browsers stop reconnecting, so they don't upload their copy of the board again.
+
+### Server-side edits without the engine
+
+The engine is built on three methods you can use directly:
+
+- `Updates(ctx, boardID)` returns a board's current Yjs updates.
+- `Edit(ctx, boardID, user, fn)` calls `fn` with the current updates, while the board
+  is locked. The Yjs update it returns is stored and sent live to everyone on the board.
+- `Announce(boardID, key, state, ttl)` shows a cursor that isn't a browser's, such as an
+  agent's, to everyone who has the board open.
 
 ### Knowing when a board changes
 
