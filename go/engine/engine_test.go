@@ -211,6 +211,71 @@ func TestTimeout(t *testing.T) {
 	}
 }
 
+// A regular expression that runs long can't be interrupted, so the timeout doesn't
+// cover it: the bundle's patterns must stay linear. These inputs took cubic or
+// quadratic time before (minutes, or forever, at these sizes).
+func TestHostileInputIsFast(t *testing.T) {
+	const n = 256 << 10
+	const t0 = 180_000 // shape text is capped at 200,000 characters
+	text := func(s string) string { b, _ := json.Marshal(s); return string(b) }
+	// The ops must be applied, or the slow code never runs.
+	applied := func(edit Edit, err error) error {
+		if err == nil && !edit.Result.OK {
+			return fmt.Errorf("not applied: %+v", edit.Result.Errors)
+		}
+		return err
+	}
+	cases := []struct {
+		name string
+		run  func(e *Engine) error
+	}{
+		{"mermaid edge label of spaces", func(e *Engine) error {
+			_, err := e.ImportMermaid(context.Background(), nil, "flowchart LR\nA -- "+strings.Repeat(" ", n)+"x", MermaidOptions{})
+			var se *ScriptError
+			if errors.As(err, &se) {
+				return nil // refusing it is fine; hanging isn't
+			}
+			return err
+		}},
+		{"unclosed highlights", func(e *Engine) error {
+			created, err := e.Apply(context.Background(), nil, []byte(`[{"op":"create","shape":{"id":"$t","type":"text","text":`+
+				text(strings.Repeat("<mark>", t0/6))+`}}]`), ApplyOptions{})
+			if err = applied(created, err); err != nil {
+				return err
+			}
+			// 30,000 matches: refused, after finding them all.
+			ops := fmt.Sprintf(`[{"op":"highlight","id":%q,"quotes":["mark"],"all":true}]`, created.Result.IDs["$t"])
+			edit, err := e.Apply(context.Background(), [][]byte{created.Update}, []byte(ops), ApplyOptions{})
+			if err == nil && (edit.Result.OK || !strings.Contains(fmt.Sprint(edit.Result.Errors), "at most 1000")) {
+				return fmt.Errorf("expected the highlight limit, got %+v", edit.Result)
+			}
+			return err
+		}},
+		{"quote across whitespace", func(e *Engine) error {
+			quote := strings.Repeat("a ", 2000) + "b"
+			return applied(e.Apply(context.Background(), nil, []byte(`[{"op":"create","shape":{"id":"$t","type":"text","text":`+
+				text(strings.Repeat("a  ", t0/3)+"b")+`}},{"op":"highlight","id":"$t","quotes":[`+text(quote)+`],"all":true}]`), ApplyOptions{}))
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEngine(t, Options{Runtimes: 1}) // a stuck call would hold the runtime
+			start := time.Now()
+			done := make(chan error, 1)
+			go func() { done <- c.run(e) }()
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Error(err)
+				}
+				t.Logf("%v", time.Since(start).Round(time.Millisecond))
+			case <-time.After(5 * time.Second * slowdown):
+				t.Errorf("still running after %v", 5*time.Second*slowdown)
+			}
+		})
+	}
+}
+
 func TestConcurrentCalls(t *testing.T) {
 	e := newEngine(t, Options{Runtimes: 2})
 	var wg sync.WaitGroup

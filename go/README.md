@@ -287,6 +287,11 @@ timers or anything else in your process. It gets random bytes for ids and nothin
 Each call starts from a fresh copy of the board, so nothing carries over between calls
 or boards. A batch takes milliseconds; the timeout is there for pathological input.
 
+The timeout can't stop a regular expression halfway through a match, because goja
+runs them all on a backtracking engine. So the bundle's patterns are written to run in
+linear time, and a test runs every one of them against input crafted to make them
+backtrack. A pattern that slows down fails the build.
+
 `Read` returns what people wrote on the board. When you pass it to a model, treat it
 like any other user content: it can contain instructions meant to mislead the model.
 
