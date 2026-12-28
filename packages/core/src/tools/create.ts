@@ -220,7 +220,7 @@ export class DrawTool implements Tool {
       y: info.point.y,
       w: 1,
       h: 1,
-      props: { ...ed.stylesFor('draw'), highlighter: this.highlighter, points: this.points },
+      props: { ...ed.stylesFor('draw'), highlighter: this.highlighter, points: [...this.points] },
     })
     this.id_ = s.id
   }

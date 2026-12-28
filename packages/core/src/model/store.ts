@@ -411,10 +411,10 @@ export class InkspaceStore extends Emitter<StoreEvents> {
         const y = new Y.Map<any>()
         for (const k of SHAPE_SCALAR_KEYS) y.set(k, s[k])
         const props = new Y.Map<any>()
-        for (const [k, v] of Object.entries(s.props)) props.set(k, v)
+        for (const [k, v] of Object.entries(s.props)) props.set(k, owned(v))
         y.set('props', props)
         y.set('text', new Y.Text(s.text))
-        y.set('meta', s.meta)
+        y.set('meta', owned(s.meta))
         this.shapesMap.set(s.id, y)
         this.refresh(s.id)
       }
@@ -437,12 +437,12 @@ export class InkspaceStore extends Emitter<StoreEvents> {
             const props = y.get('props') as Y.Map<any>
             for (const [pk, pv] of Object.entries(v as Record<string, unknown>)) {
               if (pv === undefined) props.delete(pk)
-              else if (!shallowSame(props.get(pk), pv)) props.set(pk, pv)
+              else if (!shallowSame(props.get(pk), pv)) props.set(pk, owned(pv))
             }
           } else if (k === 'text') {
             writeText(y.get('text'), v as string)
           } else if (y.get(k) !== v) {
-            y.set(k, v)
+            y.set(k, owned(v))
           }
         }
         this.refresh(id)
@@ -657,6 +657,15 @@ export function writeText(t: Y.Text, next: string) {
   const { index, remove, insert } = simpleDiff(prev, next)
   if (remove) t.delete(index, remove)
   if (insert) t.insert(index, insert)
+}
+
+/**
+ * A copy of an array or object before it goes into a Y.Map. Yjs keeps the caller's
+ * value locally, so a caller that later changes it in place would change the stored
+ * value too, and the next update would compare equal and never reach other clients.
+ */
+function owned<T>(v: T): T {
+  return v !== null && typeof v === 'object' && !(v instanceof Y.AbstractType) ? structuredClone(v) : v
 }
 
 function shallowSame(a: unknown, b: unknown) {

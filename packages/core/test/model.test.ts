@@ -85,6 +85,21 @@ describe('store', () => {
     expect(b.getShape(s.id)!.text).toBe('# Hello world')
   })
 
+  test('a value changed in place after it was written still syncs when written again', () => {
+    // The pen tool keeps pushing to the array it created the stroke with. A stroke
+    // drawn down and to the right never re-bases its points, so the update carries
+    // the same numbers as that array.
+    // Peers and the server only ever see the incremental updates.
+    const a = new InkspaceStore()
+    const b = new InkspaceStore(new Y.Doc())
+    a.ydoc.on('update', (u: Uint8Array) => Y.applyUpdate(b.ydoc, u))
+    const points = [0, 0, 0.5]
+    const s = a.createShape({ type: 'draw', props: { points } })
+    points.push(40, 30, 0.5, 80, 60, 0.5)
+    a.updateShape(s.id, { w: 80, h: 60, props: { points: [...points] } })
+    expect(b.getShape(s.id)!.props.points).toEqual([0, 0, 0.5, 40, 30, 0.5, 80, 60, 0.5])
+  })
+
   test('concurrent prop edits on different keys both survive', () => {
     const a = new InkspaceStore()
     const s = a.createShape({ type: 'rect' })
