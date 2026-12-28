@@ -288,6 +288,8 @@ const docUtil: ShapeUtil = {
     const card = q(el, '.inkspace-doc')
     const color = shape.props.color as Color
     card.style.setProperty('--doc-accent', color === 'white' || color === 'black' ? 'transparent' : colorVar(color))
+    // Docs made before they had a font keep the UI's sans.
+    card.style.fontFamily = FONT_FAMILY[shape.props.font as keyof typeof FONT_FAMILY] ?? ''
     const body = q(el, '.inkspace-doc-body')
     setMarkdown(body, shape.text, true)
     body.classList.toggle('is-empty', !shape.text.trim())
@@ -297,7 +299,7 @@ const docUtil: ShapeUtil = {
   toSvg(shape, ctx) {
     const html = renderMarkdown(shape.text)
     return `<rect width="${shape.w}" height="${shape.h}" rx="12" fill="${ctx.theme.ui.docFill}" stroke="${ctx.theme.ui.panelBorder}"/>` +
-      `<foreignObject x="0" y="0" width="${shape.w}" height="${shape.h}"><div xmlns="http://www.w3.org/1999/xhtml" class="inkspace-export-doc" style="padding:20px 24px;font:15px/1.6 ${xml(ctx.theme.fonts.sans)};color:${ctx.theme.ui.text};overflow:hidden;height:100%;box-sizing:border-box">${html}</div></foreignObject>`
+      `<foreignObject x="0" y="0" width="${shape.w}" height="${shape.h}"><div xmlns="http://www.w3.org/1999/xhtml" class="inkspace-export-doc" style="padding:20px 24px;font:15px/1.6 ${xml(ctx.theme.fonts[(shape.props.font as keyof typeof FONT_FAMILY) ?? 'sans'] ?? ctx.theme.fonts.sans)};color:${ctx.theme.ui.text};overflow:hidden;height:100%;box-sizing:border-box">${html}</div></foreignObject>`
   },
   minSize: { w: 160, h: 80 },
 }

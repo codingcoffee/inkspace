@@ -32,7 +32,7 @@ import { Renderer } from './renderer'
 import { locateText } from './text-locate'
 import { platformKeys, type Shortcut } from './shortcuts'
 import { INKSPACE_CSS } from './styles.css'
-import { INKSPACE_FONT_CSS } from '../shapes/hand-font'
+import { HAND_FONT_FAMILY, INKSPACE_FONT_CSS } from '../shapes/hand-font'
 import { createTools, type Tool, type ToolId } from '../tools'
 
 export interface Camera {
@@ -1460,4 +1460,6 @@ function injectFont() {
   style.dataset.inkspaceFont = ''
   style.textContent = INKSPACE_FONT_CSS
   document.head.prepend(style)
+  // It's the default font: start loading it now, so the first text people type is measured with it.
+  void document.fonts?.load(`500 16px '${HAND_FONT_FAMILY}'`).catch(() => {})
 }

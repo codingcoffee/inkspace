@@ -63,7 +63,7 @@ export interface GeoProps {
 }
 export interface TextProps { color: Color; size: Size; font: Font; align: Align; autoSize: boolean }
 export interface StickyProps { color: Color; size: Size; font: Font; align: Align }
-export interface DocProps { color: Color }
+export interface DocProps { color: Color; font: Font }
 export interface ArrowProps {
   start: Terminal
   end: Terminal
@@ -183,7 +183,7 @@ export const SCHEMA_VERSION = 1
 // ---------------------------------------------------------------------------
 
 const geoDefaults = (): GeoProps => ({
-  color: 'black', fill: 'none', dash: 'solid', size: 'm', font: 'sans', align: 'middle', valign: 'middle', style: 'clean',
+  color: 'black', fill: 'none', dash: 'solid', size: 'm', font: 'hand', align: 'middle', valign: 'middle', style: 'clean',
 })
 
 export const DEFAULT_PROPS: { [K in BuiltinShapeType]: () => ShapePropsMap[K] } = {
@@ -193,17 +193,17 @@ export const DEFAULT_PROPS: { [K in BuiltinShapeType]: () => ShapePropsMap[K] } 
   triangle: geoDefaults,
   hexagon: geoDefaults,
   cylinder: geoDefaults,
-  text: () => ({ color: 'black', size: 'm', font: 'sans', align: 'start', autoSize: true }),
-  sticky: () => ({ color: 'yellow', size: 'm', font: 'sans', align: 'start' }),
-  doc: () => ({ color: 'white' }),
+  text: () => ({ color: 'black', size: 'm', font: 'hand', align: 'start', autoSize: true }),
+  sticky: () => ({ color: 'yellow', size: 'm', font: 'hand', align: 'start' }),
+  doc: () => ({ color: 'white', font: 'hand' }),
   arrow: () => ({
     start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, route: 'straight', bend: 0,
-    startHead: 'none', endHead: 'arrow', color: 'black', dash: 'solid', size: 'm', font: 'sans', style: 'clean',
+    startHead: 'none', endHead: 'arrow', color: 'black', dash: 'solid', size: 'm', font: 'hand', style: 'clean',
   }),
   draw: () => ({ points: [], color: 'black', size: 'm', dash: 'solid', fill: 'none', closed: false, highlighter: false }),
   frame: () => ({ name: 'Frame', color: 'grey' }),
   image: () => ({ src: '', alt: '' }),
-  node: () => ({ icon: 'server', color: 'blue', fill: 'semi', size: 'm', font: 'sans', style: 'clean' }),
+  node: () => ({ icon: 'server', color: 'blue', fill: 'semi', size: 'm', font: 'hand', style: 'clean' }),
   embed: () => ({ url: '' }),
   group: () => ({}),
 }
@@ -276,7 +276,7 @@ export const PROPS_SCHEMAS: Record<BuiltinShapeType, JSONSchema> = {
     type: 'object', additionalProperties: false,
     properties: { color: e(COLORS), size: e(SIZES), font: e(FONTS), align: e(ALIGNS) },
   },
-  doc: { type: 'object', additionalProperties: false, properties: { color: e(COLORS) } },
+  doc: { type: 'object', additionalProperties: false, properties: { color: e(COLORS), font: e(FONTS) } },
   arrow: {
     type: 'object', additionalProperties: false,
     properties: {

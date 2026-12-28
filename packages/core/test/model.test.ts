@@ -355,3 +355,13 @@ test('the hand font is built in and comes first', async () => {
   expect(INKSPACE_FONT_CSS).toContain('data:font/woff2;base64,')
   for (const theme of Object.values(THEMES)) expect(theme.fonts.hand.startsWith(`'${HAND_FONT_FAMILY}'`)).toBe(true)
 })
+
+test('shapes with text default to the hand font, and doc cards take a font', () => {
+  const store = new InkspaceStore()
+  for (const type of ['rect', 'text', 'sticky', 'doc', 'arrow', 'node'] as const) {
+    expect(store.createShape({ type }).props.font).toBe('hand')
+  }
+  const result = applyOps(store, [{ op: 'create', shape: { id: '$d', type: 'doc', text: '# Notes', props: { font: 'serif' } } }])
+  expect(result.errors).toEqual([])
+  expect(store.getShape(result.ids.$d!)!.props.font).toBe('serif')
+})

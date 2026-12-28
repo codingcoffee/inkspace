@@ -56,7 +56,7 @@ Agents mark what they create with `meta.source`, for example
 | `rect` `ellipse` `diamond` `triangle` `hexagon` `cylinder` | Geometric shape with a label | `color fill dash size font align valign style` |
 | `text` | Free text | `color size font align autoSize` |
 | `sticky` | Sticky note | `color size font align` |
-| `doc` | Markdown document card (headings, lists, checklists, code, tables) | `color` |
+| `doc` | Markdown document card (headings, lists, checklists, code, tables) | `color font` |
 | `arrow` | Connector; either end can be bound to a shape | `start end route bend startHead endHead color dash size font style` |
 | `draw` | Freehand stroke or highlighter | `points color size dash fill closed highlighter` |
 | `frame` | Named area that contains shapes; frames are slides in presentation mode | `name color` |
@@ -71,7 +71,7 @@ Style values:
 - `fill`: `none semi solid pattern`
 - `dash`: `solid dashed dotted`
 - `size`: `s m l xl`
-- `font`: `sans serif mono hand`
+- `font`: `sans serif mono hand` (default `hand`)
 - `style`: `clean sketch` (sketch is a hand-drawn look)
 - `route`: `straight curve elbow`
 - arrowheads: `none arrow triangle dot diamond bar`

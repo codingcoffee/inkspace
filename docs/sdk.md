@@ -105,7 +105,7 @@ With `themeMenu: false`, inkspace also stops restoring the theme people picked b
 (`rememberTheme` defaults to off), so your app's theme applies. Set the theme yourself
 with `editor.setTheme('dark')`.
 
-The "hand" font style uses Caveat, built into `@inkspace/core` (SIL Open Font License),
+The "hand" font style is the default for every shape with text, doc cards included. It uses Caveat, built into `@inkspace/core` (SIL Open Font License),
 so it looks handwritten on every machine. Use another typeface by setting the
 `--inkspace-font-hand` CSS variable, or `fonts.hand` in a theme object.
 
