@@ -134,6 +134,10 @@ func (e *Engine) newVM() (*vm, error) {
 // run calls fn with a runtime, under the time limit, and turns script errors,
 // interrupts and panics into Go errors.
 func (e *Engine) run(ctx context.Context, fn func(*vm) error) (err error) {
+	// select picks at random when both cases are ready, so check this first.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	select {
 	case e.slots <- struct{}{}:
 	case <-ctx.Done():
@@ -153,8 +157,11 @@ func (e *Engine) run(ctx context.Context, fn func(*vm) error) (err error) {
 	timer := time.AfterFunc(e.opts.Timeout, func() { v.rt.Interrupt(ErrTimeout) })
 	stop := context.AfterFunc(ctx, func() { v.rt.Interrupt(ctx.Err()) })
 	defer func() {
-		timer.Stop()
-		stop()
+		// A false return means the interrupt has fired or is about to, from another
+		// goroutine, possibly after ClearInterrupt: don't hand that runtime out again.
+		if !timer.Stop() || !stop() {
+			reuse = false
+		}
 		if r := recover(); r != nil {
 			err, reuse = fmt.Errorf("inkspace engine: %v", r), false
 		}
