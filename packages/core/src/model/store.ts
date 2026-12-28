@@ -665,7 +665,12 @@ export function writeText(t: Y.Text, next: string) {
  * value too, and the next update would compare equal and never reach other clients.
  */
 function owned<T>(v: T): T {
-  return v !== null && typeof v === 'object' && !(v instanceof Y.AbstractType) ? structuredClone(v) : v
+  if (v === null || typeof v !== 'object' || v instanceof Y.AbstractType || v instanceof Uint8Array) return v
+  // Not structuredClone: the Go engine's runtime (goja) doesn't have it.
+  if (Array.isArray(v)) return v.map(owned) as T
+  const out: Record<string, unknown> = {}
+  for (const [k, x] of Object.entries(v)) out[k] = owned(x)
+  return out as T
 }
 
 function shallowSame(a: unknown, b: unknown) {
