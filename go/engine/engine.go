@@ -281,6 +281,11 @@ type ApplyOptions struct {
 	// AllowComments lets the ops add comments, replies and resolve threads. Leave it
 	// off when your app stores comments itself: such ops are then refused.
 	AllowComments bool `json:"allowComments,omitempty"`
+	// DenyOps refuses these ops, e.g. []string{"createPage"}: a batch that uses one
+	// fails with an error naming it, so an assistant can correct itself. OpsSchema and
+	// OpsGuide leave them out. ImportMermaid is refused if "create" or "connect" is
+	// denied. An unknown name is an error (see OpNames).
+	DenyOps []string `json:"denyOps,omitempty"`
 }
 
 type editOptions struct {
@@ -305,13 +310,16 @@ func (o ApplyOptions) encode(x, y *float64) ([]byte, error) {
 }
 
 // Apply works out the edit a batch of ops makes to a board, given its Yjs updates.
-// ops is a JSON array of inkspace operations (see docs/agents.md).
+// ops is a JSON array of inkspace operations: see OpsSchema and OpsGuide.
 func (e *Engine) Apply(ctx context.Context, updates [][]byte, ops []byte, opts ApplyOptions) (Edit, error) {
 	if len(ops) > e.opts.MaxInput {
 		return Edit{}, ErrTooLarge
 	}
 	if !json.Valid(ops) {
 		return Edit{}, &ScriptError{Message: "ops are not valid JSON"}
+	}
+	if err := opts.check(); err != nil {
+		return Edit{}, err
 	}
 	options, err := opts.encode(nil, nil)
 	if err != nil {
@@ -335,6 +343,9 @@ type MermaidOptions struct {
 func (e *Engine) ImportMermaid(ctx context.Context, updates [][]byte, source string, opts MermaidOptions) (Edit, error) {
 	if len(source) > e.opts.MaxInput {
 		return Edit{}, ErrTooLarge
+	}
+	if err := opts.ApplyOptions.check(); err != nil {
+		return Edit{}, err
 	}
 	options, err := opts.ApplyOptions.encode(opts.X, opts.Y)
 	if err != nil {

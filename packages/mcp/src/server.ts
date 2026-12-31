@@ -5,7 +5,7 @@
  */
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { anchorSchema, opsSchema } from '@inkspace/core/model'
+import { agentOpsSchema, anchorSchema } from '@inkspace/core/model'
 import { InkspaceApiError, type InkspaceClient } from './client'
 
 const docId = { type: 'string', description: 'Document id (see list_documents).' }
@@ -74,7 +74,7 @@ export const INKSPACE_MCP_TOOLS: ToolDef[] = [
       'New shapes can use temporary ids like "$api" that later ops in the same batch reference; the result maps them to real ids. ' +
       'Omit x/y on new shapes and finish with a layout op rather than computing coordinates. Text is markdown. ' +
       'Read the canvas first when editing existing content. Validation errors are returned with paths so you can fix and retry.',
-    inputSchema: { type: 'object', properties: { docId, page, ops: opsSchema }, required: ['docId', 'ops'] },
+    inputSchema: { type: 'object', properties: { docId, page, ops: agentOpsSchema() }, required: ['docId', 'ops'] },
     readOnly: false,
     run: (c, a) => c.applyOps(String(a.docId), Array.isArray(a.ops) ? a.ops : [], str(a.page)),
   },

@@ -20,7 +20,7 @@
  *   GET    /health
  */
 import {
-  applyOps, exportMarkdown, exportMermaid, importMermaid, layoutShapes, opsSchema, shapeSchema, toAgentContext, toAgentJSON,
+  agentOpsSchema, applyOps, exportMarkdown, exportMermaid, importMermaid, layoutShapes, opsGuide, shapeSchema, toAgentContext, toAgentJSON,
   SHAPE_TYPE_DESCRIPTIONS, validate, anchorSchema, uid, type BuiltinShapeType, type CommentAnchor, type ContextOptions, type Op,
 } from '@inkspace/core/model'
 import type { AuthUser, RouteContext } from './index'
@@ -114,7 +114,9 @@ route('GET', '/schema', async (_req, _p, ctx) => {
   await ctx.auth(null, 'read')
   const types = Object.keys(SHAPE_TYPE_DESCRIPTIONS) as BuiltinShapeType[]
   return json({
-    ops: opsSchema,
+    // The server has no live editor, so mark can't target quoted words here.
+    ops: agentOpsSchema(),
+    guide: opsGuide(),
     shapes: Object.fromEntries(types.map((t) => [t, { description: SHAPE_TYPE_DESCRIPTIONS[t], schema: shapeSchema(t) }])),
     commentAnchor: anchorSchema,
   })

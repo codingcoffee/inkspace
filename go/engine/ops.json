@@ -1,0 +1,872 @@
+{
+ "maxItems": 2000,
+ "ops": [
+  {
+   "name": "create",
+   "schema": {
+    "type": "object",
+    "description": "Create a shape. Omit x/y to auto-place (or follow with a layout op). Use id \"$name\" to reference it later in the batch.",
+    "properties": {
+     "op": {
+      "const": "create"
+     },
+     "shape": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "op",
+     "shape"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "update",
+   "schema": {
+    "type": "object",
+    "description": "Patch a shape. props are merged; text replaces the markdown text.",
+    "properties": {
+     "op": {
+      "const": "update"
+     },
+     "id": {
+      "type": "string"
+     },
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     },
+     "w": {
+      "type": "number",
+      "minimum": 0
+     },
+     "h": {
+      "type": "number",
+      "minimum": 0
+     },
+     "rotation": {
+      "type": "number"
+     },
+     "locked": {
+      "type": "boolean"
+     },
+     "parentId": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "pageId": {
+      "type": "string"
+     },
+     "index": {
+      "type": "string"
+     },
+     "props": {
+      "type": "object"
+     },
+     "text": {
+      "type": "string"
+     },
+     "meta": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "op",
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "delete",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "delete"
+     },
+     "ids": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "maxItems": 5000
+     }
+    },
+    "required": [
+     "op",
+     "ids"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "connect",
+   "schema": {
+    "type": "object",
+    "description": "Draw an arrow bound between two shapes; it follows them when they move.",
+    "properties": {
+     "op": {
+      "const": "connect"
+     },
+     "from": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string",
+      "maxLength": 2000
+     },
+     "props": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "op",
+     "from",
+     "to"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "setText",
+   "schema": {
+    "type": "object",
+    "description": "Replace all of a shape's markdown text.",
+    "properties": {
+     "op": {
+      "const": "setText"
+     },
+     "id": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 200000
+     }
+    },
+    "required": [
+     "op",
+     "id",
+     "text"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "appendText",
+   "schema": {
+    "type": "object",
+    "description": "Add markdown to the end of a shape's text, to write a long document in parts. The text is added exactly as given: start it with a blank line (\"\\n\\n\") to begin a new paragraph or section.",
+    "properties": {
+     "op": {
+      "const": "appendText"
+     },
+     "id": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200000
+     }
+    },
+    "required": [
+     "op",
+     "id",
+     "text"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "highlight",
+   "schema": {
+    "type": "object",
+    "description": "Highlight passages of a shape's text (a doc, sticky or label) like a highlighter pen, without rewriting it. Quote each passage exactly as it appears in the text (markdown source); it gets wrapped in <mark>…</mark>. Several lines or list items are highlighted line by line. A quote that appears more than once must say which: {\"quote\": \"…\", \"occurrence\": 2} (counting from the start of the text) or {\"quote\": \"…\", \"context\": \"a longer passage around it\"}; all: true highlights every occurrence. remove: true clears highlights overlapping the quotes (no quotes = all).",
+    "properties": {
+     "op": {
+      "const": "highlight"
+     },
+     "id": {
+      "type": "string"
+     },
+     "quotes": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+       "anyOf": [
+        {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 5000
+        },
+        {
+         "type": "object",
+         "properties": {
+          "quote": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 5000
+          },
+          "occurrence": {
+           "type": "integer",
+           "minimum": 1,
+           "description": "Which occurrence, counting from 1 (within context, if given)."
+          },
+          "context": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 5000,
+           "description": "A longer passage of the text that contains the quote and appears only once."
+          }
+         },
+         "required": [
+          "quote"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "remove": {
+      "type": "boolean"
+     },
+     "all": {
+      "type": "boolean",
+      "description": "Every occurrence of each quote."
+     }
+    },
+    "required": [
+     "op",
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "mark",
+   "schema": {
+    "type": "object",
+    "description": "Draw with the highlighter pen over whole shapes or an empty area, like a person marking up the board: style \"highlight\" swipes across it (default), \"underline\" under it, \"strike\" through it, \"circle\" loops around it. Targets: ids (one stroke per shape) or a page-space box. A box over a doc, sticky or text is refused: mark words with the highlight op. Creates highlighter draw shapes (color default yellow, size picked from the target).",
+    "properties": {
+     "op": {
+      "const": "mark"
+     },
+     "ids": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "maxItems": 5000
+     },
+     "box": {
+      "type": "object",
+      "properties": {
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "w": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "h": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       }
+      },
+      "required": [
+       "x",
+       "y",
+       "w",
+       "h"
+      ],
+      "additionalProperties": false
+     },
+     "style": {
+      "type": "string",
+      "enum": [
+       "highlight",
+       "underline",
+       "strike",
+       "circle"
+      ]
+     },
+     "color": {
+      "type": "string",
+      "enum": [
+       "black",
+       "grey",
+       "blue",
+       "violet",
+       "red",
+       "orange",
+       "yellow",
+       "green",
+       "teal",
+       "pink",
+       "white"
+      ]
+     },
+     "size": {
+      "type": "string",
+      "enum": [
+       "s",
+       "m",
+       "l",
+       "xl"
+      ]
+     },
+     "id": {
+      "type": "string",
+      "description": "Id (or temporary $id) for the stroke when there is a single target."
+     },
+     "pageId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "op"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "move",
+   "schema": {
+    "type": "object",
+    "description": "Move shapes by dx/dy, or so the group top-left lands on x/y.",
+    "properties": {
+     "op": {
+      "const": "move"
+     },
+     "ids": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "maxItems": 5000
+     },
+     "dx": {
+      "type": "number"
+     },
+     "dy": {
+      "type": "number"
+     },
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "op",
+     "ids"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "group",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "group"
+     },
+     "ids": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "maxItems": 5000
+     },
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "op",
+     "ids"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "ungroup",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "ungroup"
+     },
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "op",
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "reorder",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "reorder"
+     },
+     "ids": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "maxItems": 5000
+     },
+     "to": {
+      "type": "string",
+      "enum": [
+       "front",
+       "back"
+      ]
+     }
+    },
+    "required": [
+     "op",
+     "ids",
+     "to"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "layout",
+   "schema": {
+    "type": "object",
+    "description": "Auto-arrange shapes (default: all top-level non-arrow shapes on the page) using the arrows between them.",
+    "properties": {
+     "op": {
+      "const": "layout"
+     },
+     "ids": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "algorithm": {
+      "type": "string",
+      "enum": [
+       "layered",
+       "tree",
+       "mindmap",
+       "grid"
+      ]
+     },
+     "direction": {
+      "type": "string",
+      "enum": [
+       "TB",
+       "BT",
+       "LR",
+       "RL"
+      ]
+     },
+     "nodeGap": {
+      "type": "number",
+      "minimum": 0
+     },
+     "rankGap": {
+      "type": "number",
+      "minimum": 0
+     },
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "op"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "comment",
+   "schema": {
+    "type": "object",
+    "description": "Start a comment thread at a point, on a shape, or on a region.",
+    "properties": {
+     "op": {
+      "const": "comment"
+     },
+     "anchor": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "point"
+         },
+         "pageId": {
+          "type": "string"
+         },
+         "x": {
+          "type": "number"
+         },
+         "y": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kind",
+         "x",
+         "y"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "shape"
+         },
+         "shapeId": {
+          "type": "string"
+         },
+         "dx": {
+          "type": "number"
+         },
+         "dy": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kind",
+         "shapeId"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "const": "region"
+         },
+         "pageId": {
+          "type": "string"
+         },
+         "x": {
+          "type": "number"
+         },
+         "y": {
+          "type": "number"
+         },
+         "w": {
+          "type": "number"
+         },
+         "h": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kind",
+         "x",
+         "y",
+         "w",
+         "h"
+        ],
+        "additionalProperties": false
+       }
+      ]
+     },
+     "body": {
+      "type": "string",
+      "maxLength": 20000
+     }
+    },
+    "required": [
+     "op",
+     "anchor",
+     "body"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "reply",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "reply"
+     },
+     "threadId": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string",
+      "maxLength": 20000
+     }
+    },
+    "required": [
+     "op",
+     "threadId",
+     "body"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "resolve",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "resolve"
+     },
+     "threadId": {
+      "type": "string"
+     },
+     "resolved": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "op",
+     "threadId"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "createPage",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "op": {
+      "const": "createPage"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "op",
+     "name"
+    ],
+    "additionalProperties": false
+   }
+  }
+ ],
+ "guide": [
+  {
+   "ops": [],
+   "text": "Edit the board with a batch of operations: a JSON array of ops, applied all at once. If any op is invalid, nothing changes and the errors name the op (by its index in the batch), the field and the problem: fix them and send the batch again."
+  },
+  {
+   "ops": [],
+   "text": "Operations:"
+  },
+  {
+   "ops": [
+    "create"
+   ],
+   "text": "- `create` {shape: {type, id?, x?, y?, w?, h?, text?, props?, parentId?}}: add a shape. Give it an id like \"$api\" to refer to it later in the batch.",
+   "line": true
+  },
+  {
+   "ops": [
+    "update"
+   ],
+   "text": "- `update` {id, x?, y?, w?, h?, rotation?, locked?, text?, props?, parentId?, pageId?}: change a shape. props are merged; text replaces its text.",
+   "line": true
+  },
+  {
+   "ops": [
+    "delete"
+   ],
+   "text": "- `delete` {ids}: remove shapes, and anything inside them.",
+   "line": true
+  },
+  {
+   "ops": [
+    "connect"
+   ],
+   "text": "- `connect` {from, to, label?, props?}: draw an arrow bound to two shapes. It follows them when they move.",
+   "line": true
+  },
+  {
+   "ops": [
+    "setText"
+   ],
+   "text": "- `setText` {id, text}: replace all of a shape's text.",
+   "line": true
+  },
+  {
+   "ops": [
+    "appendText"
+   ],
+   "text": "- `appendText` {id, text}: add text to the end of a shape's text.",
+   "line": true
+  },
+  {
+   "ops": [
+    "highlight"
+   ],
+   "text": "- `highlight` {id, quotes, all?, remove?}: highlight passages of a shape's text, like a highlighter pen on paper.",
+   "line": true
+  },
+  {
+   "ops": [
+    "mark"
+   ],
+   "text": "- `mark` {ids | box, style?, color?}: draw a highlighter-pen stroke over whole shapes or an empty area.",
+   "line": true
+  },
+  {
+   "ops": [
+    "move"
+   ],
+   "text": "- `move` {ids, dx?, dy?, x?, y?}: move shapes by an offset, or so their top-left corner lands on x/y.",
+   "line": true
+  },
+  {
+   "ops": [
+    "group"
+   ],
+   "text": "- `group` {ids, id?}: group shapes.",
+   "line": true
+  },
+  {
+   "ops": [
+    "ungroup"
+   ],
+   "text": "- `ungroup` {id}: ungroup a group.",
+   "line": true
+  },
+  {
+   "ops": [
+    "reorder"
+   ],
+   "text": "- `reorder` {ids, to: \"front\" | \"back\"}: bring shapes to the front or send them to the back.",
+   "line": true
+  },
+  {
+   "ops": [
+    "layout"
+   ],
+   "text": "- `layout` {ids?, algorithm?: layered | tree | mindmap | grid, direction?: TB | BT | LR | RL}: arrange shapes using the arrows between them.",
+   "line": true
+  },
+  {
+   "ops": [
+    "comment"
+   ],
+   "text": "- `comment` {anchor, body}: start a comment thread.",
+   "line": true
+  },
+  {
+   "ops": [
+    "reply"
+   ],
+   "text": "- `reply` {threadId, body}: reply to a comment thread.",
+   "line": true
+  },
+  {
+   "ops": [
+    "resolve"
+   ],
+   "text": "- `resolve` {threadId, resolved?}: resolve a thread, or reopen it with resolved: false.",
+   "line": true
+  },
+  {
+   "ops": [
+    "createPage"
+   ],
+   "text": "- `createPage` {name, id?}: add a page.",
+   "line": true
+  },
+  {
+   "ops": [
+    "create",
+    "layout"
+   ],
+   "text": "Placing shapes: leave out x and y on new shapes and end the batch with a layout op over them, and inkspace arranges them. To add next to existing content, give x/y beside it (reading the board lists positions). Coordinates grow right and down."
+  },
+  {
+   "ops": [
+    "create"
+   ],
+   "text": "Shape types:\n  - rect: Rectangle with an optional markdown label\n  - ellipse: Ellipse/circle with a label\n  - diamond: Diamond (decision) with a label\n  - triangle: Triangle with a label\n  - hexagon: Hexagon with a label\n  - cylinder: Cylinder (database/storage) with a label\n  - text: Free text (markdown)\n  - sticky: Sticky note (markdown)\n  - doc: Document card: a rich markdown document placed on the canvas\n  - arrow: Arrow or line connecting points or shapes; text is its label\n  - frame: Frame/section that contains other shapes (children use parentId)\n  - image: Image from a URL\n  - node: Infrastructure node: icon + label (server, database, queue, ...)\n  - embed: Embedded web page (https only, sandboxed)\n  Infrastructure nodes take props.icon, one of: server, database, queue, cloud, user, function, bucket, globe, lock, cache, container, api, mobile, browser, cpu, key, mail, search, gear, chart."
+  },
+  {
+   "ops": [
+    "create",
+    "update",
+    "setText",
+    "appendText"
+   ],
+   "text": "Text is GitHub Flavored Markdown: headings, lists, task lists, tables, code and <mark>highlights</mark>. In doc cards a single newline does not break the line (as in a .md file), so separate paragraphs with a blank line. Keep labels short; put long writing in a doc card."
+  },
+  {
+   "ops": [
+    "appendText"
+   ],
+   "text": "Long documents: create the doc card with its first part, then add the rest with appendText, a section at a time, so no single reply has to hold the whole document. appendText adds the text exactly as given, so start each part with the blank line (\"\\n\\n\") that separates it from the text before. A shape holds at most 200,000 characters."
+  },
+  {
+   "ops": [
+    "highlight"
+   ],
+   "text": "Highlighting:\n- To emphasize passages in a doc, sticky or label (key points, things to review), use highlight with exact quotes from its text. It wraps them in <mark>…</mark> and stays on the words when the text reflows. Don't rewrite the text to add emphasis.\n- Quote the markdown exactly as it is. If the text you read was cut short, read that shape by id first to get all of it.\n- A quote that appears more than once must say which: {\"quote\": \"…\", \"occurrence\": 2} counts from the start of the text, or {\"quote\": \"…\", \"context\": \"a longer passage around it\"} picks the one inside that passage. all: true highlights every occurrence.\n- At most 1,000 passages at once. remove: true clears the highlights the quotes touch (with no quotes, all of them)."
+  },
+  {
+   "ops": [
+    "mark"
+   ],
+   "text": "The highlighter pen: mark draws a stroke (style highlight, underline, strike or circle) over whole shapes (ids) or an empty area of the board (box). It can't land on words inside text here, because only a browser knows where the lines wrap: never give a box over a doc, sticky or text (it is refused), and use highlight to mark words."
+  },
+  {
+   "ops": [
+    "comment",
+    "reply",
+    "resolve"
+   ],
+   "text": "Comments: a comment anchor is {\"kind\": \"shape\", \"shapeId\": \"…\"} (on a shape), {\"kind\": \"point\", \"x\": 0, \"y\": 0} (a spot on the page) or {\"kind\": \"region\", \"x\": 0, \"y\": 0, \"w\": 100, \"h\": 100} (an area)."
+  },
+  {
+   "ops": [],
+   "text": "Never delete or rewrite people's content unless they asked you to."
+  }
+ ]
+}

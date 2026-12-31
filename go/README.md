@@ -245,8 +245,25 @@ res, err = assistant.ImportMermaid(ctx, boardID, "flowchart LR\n  web --> api --
 ```
 
 The operations are the ones the Bun server, MCP tools and the browser's `editor.agent`
-take. [docs/agents.md](../docs/agents.md) lists them, with the JSON Schema to give the
-model as a tool.
+take. Give the model their schema and guide from the engine, so they never go out of
+date when inkspace adds or changes an operation:
+
+```go
+tool := Tool{ // your AI client's tool type
+	Name:        "edit_board",
+	Description: "Edit the board with a batch of operations.",
+	InputSchema: engine.OpsSchema(opts), // JSON Schema for the ops array
+}
+system := "…your prompt…\n\n" + engine.OpsGuide(opts)
+```
+
+Both leave out the ops that `Apply` refuses with the same options, so the model only
+sees what it can use. `OpsGuide` explains the operations, placing shapes, writing long
+documents in parts (`appendText`), and the highlighting rules. It is written for the
+engine: the highlighter pen (`mark`) can't land on quoted words on a server, because
+only a browser knows where text wraps, so the guide sends the model to `highlight` for
+words, and `Apply` refuses a `mark` box that cuts into a doc, sticky or text card with
+an error that says so. [docs/agents.md](../docs/agents.md) has the full list.
 
 - **Read options.** `Page` picks a page by id or name. `IDs` limits the result to some
   shapes, with their full text. If your app keeps comments itself, pass its threads
@@ -256,6 +273,10 @@ model as a tool.
   you set `AllowComments`, because apps that store comments themselves should create
   them through their own backend. With `AllowComments`, the author shows as
   "Assistant (via Ada)".
+- **Turning ops off.** `DenyOps: []string{"createPage"}` refuses those ops: a batch
+  that uses one fails with an error naming it, and `OpsSchema` and `OpsGuide` leave
+  them out. `ImportMermaid` is refused when `create` or `connect` is denied. An unknown
+  name is an error; `engine.OpNames()` lists them.
 - **Results and errors.** If any op in a batch is invalid, nothing changes:
   `res.OK` is false and `res.Errors` explains, which is what the model needs to try
   again. Go errors are for everything else: `*engine.ScriptError` for input the model

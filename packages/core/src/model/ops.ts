@@ -6,7 +6,7 @@
  * Temporary ids: any `id` starting with `$` (e.g. "$api") is replaced with a
  * fresh shape id and can be referenced by later ops in the same batch.
  */
-import { unionBoxes, type Box } from '../geometry/box'
+import { boxContainsBox, unionBoxes, type Box } from '../geometry/box'
 import { shapeBounds } from '../geometry/shape-geometry'
 import { layout, type LayoutAlgorithm, type LayoutDirection } from '../layout'
 import { indexBetween } from '../utils/fractional'
@@ -28,7 +28,7 @@ import {
 import type { InkspaceStore, ShapeInput, ShapePatch } from './store'
 import type { CommentSource } from './comments'
 import { validate, type JSONSchema, type ValidationError } from './validate'
-import { highlightEdits, MAX_HIGHLIGHTS } from './highlight'
+import { highlightEdits, MAX_HIGHLIGHTS, type Quote } from './highlight'
 import { MARK_STYLES, markShape, type MarkStyle } from './marks'
 
 export type Op =
@@ -37,7 +37,8 @@ export type Op =
   | { op: 'delete'; ids: string[] }
   | { op: 'connect'; from: string; to: string; id?: string; label?: string; props?: Record<string, unknown> }
   | { op: 'setText'; id: string; text: string }
-  | { op: 'highlight'; id: string; quotes?: string[]; remove?: boolean; all?: boolean }
+  | { op: 'appendText'; id: string; text: string }
+  | { op: 'highlight'; id: string; quotes?: Quote[]; remove?: boolean; all?: boolean }
   | { op: 'mark'; ids?: string[]; box?: { x: number; y: number; w: number; h: number }; shape?: string; quote?: string; style?: MarkStyle; color?: Color; size?: Size; id?: string; pageId?: string }
   | { op: 'move'; ids: string[]; dx?: number; dy?: number; x?: number; y?: number }
   | { op: 'group'; ids: string[]; id?: string }
@@ -69,15 +70,23 @@ export interface ApplyOptions {
   comments?: Pick<CommentSource, 'getThreads' | 'createThread' | 'addReply' | 'setThreadResolved'>
   /** Extra meta merged into created shapes (e.g. `{ source: { agent: 'claude' } }`). */
   meta?: Record<string, unknown>
+  /** Allow createPage ops (default true). */
+  pages?: boolean
+  /** Ops to refuse, e.g. `['createPage']`. A batch that uses one is rejected with an error naming it. */
+  deny?: readonly string[]
   /**
    * Where a quote from a shape's text is drawn, one page-space box per line.
    * Only a live editor can tell (it depends on fonts and wrapping); without it,
    * `mark` ops with a quote are rejected.
    */
-  /** Allow createPage ops (default true). */
-  pages?: boolean
   locateText?: (shapeId: string, quote: string) => { x: number; y: number; w: number; h: number }[] | null
 }
+
+/** Longest markdown text a shape can hold, as the shape schema allows. */
+export const MAX_TEXT = 200_000
+
+/** Shapes whose text is drawn across their box, so a guessed box over them misses the words. */
+const TEXT_CARDS = new Set(['doc', 'sticky', 'text'])
 
 export interface OpResult {
   ok: boolean
@@ -130,7 +139,17 @@ export const OP_SCHEMAS: Record<Op['op'], JSONSchema> = {
   },
   setText: {
     type: 'object',
-    properties: { op: { const: 'setText' }, id: { type: 'string' }, text: { type: 'string', maxLength: 200_000 } },
+    description: 'Replace all of a shape\'s markdown text.',
+    properties: { op: { const: 'setText' }, id: { type: 'string' }, text: { type: 'string', maxLength: MAX_TEXT } },
+    required: ['op', 'id', 'text'],
+    additionalProperties: false,
+  },
+  appendText: {
+    type: 'object',
+    description:
+      'Add markdown to the end of a shape\'s text, to write a long document in parts. ' +
+      'The text is added exactly as given: start it with a blank line ("\\n\\n") to begin a new paragraph or section.',
+    properties: { op: { const: 'appendText' }, id: { type: 'string' }, text: { type: 'string', minLength: 1, maxLength: MAX_TEXT } },
     required: ['op', 'id', 'text'],
     additionalProperties: false,
   },
@@ -139,13 +158,34 @@ export const OP_SCHEMAS: Record<Op['op'], JSONSchema> = {
     description:
       'Highlight passages of a shape\'s text (a doc, sticky or label) like a highlighter pen, without rewriting it. ' +
       'Quote each passage exactly as it appears in the text (markdown source); it gets wrapped in <mark>…</mark>. ' +
-      'Several lines or list items are highlighted line by line. remove: true clears highlights overlapping the quotes (no quotes = all).',
+      'Several lines or list items are highlighted line by line. ' +
+      'A quote that appears more than once must say which: {"quote": "…", "occurrence": 2} (counting from the start of the text) ' +
+      'or {"quote": "…", "context": "a longer passage around it"}; all: true highlights every occurrence. ' +
+      'remove: true clears highlights overlapping the quotes (no quotes = all).',
     properties: {
       op: { const: 'highlight' },
       id: { type: 'string' },
-      quotes: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 5000 }, maxItems: 200 },
+      quotes: {
+        type: 'array',
+        maxItems: 200,
+        items: {
+          anyOf: [
+            { type: 'string', minLength: 1, maxLength: 5000 },
+            {
+              type: 'object',
+              properties: {
+                quote: { type: 'string', minLength: 1, maxLength: 5000 },
+                occurrence: { type: 'integer', minimum: 1, description: 'Which occurrence, counting from 1 (within context, if given).' },
+                context: { type: 'string', minLength: 1, maxLength: 5000, description: 'A longer passage of the text that contains the quote and appears only once.' },
+              },
+              required: ['quote'],
+              additionalProperties: false,
+            },
+          ],
+        },
+      },
       remove: { type: 'boolean' },
-      all: { type: 'boolean', description: 'Every occurrence of each quote, not only the first.' },
+      all: { type: 'boolean', description: 'Every occurrence of each quote.' },
     },
     required: ['op', 'id'],
     additionalProperties: false,
@@ -156,7 +196,7 @@ export const OP_SCHEMAS: Record<Op['op'], JSONSchema> = {
       'Draw with the highlighter pen over shapes or an area, like a person marking up the board: ' +
       'style "highlight" swipes across it (default), "underline" under it, "strike" through it, "circle" loops around it. ' +
       'Targets: ids (one stroke per shape); shape + quote (words inside a doc, sticky or label: the pen lands exactly on them, line by line); or a page-space box. ' +
-      'Never guess a box over text: you cannot know where lines wrap, so use shape + quote. ' +
+      'Never guess a box over text: you cannot know where lines wrap, so use shape + quote. A box that cuts into a doc, sticky or text is refused. ' +
       'Creates highlighter draw shapes (color default yellow, size picked from the target).',
     properties: {
       op: { const: 'mark' },
@@ -287,8 +327,11 @@ export function applyOps(store: InkspaceStore, ops: Op[], options: ApplyOptions 
   }
 
   // 1. Validate everything before touching the document.
+  const denied = new Set(options.deny ?? [])
   ops.forEach((op, i) => {
-    for (const e of validateOp(op)) result.errors.push({ op: i, ...e })
+    const kind = (op as { op?: unknown } | null)?.op
+    if (typeof kind === 'string' && denied.has(kind)) result.errors.push({ op: i, path: '/op', message: `the ${kind} op is turned off on this board` })
+    else for (const e of validateOp(op)) result.errors.push({ op: i, ...e })
   })
 
   // 2. Pre-assign ids and check references against a simulation of the batch's
@@ -300,6 +343,10 @@ export function applyOps(store: InkspaceStore, ops: Op[], options: ApplyOptions 
   const comments = options.comments ?? store
   const knownThreads = new Set(comments.getThreads().map((t) => t.id))
   const textTouched = new Set<string>()
+  // Text length each shape will have, for shapes whose text the batch sets or appends to.
+  const textLength = new Map<string, number>()
+  const lengthOf = (id: string) => textLength.get(id) ?? store.getYText(id)?.length ?? 0
+  const defaultPage = options.pageId ?? store.getPages()[0]?.id
   const markIds = new Map<number, string[]>()
   const markLines = new Map<number, Box[]>()
   const resolve = (id: string) => result.ids[id] ?? id
@@ -342,13 +389,15 @@ export function applyOps(store: InkspaceStore, ops: Op[], options: ApplyOptions 
             const t = op.shape.props?.[end] as Terminal | undefined
             if (t && 'shapeId' in t) checkRef(i, `/shape/props/${end}/shapeId`, t.shapeId)
           }
-          parentOf.set(assignId(i, '/shape/id', op.shape.id), op.shape.parentId ? resolve(op.shape.parentId) : null)
+          const id = assignId(i, '/shape/id', op.shape.id)
+          parentOf.set(id, op.shape.parentId ? resolve(op.shape.parentId) : null)
+          textLength.set(id, op.shape.text?.length ?? 0)
           break
         }
         case 'update': {
           checkRef(i, '/id', op.id)
           checkPage(i, '/pageId', op.pageId)
-          if (op.text !== undefined) textTouched.add(resolve(op.id))
+          if (op.text !== undefined) (textTouched.add(resolve(op.id)), textLength.set(resolve(op.id), op.text.length))
           for (const end of ['start', 'end'] as const) {
             const t = op.props?.[end] as Terminal | undefined
             if (t && 'shapeId' in t) checkRef(i, `/props/${end}/shapeId`, t.shapeId)
@@ -367,7 +416,17 @@ export function applyOps(store: InkspaceStore, ops: Op[], options: ApplyOptions 
         case 'setText':
           checkRef(i, '/id', op.id)
           textTouched.add(resolve(op.id))
+          textLength.set(resolve(op.id), op.text.length)
           break
+        case 'appendText': {
+          checkRef(i, '/id', op.id)
+          const id = resolve(op.id)
+          const total = lengthOf(id) + op.text.length
+          if (total > MAX_TEXT) err(i, '/text', `the text would be ${total} characters long; a shape holds at most ${MAX_TEXT} (start another doc)`)
+          textTouched.add(id)
+          textLength.set(id, total)
+          break
+        }
         case 'mark': {
           op.ids?.forEach((id, k) => checkRef(i, `/ids/${k}`, id))
           checkPage(i, '/pageId', op.pageId)
@@ -383,6 +442,22 @@ export function applyOps(store: InkspaceStore, ops: Op[], options: ApplyOptions 
               else lines = (op.style ?? 'highlight') === 'circle' ? [unionBoxes(found)!] : found
             }
             markLines.set(i, lines)
+          }
+          if (op.box) {
+            // A guessed box over text lands between the lines: refuse it, and say what works.
+            const box = op.box
+            const cut = store.getPageShapes(op.pageId ?? defaultPage ?? '').find((s) => {
+              if (!TEXT_CARDS.has(s.type) || !s.text.trim()) return false
+              const b = shapeBounds(s, store)
+              const overlaps = box.x < b.x + b.w && box.x + box.w > b.x && box.y < b.y + b.h && box.y + box.h > b.y
+              return overlaps && !boxContainsBox(box, b)
+            })
+            if (cut) {
+              const fix = options.locateText
+                ? `mark with shape + quote to mark words in it`
+                : `use the highlight op with quotes to mark words in it`
+              err(i, '/box', `the box covers part of the text of "${cut.id}" (${cut.type}), so the stroke would miss the words; ${fix}, or mark with ids to mark the whole ${cut.type}`)
+            }
           }
           const targets = (op.ids?.length ?? 0) + (op.box ? 1 : 0) + lines.length
           if (!targets && !result.errors.some((e) => e.op === i)) err(i, '/ids', 'give ids, shape + quote, or a box to mark')
@@ -404,7 +479,8 @@ export function applyOps(store: InkspaceStore, ops: Op[], options: ApplyOptions 
             const text = store.getYText(id)?.toString()
             if (text === undefined) err(i, '/id', `shape "${op.id}" has no text`)
             else {
-              const { missing, tooMany } = highlightEdits(text, op.quotes ?? [], op)
+              const { missing, problems, tooMany } = highlightEdits(text, op.quotes ?? [], op)
+              for (const p of problems) err(i, '/quotes', `${JSON.stringify(p.quote.length > 80 ? p.quote.slice(0, 80) + '…' : p.quote)} ${p.message}`)
               if (tooMany) err(i, '/quotes', `found in ${tooMany} places; highlight at most ${MAX_HIGHLIGHTS} at once (quote longer passages, or leave out "all")`)
               for (const q of missing) err(i, '/quotes', `not found in the text of "${op.id}": ${JSON.stringify(q.length > 80 ? q.slice(0, 80) + '…' : q)} (quote it exactly as it appears in the markdown)`)
             }
@@ -483,6 +559,7 @@ export function applyOps(store: InkspaceStore, ops: Op[], options: ApplyOptions 
     return spot
   }
   const idMapFor = (id: string | undefined) => (id ? resolve(id) : newShapeId())
+  const lengthOfNow = (id: string) => store.getYText(id)?.length ?? 0
 
   store.transact(() => {
     ops.forEach((op, i) => {
@@ -527,6 +604,12 @@ export function applyOps(store: InkspaceStore, ops: Op[], options: ApplyOptions 
           store.setText(resolve(op.id), op.text)
           result.updated.push(resolve(op.id))
           break
+        case 'appendText': {
+          const id = resolve(op.id)
+          store.editText(id, [{ index: lengthOfNow(id), remove: 0, insert: op.text }])
+          result.updated.push(id)
+          break
+        }
         case 'mark': {
           const style = op.style ?? 'highlight'
           const targets: { box: Box; pageId: string; line?: boolean }[] = []

@@ -31,6 +31,7 @@ interface EditOptions {
   user?: User
   page?: string
   allowComments?: boolean
+  denyOps?: string[]
   x?: number
   y?: number
 }
@@ -137,6 +138,7 @@ function apply(updates: ArrayBuffer[], opsJSON: string, optionsJSON: string): Ed
       pageId,
       author: user ? { id: user.id, name: agent === user.name ? agent : `${agent} (via ${user.name})`.slice(0, 120) } : { id: origin, name: agent },
       meta: { source: { agent } },
+      deny: o.denyOps,
     })
     return { result, touched: result.ok ? [...result.created, ...result.updated] : [] }
   })
@@ -146,6 +148,9 @@ function mermaid(updates: ArrayBuffer[], source: string, optionsJSON: string): E
   const o = JSON.parse(optionsJSON || '{}') as EditOptions
   // The parser is lenient (any text becomes boxes); a model is better off told.
   if (!isMermaid(source)) throw new Error('not a Mermaid flowchart: start it with "flowchart" or "graph" and a direction, e.g. "flowchart LR"')
+  // A diagram is shapes and arrows: refuse it when the app turned those ops off.
+  const off = ['create', 'connect'].find((op) => o.denyOps?.includes(op))
+  if (off) throw new Error(`importing Mermaid adds shapes and arrows, and the ${off} op is turned off on this board`)
   return edit(updates, o, (store, origin, pageId) => {
     const agent = origin.slice('agent:'.length)
     const res = importMermaid(store, source, { origin, pageId, x: o.x, y: o.y, meta: { source: { agent } } })

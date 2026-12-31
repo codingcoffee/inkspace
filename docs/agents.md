@@ -43,8 +43,9 @@ operation is invalid, nothing is applied and the errors say which one failed.
 | `delete` | `ids` | Remove shapes (and their children) |
 | `connect` | `from`, `to`, `label?`, `id?`, `props?` | Add an arrow bound to two shapes |
 | `setText` | `id`, `text` | Replace a shape's markdown |
-| `highlight` | `id`, `quotes?`, `remove?`, `all?` | Highlight quoted passages of a shape's text (wraps them in `<mark>…</mark>`) in place, at most 1,000 at once; `remove` clears them |
-| `mark` | `ids`, `shape` + `quote`, or `box`; `style?: highlight \| underline \| strike \| circle`, `color?`, `size?`, `id?` | Draw a highlighter-pen stroke over shapes, quoted words (one stroke per rendered line; needs a live editor, so not over REST/MCP) or an area |
+| `appendText` | `id`, `text` | Add markdown to the end of a shape's text, so a long document can be written in parts (up to 200,000 characters in all) |
+| `highlight` | `id`, `quotes?`, `remove?`, `all?` | Highlight quoted passages of a shape's text (wraps them in `<mark>…</mark>`) in place, at most 1,000 at once; `remove` clears them. A quote that appears more than once must say which (below) |
+| `mark` | `ids`, `shape` + `quote`, or `box`; `style?: highlight \| underline \| strike \| circle`, `color?`, `size?`, `id?` | Draw a highlighter-pen stroke over shapes, quoted words (one stroke per rendered line; needs a live editor, so not over REST/MCP) or an area. A box that cuts into a doc, sticky or text is refused |
 | `move` | `ids`, `dx`/`dy` or `x`/`y` | Move shapes by an offset or to a position |
 | `group` / `ungroup` | `ids` / `id` | Group or ungroup shapes |
 | `reorder` | `ids`, `to: front \| back` | Change z-order |
@@ -54,8 +55,26 @@ operation is invalid, nothing is applied and the errors say which one failed.
 | `resolve` | `threadId`, `resolved?` | Resolve or reopen a thread |
 | `createPage` | `name`, `id?` | Add a page |
 
-The full JSON Schema is served at `GET /api/schema`. See [data-model.md](data-model.md)
-for shape types and props.
+A highlight quote is a string, or an object that says which occurrence it means when the
+text appears more than once (a plain string that matches several places is an error):
+
+```json
+{ "op": "highlight", "id": "shape:…", "quotes": [
+  "a passage that appears once",
+  { "quote": "TODO", "occurrence": 2 },
+  { "quote": "TODO", "context": "TODO: add a cache" }
+] }
+```
+
+`occurrence` counts from 1, from the start of the text (or of `context`). `context` is a
+longer passage that contains the quote and appears only once. `all: true` highlights
+every occurrence.
+
+The full JSON Schema is served at `GET /api/schema`, with `guide`: the operations explained
+for an AI model's system prompt (`opsGuide()` and `agentOpsSchema()` in
+`@inkspace/core/model` build both, leaving out ops you refuse). `applyOps(store, ops,
+{ deny: ['createPage'] })` refuses ops with an error naming them. See
+[data-model.md](data-model.md) for shape types and props.
 
 ## Reading a board
 

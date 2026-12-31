@@ -1,13 +1,42 @@
 import { describe, expect, test } from 'bun:test'
 import { applyOps, InkspaceStore } from '../src/model'
-import { applyTextEdits, highlightEdits } from '../src/model/highlight'
+import { applyTextEdits, highlightEdits, type Quote } from '../src/model/highlight'
 
-const hl = (text: string, quotes: string[], opts = {}) => applyTextEdits(text, highlightEdits(text, quotes, opts).edits)
+const hl = (text: string, quotes: Quote[], opts = {}) => applyTextEdits(text, highlightEdits(text, quotes, opts).edits)
 
 describe('highlightEdits', () => {
-  test('wraps the first occurrence of a quote', () => {
-    expect(hl('the cat sat on the cat', ['cat'])).toBe('the <mark>cat</mark> sat on the cat')
+  test('wraps a quote, or every occurrence with all', () => {
+    expect(hl('the cat sat on the mat', ['cat'])).toBe('the <mark>cat</mark> sat on the mat')
     expect(hl('the cat sat on the cat', ['cat'], { all: true })).toBe('the <mark>cat</mark> sat on the <mark>cat</mark>')
+  })
+
+  test('a quote that appears more than once must say which', () => {
+    const text = 'the cat sat on the cat mat'
+    const r = highlightEdits(text, ['cat'])
+    expect(r.edits).toEqual([])
+    expect(r.problems).toHaveLength(1)
+    expect(r.problems[0]!.message).toContain('appears 2 times')
+    expect(r.problems[0]!.message).toContain('"occurrence"')
+    expect(hl(text, [{ quote: 'cat', occurrence: 2 }])).toBe('the cat sat on the <mark>cat</mark> mat')
+    expect(hl(text, [{ quote: 'cat', context: 'cat mat' }])).toBe('the cat sat on the <mark>cat</mark> mat')
+    expect(hl(text, [{ quote: 'cat', context: 'the cat sat' }])).toBe('the <mark>cat</mark> sat on the cat mat')
+    // occurrence counts within the context
+    expect(hl('a b a | a b a', [{ quote: 'a', context: '| a b a', occurrence: 2 }])).toBe('a b a | a b <mark>a</mark>')
+  })
+
+  test('explains occurrence and context that do not fit', () => {
+    const text = 'the cat sat on the cat mat'
+    expect(highlightEdits(text, [{ quote: 'cat', occurrence: 3 }]).problems[0]!.message).toContain('appears 2 times')
+    expect(highlightEdits(text, [{ quote: 'cat', context: 'the' }]).problems[0]!.message).toContain('give a longer context')
+    expect(highlightEdits(text, [{ quote: 'cat', context: 'a dog' }]).problems[0]!.message).toContain('is not in the text')
+    expect(highlightEdits(text, [{ quote: 'dog', context: 'cat mat' }]).problems[0]!.message).toContain('not found inside its context')
+    expect(highlightEdits(text, ['dog']).missing).toEqual(['dog'])
+  })
+
+  test('removing needs to say which only when several occurrences are highlighted', () => {
+    expect(hl('the <mark>cat</mark> sat on the cat', ['cat'], { remove: true })).toBe('the cat sat on the cat')
+    expect(highlightEdits('<mark>cat</mark> and <mark>cat</mark>', ['cat'], { remove: true }).problems).toHaveLength(1)
+    expect(hl('<mark>cat</mark> and <mark>cat</mark>', [{ quote: 'cat', occurrence: 2 }], { remove: true })).toBe('<mark>cat</mark> and cat')
   })
 
   test('reports quotes that are not in the text', () => {
@@ -153,8 +182,9 @@ describe('highlightEdits on hostile text', () => {
 
   test('at most MAX_HIGHLIGHTS passages at once', () => {
     const text = 'x '.repeat(1001)
-    expect(highlightEdits(text, ['x'], { all: true })).toEqual({ edits: [], missing: [], tooMany: 1001 })
-    expect(highlightEdits(text, ['x'], { all: false }).edits.length).toBe(2)
+    expect(highlightEdits(text, ['x'], { all: true })).toEqual({ edits: [], missing: [], problems: [], tooMany: 1001 })
+    expect(highlightEdits(text, ['x']).problems[0]!.message).toContain('appears more than 1000 times')
+    expect(highlightEdits(text, [{ quote: 'x', occurrence: 1000 }]).edits.length).toBe(2)
     const store = new InkspaceStore()
     store.ensureDefaultPage()
     const r = applyOps(store, [{ op: 'create', shape: { id: '$t', type: 'text', text } }])

@@ -17,7 +17,7 @@ export const MAX_HIGHLIGHTS = 1000
 export interface HighlightOptions {
   /** Remove highlights overlapping the quotes instead (no quotes = every highlight). */
   remove?: boolean
-  /** Every occurrence of each quote, not only the first. */
+  /** Every occurrence of each quote. Without it, a quote that appears more than once must say which. */
   all?: boolean
 }
 
@@ -28,29 +28,79 @@ const CLOSE = '</mark>'
 const OPEN_RE = /<mark>/gi
 const CLOSE_RE = /<\/mark>/gi
 
-/** Where `quote` occurs: exact first, then ignoring differences in whitespace. */
-function findQuote(text: string, quote: string, all: boolean): [number, number][] {
+/**
+ * A passage to highlight: its exact text, or the text plus which occurrence to use
+ * when it appears more than once: the nth (counting from 1), or the one inside a
+ * longer, unique passage of the text (`context`).
+ */
+export type Quote = string | { quote: string; occurrence?: number; context?: string }
+
+/** A quote that was found but can't be used as given, e.g. because it appears several times. */
+export interface QuoteProblem {
+  quote: string
+  message: string
+}
+
+/** Occurrences collected per quote: enough to report "more than MAX_HIGHLIGHTS". */
+const MAX_FOUND = MAX_HIGHLIGHTS + 1
+
+/** Where `quote` occurs, at most MAX_FOUND times: exact matches, else ignoring differences in whitespace. */
+function occurrences(text: string, quote: string): [number, number][] {
   const q = quote.trim()
   if (!q) return []
   const out: [number, number][] = []
-  let i = text.indexOf(q)
-  while (i >= 0) {
-    out.push([i, i + q.length])
-    if (!all) return out
-    i = text.indexOf(q, i + q.length)
-  }
+  for (let i = text.indexOf(q); i >= 0 && out.length < MAX_FOUND; i = text.indexOf(q, i + q.length)) out.push([i, i + q.length])
   if (out.length) return out
   // Ignoring whitespace differences: search a copy with each run of whitespace made
   // one space, then map back. (A regex of the words joined by \s+ took quadratic time.)
   const words = q.split(/\s+/).join(' ')
   const { flat, at } = collapseSpace(text)
-  let j = flat.indexOf(words)
-  while (j >= 0) {
+  for (let j = flat.indexOf(words); j >= 0 && out.length < MAX_FOUND; j = flat.indexOf(words, j + words.length)) {
     out.push([at[j]!, at[j + words.length - 1]! + 1])
-    if (!all) break
-    j = flat.indexOf(words, j + words.length)
   }
   return out
+}
+
+const short = (q: string) => JSON.stringify(q.length > 60 ? q.slice(0, 60) + '…' : q)
+const times = (n: number) => (n >= MAX_FOUND ? `more than ${MAX_HIGHLIGHTS} times` : `${n} times`)
+
+/** The ranges one quote stands for, or why it can't be used. */
+function resolveQuote(
+  text: string,
+  spec: Quote,
+  options: HighlightOptions,
+  existing: [number, number][],
+): { ranges: [number, number][]; missing?: boolean; problem?: string } {
+  const q = typeof spec === 'string' ? spec : spec.quote
+  const { occurrence, context } = typeof spec === 'string' ? ({} as { occurrence?: number; context?: string }) : spec
+  let base = 0
+  let hay = text
+  if (context !== undefined) {
+    const where = occurrences(text, context)
+    if (!where.length) return { ranges: [], problem: `its context ${short(context)} is not in the text (quote it exactly as it appears)` }
+    if (where.length > 1) return { ranges: [], problem: `its context ${short(context)} appears ${times(where.length)}; give a longer context` }
+    base = where[0]![0]
+    hay = text.slice(where[0]![0], where[0]![1])
+  }
+  const found = occurrences(hay, q).map(([a, b]): [number, number] => [a + base, b + base])
+  if (!found.length) return context !== undefined ? { ranges: [], problem: `not found inside its context ${short(context)}` } : { ranges: [], missing: true }
+  if (options.all) return { ranges: found }
+  if (occurrence !== undefined) {
+    if (occurrence > found.length) return { ranges: [], problem: `occurrence ${occurrence} asked for, but it appears ${found.length === 1 ? 'once' : times(found.length)}${context !== undefined ? ' in its context' : ''}` }
+    return { ranges: [found[occurrence - 1]!] }
+  }
+  // Removing: only the occurrences that are highlighted matter.
+  const candidates = options.remove ? found.filter(([x, y]) => existing.some(([a, b]) => x < b && y > a)) : found
+  if (candidates.length > 1) {
+    const n = candidates.length
+    const which = options.remove ? `is highlighted in ${n} places` : `appears ${times(n)}`
+    return {
+      ranges: [],
+      problem: `${which}; say which one with {"quote": ${short(q)}, "occurrence": 1 to ${Math.min(n, MAX_FOUND - 1)}} ` +
+        `(counting from the start${context !== undefined ? ' of its context' : ' of the text'}) or {"quote": ${short(q)}, "context": "a longer passage around it"}, or set "all": true for every one`,
+    }
+  }
+  return { ranges: candidates.length ? candidates : found }
 }
 
 /** Whether a UTF-16 code unit is whitespace, as `\s` matches it. */
@@ -162,19 +212,23 @@ function marks(text: string): [number, number][] {
 
 export function highlightEdits(
   text: string,
-  quotes: string[],
+  quotes: Quote[],
   options: HighlightOptions = {},
-): { edits: TextEdit[]; missing: string[]; tooMany?: number } {
+): { edits: TextEdit[]; missing: string[]; problems: QuoteProblem[]; tooMany?: number } {
   const missing: string[] = []
+  const problems: QuoteProblem[] = []
   const ranges: [number, number][] = []
-  for (const q of quotes) {
-    const found = findQuote(text, q, !!options.all)
-    if (!found.length) missing.push(q)
-    ranges.push(...found)
-  }
-  // Thousands of marks are never what someone meant, and each is a separate text edit.
-  if (!options.remove && ranges.length > MAX_HIGHLIGHTS) return { edits: [], missing, tooMany: ranges.length }
   const existing = marks(text)
+  for (const spec of quotes) {
+    const r = resolveQuote(text, spec, options, existing)
+    const q = typeof spec === 'string' ? spec : spec.quote
+    if (r.missing) missing.push(q)
+    if (r.problem) problems.push({ quote: q, message: r.problem })
+    ranges.push(...r.ranges)
+  }
+  if (problems.length) return { edits: [], missing, problems }
+  // Thousands of marks are never what someone meant, and each is a separate text edit.
+  if (!options.remove && ranges.length > MAX_HIGHLIGHTS) return { edits: [], missing, problems, tooMany: ranges.length }
   const edits: TextEdit[] = []
 
   if (options.remove) {
@@ -206,7 +260,7 @@ export function highlightEdits(
   }
   // Apply back to front so earlier indexes stay valid.
   edits.sort((p, q) => q.index - p.index)
-  return { edits, missing }
+  return { edits, missing, problems }
 }
 
 /** Apply edits (already sorted back to front) to a string. */
