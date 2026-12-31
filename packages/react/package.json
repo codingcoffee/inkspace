@@ -1,6 +1,6 @@
 {
   "name": "@inkspace/react",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "React bindings for inkspace: <Inkspace/>, hooks, and React-rendered custom shapes.",
   "keywords": [
     "inkspace",

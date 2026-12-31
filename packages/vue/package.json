@@ -1,6 +1,6 @@
 {
   "name": "@inkspace/vue",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Vue 3 bindings for inkspace: <Inkspace>, composables, and Vue-rendered custom shapes.",
   "keywords": [
     "inkspace",

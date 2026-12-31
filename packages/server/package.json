@@ -1,6 +1,6 @@
 {
   "name": "@inkspace/server",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "inkspace sync, REST and storage server for Bun (SQLite or Postgres)",
   "keywords": [
     "inkspace",
