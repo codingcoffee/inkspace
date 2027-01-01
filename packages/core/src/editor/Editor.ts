@@ -9,6 +9,7 @@ import { hitTestShape, pageOutline, shapeBounds } from '../geometry/shape-geomet
 import type { Vec } from '../geometry/vec'
 import { MarkdownEditor, type MarkdownEditorOptions, type RemoteCaret } from '../markdown/editor'
 import { LiveMarkdownEditor } from '../markdown/live-editor'
+import { DocBar } from './doc-bar'
 import { toggleTask } from '../markdown/render'
 import { exportMarkdown, toAgentContext, toAgentJSON, type ContextOptions } from '../model/context'
 import { importMermaid } from '../model/mermaid'
@@ -30,7 +31,7 @@ import { Input } from './input'
 import { Overlay } from './overlay'
 import { Renderer } from './renderer'
 import { locateText } from './text-locate'
-import { platformKeys, type Shortcut } from './shortcuts'
+import type { Shortcut } from './shortcuts'
 import { INKSPACE_CSS } from './styles.css'
 import { BUILTIN_FONTS, INKSPACE_FONT_CSS } from '../shapes/fonts'
 import { createTools, type Tool, type ToolId } from '../tools'
@@ -198,6 +199,7 @@ export class Editor extends Emitter<EditorEvents> {
   readonly clipboard: Clipboard
 
   private textEditor: MarkdownEditor | LiveMarkdownEditor | null = null
+  private docBar: DocBar | null = null
   private editingCreated = false
   private disposers: (() => void)[] = []
   private frame = 0
@@ -1048,37 +1050,30 @@ export class Editor extends Emitter<EditorEvents> {
       onUndo: () => this.undo(),
       onRedo: () => this.redo(),
       onResize: (h) => this.fitTextHeight(id, h),
-      onSelection: (anchor, head) =>
-        this.setPresence({ editing: { shapeId: id, anchor: Y.relativePositionToJSON(anchor), head: Y.relativePositionToJSON(head) } }),
+      onSelection: (anchor, head) => {
+        this.setPresence({ editing: { shapeId: id, anchor: Y.relativePositionToJSON(anchor), head: Y.relativePositionToJSON(head) } })
+        if (this.textEditor instanceof LiveMarkdownEditor) this.docBar?.setActive(this.textEditor.activeFormats())
+      },
       onToggleSource: s.type === 'doc' ? toggle : undefined,
     }
     const ed = live ? new LiveMarkdownEditor(host, options) : new MarkdownEditor(host, options)
     this.textEditor = ed
-    if (s.type === 'doc') this.mountModeSwitch(id, live, (rich) => rich !== live && toggle(ed.caret))
+    this.docBar?.destroy()
+    this.docBar = null
+    if (s.type === 'doc') {
+      this.docBar = new DocBar(this, id, {
+        rich: live,
+        onMode: (rich) => rich !== live && toggle(ed.caret),
+        onFormat: (format) => {
+          if (!(ed instanceof LiveMarkdownEditor)) return
+          // Each click is its own undo step.
+          this.undoManager.stopCapturing()
+          ed.format(format)
+          this.undoManager.stopCapturing()
+        },
+      })
+    }
     requestAnimationFrame(() => ed.focus())
-  }
-
-  /** The Rich / Markdown switch shown above a doc while it's being edited. */
-  private mountModeSwitch(id: string, live: boolean, pick: (rich: boolean) => void) {
-    const el = this.renderer.getElement(id)
-    if (!el) return
-    el.querySelector('.inkspace-doc-mode')?.remove()
-    const bar = document.createElement('div')
-    bar.className = 'inkspace-doc-mode'
-    bar.setAttribute('role', 'group')
-    bar.setAttribute('aria-label', 'Editing mode')
-    const tip = `${platformKeys("⌘/")} switches`
-    bar.innerHTML =
-      `<button type="button" data-rich="1" class="${live ? 'is-on' : ''}" aria-pressed="${live}" data-tip="Edit the formatted doc · ${tip}">Rich</button>` +
-      `<button type="button" data-rich="0" class="${live ? '' : 'is-on'}" aria-pressed="${!live}" data-tip="Edit the markdown source · ${tip}">Markdown</button>`
-    bar.addEventListener('pointerdown', (e) => {
-      e.stopPropagation()
-      e.preventDefault()
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-rich]')
-      if (b) pick(b.dataset.rich === '1')
-    })
-    bar.addEventListener('dblclick', (e) => e.stopPropagation())
-    el.append(bar)
   }
 
   /** Whether docs open in the plain markdown editor (toggled with Mod+/ while editing). */
@@ -1095,7 +1090,8 @@ export class Editor extends Emitter<EditorEvents> {
     if (!id) return
     this.textEditor?.destroy()
     this.textEditor = null
-    this.renderer.getElement(id)?.querySelector('.inkspace-doc-mode')?.remove()
+    this.docBar?.destroy()
+    this.docBar = null
     const s = this.store.getShape(id)
     batch(() => this.editingId.set(null))
     this.setPresence({ editing: null })

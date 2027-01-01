@@ -22,6 +22,7 @@ export { renderMarkdown, renderInline, markdownToPlain, toggleTask, safeUrl, esc
 export { highlightMarkdown } from './markdown/highlight'
 export { MarkdownEditor, type MarkdownEditorOptions } from './markdown/editor'
 export { LiveMarkdownEditor } from './markdown/live-editor'
+export type { BlockFormat, Format, InlineFormat } from './markdown/format'
 export { createTools, type Tool, type ToolId } from './tools'
 export { Emitter } from './utils/emitter'
 export { createInkspace, type InkspaceOptions, type InkspaceInstance } from './inkspace'

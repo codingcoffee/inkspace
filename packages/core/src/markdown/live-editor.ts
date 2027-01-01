@@ -16,6 +16,7 @@
  */
 import * as Y from 'yjs'
 import { simpleDiff } from '../utils/misc'
+import { activeFormats, applyFormat, type Format, type SourceDoc, type TextEdit } from './format'
 import { transformIndex, type MarkdownEditorOptions, type RemoteCaret } from './editor'
 import { htmlBlockEnds, htmlBlockStart, isTableStart } from './gfm'
 import { escapeHtml, renderMarkdown, safeUrl } from './render'
@@ -24,7 +25,7 @@ export type LiveEditorOptions = MarkdownEditorOptions
 
 type Kind = 'p' | 'blank' | 'h' | 'setext' | 'ul' | 'ol' | 'task' | 'quote' | 'hr' | 'fence' | 'code' | 'icode' | 'table' | 'html' | 'ref' | 'fndef'
 
-interface LineInfo {
+export interface LineInfo {
   kind: Kind
   /** First and last line of the block this line belongs to (paragraphs, tables, code, HTML). */
   block: number
@@ -267,6 +268,7 @@ export function renderTable(lines: string[], first: number, last: number, starts
     '<button type="button" data-op="add-col" data-tip="Add a column to the right">+ Column</button>' +
     '<button type="button" data-op="del-row" data-tip="Delete this row">− Row</button>' +
     '<button type="button" data-op="del-col" data-tip="Delete this column">− Column</button>' +
+    '<button type="button" data-op="del-table" data-tip="Delete the whole table">Delete</button>' +
     '</div>'
   let html = `${tools}<table><thead>${row(first, 'th')}</thead><tbody>`
   for (let li = first + 2; li <= last; li++) html += row(li, 'td')
@@ -274,6 +276,47 @@ export function renderTable(lines: string[], first: number, last: number, starts
 }
 
 const mark = (s: string, extra = '') => `<span class="md-mark${extra}">${escapeHtml(s)}</span>`
+
+/**
+ * Where the delimiter `m` opened just before `inner` closes, or -1. Skips code,
+ * escapes and the other emphasis nested inside (`*a **b** c*`, `***both***`).
+ */
+function closing(src: string, inner: number, m: string): number {
+  const c = m[0]!
+  const isWord = (ch: string | undefined) => !!ch && /\w/.test(ch)
+  let nested = false
+  for (let j = inner; j < src.length; ) {
+    if (src[j] === '\\') {
+      j += 2
+      continue
+    }
+    const run = /^(`+|\*+|_+|~+)/.exec(src.slice(j, j + 64))?.[0].length ?? 0
+    if (!run) {
+      j++
+      continue
+    }
+    const after = j + run
+    if (src[j] === '`') {
+      const end = src.indexOf('`'.repeat(run), after)
+      j = end < 0 ? after : end + run
+      continue
+    }
+    if (src[j] !== c || (c === '_' && isWord(src[j - 1]) && isWord(src[after]))) {
+      j = after
+      continue
+    }
+    const canOpen = after < src.length && !/\s/.test(src[after]!)
+    const canClose = j > inner && !/\s/.test(src[j - 1]!)
+    if (run === 3 && nested && canClose) return m.length === 1 ? j + 2 : j + 1
+    if (run === m.length || (run > 2 && m.length === 2)) {
+      if (canClose) return j
+    } else if (run === 3 - m.length) {
+      if (nested ? canClose : canOpen) nested = !nested
+    }
+    j = after
+  }
+  return -1
+}
 
 /** Inline markdown as editable HTML whose text content is exactly `src`. */
 export function liveInline(src: string): string {
@@ -377,9 +420,8 @@ export function liveInline(src: string): string {
       if (!src.startsWith(m, i)) continue
       const inner = i + m.length
       if (inner >= n || /\s/.test(src[inner]!)) continue
-      const end = src.indexOf(m, inner + 1)
-      if (end < 0 || /\s/.test(src[end - 1]!)) continue
-      if (m.length === 1 && src[end + 1] === m) continue
+      const end = closing(src, inner, m)
+      if (end < 0) continue
       if (m[0] === '_' && ((i > 0 && /\w/.test(src[i - 1]!)) || /\w/.test(src[end + m.length] ?? ''))) continue
       out += `<${tag}>${mark(m)}${liveInline(src.slice(inner, end))}${mark(m)}</${tag}>`
       i = end + m.length
@@ -882,7 +924,7 @@ export class LiveMarkdownEditor {
     this.focusCell(at + 1, focusCol)
   }
 
-  /** The table tools: add or delete the caret's row or column. */
+  /** The table tools: add or delete the caret's row or column, or the table. Deleting the last one deletes the table. */
   private tableOp(op: string) {
     const [s] = this.ordered()
     const cell = this.cellAt(s)
@@ -890,9 +932,14 @@ export class LiveMarkdownEditor {
     const block = this.infos[cell.line]!.block
     const rows = this.tableRows(cell.line)
     const cols = rowCells(this.lines[block]!).length
+    if (op === 'del-table' || (op === 'del-row' && rows.length === 1) || (op === 'del-col' && cols <= 1)) {
+      // Leaves an empty line to type on.
+      const last = this.infos[cell.line]!.blockEnd
+      return this.replace(this.starts[block]!, this.starts[last]! + this.lines[last]!.length, '')
+    }
     if (op === 'add-row') return this.addRow(cell.line, cell.col)
     if (op === 'del-row') {
-      if (cell.line === block) return // the header row stays
+      if (cell.line === block) return // the header row stays while there are rows under it
       const from = this.starts[cell.line]! - 1
       this.applyEdits([{ from, to: from + 1 + this.lines[cell.line]!.length, insert: '' }])
       const r = rows.indexOf(cell.line)
@@ -900,8 +947,7 @@ export class LiveMarkdownEditor {
       return this.focusCell(dest, cell.col)
     }
     if (op === 'add-col' || op === 'del-col') {
-      if (op === 'del-col' && cols <= 1) return
-      const edits: Edit[] = []
+      const edits: TextEdit[] = []
       for (const li of [block, block + 1, ...rows.slice(1)]) {
         const line = this.lines[li]!
         const c = rowCells(line)[cell.col]
@@ -975,7 +1021,7 @@ export class LiveMarkdownEditor {
 
   /** Delete the selected part of every cell in [s, t) and type `insert` into the first. */
   private clearCells(s: number, t: number, insert: string) {
-    const edits: Edit[] = []
+    const edits: TextEdit[] = []
     for (let li = this.lineAt(s); li <= this.lineAt(t); li++) {
       const f = this.infos[li]
       if (!f || f.kind !== 'table' || li === f.block + 1) continue
@@ -999,7 +1045,7 @@ export class LiveMarkdownEditor {
   // -------------------------------------------------------------------------
 
   /** Apply several non-overlapping edits as one change (one undo step). */
-  private applyEdits(edits: Edit[]) {
+  private applyEdits(edits: TextEdit[]) {
     const sorted = [...edits].sort((x, y) => y.from - x.from)
     let next = this.text
     for (const e of sorted) next = next.slice(0, e.from) + e.insert + next.slice(e.to)
@@ -1072,11 +1118,11 @@ export class LiveMarkdownEditor {
       case 'historyRedo':
         return this.opts.onRedo?.()
       case 'formatBold':
-        return this.wrap('**')
+        return this.format('bold')
       case 'formatItalic':
-        return this.wrap('*')
+        return this.format('italic')
       case 'formatStrikeThrough':
-        return this.wrap('~~')
+        return this.format('strike')
       default:
         if (e.inputType.startsWith('delete')) {
           const r = fromTarget()
@@ -1129,13 +1175,13 @@ export class LiveMarkdownEditor {
       return this.opts.onToggleSource(this.ordered()[0])
     }
     if (mod && !e.shiftKey && !e.altKey) {
-      if (k === 'b') return (e.preventDefault(), this.wrap('**'))
-      if (k === 'i') return (e.preventDefault(), this.wrap('*'))
-      if (k === 'e') return (e.preventDefault(), this.wrap('`'))
-      if (k === 'k') return (e.preventDefault(), this.link())
+      if (k === 'b') return (e.preventDefault(), this.format('bold'))
+      if (k === 'i') return (e.preventDefault(), this.format('italic'))
+      if (k === 'e') return (e.preventDefault(), this.format('code'))
+      if (k === 'k') return (e.preventDefault(), this.format('link'))
     }
-    if (mod && e.shiftKey && k === 'x') return (e.preventDefault(), this.wrap('~~'))
-    if (mod && e.shiftKey && k === 'h') return (e.preventDefault(), this.wrap('<mark>', '</mark>'))
+    if (mod && e.shiftKey && k === 'x') return (e.preventDefault(), this.format('strike'))
+    if (mod && e.shiftKey && k === 'h') return (e.preventDefault(), this.format('mark'))
     const inTable = this.inTable(this.ordered()[0])
     if (e.key === 'Enter') {
       e.preventDefault()
@@ -1185,26 +1231,26 @@ export class LiveMarkdownEditor {
     this.replace(s, t, '\n')
   }
 
-  private wrap(marker: string, close = marker) {
-    const [s, t] = this.ordered()
-    if (this.inTable(s) || this.inTable(t)) {
-      const a = this.cellAt(s)
-      const b = this.cellAt(t)
-      if (!a || !b || a.line !== b.line || a.col !== b.col) return
-    }
-    const v = this.text
-    const m = marker.length
-    const c = close.length
-    // Already wrapped: unwrap (the shortcut toggles).
-    if (v.slice(s - m, s) === marker && v.slice(t, t + c) === close) return this.replace(s - m, t + c, v.slice(s, t), s - m, t - m)
-    this.replace(s, t, marker + v.slice(s, t) + close, s + m, t + m)
+  private get doc(): SourceDoc {
+    return { text: this.text, lines: this.lines, infos: this.infos, starts: this.starts }
   }
 
-  private link() {
-    const [s, t] = this.ordered()
-    const label = this.text.slice(s, t) || 'link'
-    const urlStart = s + label.length + 3
-    this.replace(s, t, `[${label}](https://)`, urlStart, urlStart + 'https://'.length)
+  /** Toggle a format on the selection: an inline mark, a block type or a link. Returns false where it can't apply. */
+  format(format: Format): boolean {
+    if (this.composing) return false
+    const change = applyFormat(this.doc, ...this.ordered(), format)
+    if (document.activeElement !== this.content) this.content.focus({ preventScroll: true })
+    if (!change) return false
+    this.applyEdits(change.edits)
+    this.setSelection(change.start, change.end)
+    this.captureSelection()
+    this.scrollCaretIntoView()
+    return true
+  }
+
+  /** The formats at the caret, or shared by the whole selection. */
+  activeFormats(): Set<Format> {
+    return activeFormats(this.doc, ...this.ordered())
   }
 
   private indent(outdent: boolean) {
@@ -1407,5 +1453,4 @@ export class LiveMarkdownEditor {
   }
 }
 
-type Edit = { from: number; to: number; insert: string }
 type RemoteDeltaList = { insert?: string | object; delete?: number; retain?: number }[]

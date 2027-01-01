@@ -338,14 +338,25 @@ export const INKSPACE_CSS = /* css */ `
 .inkspace-live .md-table-widget :is(th, td).is-active .md-mark { color: var(--inkspace-muted); opacity: .7; font-weight: 400; font-style: normal; text-decoration: none; background: none; }
 .inkspace-live .md-table-widget :is(th, td).is-active { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--inkspace-accent) 55%, transparent); }
 .inkspace-live .md-table-widget .md-cell-missing { cursor: pointer; background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--inkspace-muted) 10%, transparent) 6px 7px); }
-.inkspace-live .md-table-tools { position: absolute; right: 0; top: .4em; transform: translateY(calc(-100% - 3px)); display: none; gap: 2px; padding: 2px; z-index: 2; background: var(--inkspace-panel); border: 1px solid var(--inkspace-panel-border); border-radius: 8px; box-shadow: var(--inkspace-panel-shadow); font: 500 12px/1 var(--inkspace-font-sans); user-select: none; }
+.inkspace-live .md-table-tools { position: absolute; left: 0; top: .4em; transform: translateY(calc(-100% - 3px)); display: none; gap: 2px; padding: 2px; z-index: 2; background: var(--inkspace-panel); border: 1px solid var(--inkspace-panel-border); border-radius: 8px; box-shadow: var(--inkspace-panel-shadow); font: 500 12px/1 var(--inkspace-font-sans); user-select: none; }
 .inkspace-live .md-table-widget.is-current .md-table-tools { display: flex; }
 .inkspace-live .md-table-tools button { border: 0; background: none; color: var(--inkspace-text); padding: 5px 8px; border-radius: 6px; cursor: pointer; font: inherit; white-space: nowrap; }
 .inkspace-live .md-table-tools button:hover { background: var(--inkspace-hover); }
-.inkspace-doc-mode { position: absolute; right: 0; bottom: calc(100% + 8px); display: flex; gap: 2px; padding: 2px; pointer-events: auto; background: var(--inkspace-panel); border: 1px solid var(--inkspace-panel-border); border-radius: 9px; box-shadow: var(--inkspace-panel-shadow); font: 500 12px/1 var(--inkspace-font-sans); user-select: none; z-index: 5; }
-.inkspace-doc-mode button { border: 0; background: none; color: var(--inkspace-muted); padding: 6px 10px; border-radius: 7px; cursor: pointer; font: inherit; }
-.inkspace-doc-mode button:hover { color: var(--inkspace-text); background: var(--inkspace-hover); }
-.inkspace-doc-mode button.is-on { color: var(--inkspace-accent-text); background: var(--inkspace-accent); }
+.inkspace-doc-bar { position: absolute; left: 0; top: 0; z-index: 11; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 0; width: max-content; max-width: calc(100% - 16px); box-sizing: border-box; padding: 3px; background: var(--inkspace-panel); border: 1px solid var(--inkspace-panel-border); border-radius: 10px; box-shadow: var(--inkspace-panel-shadow); font: 500 12px/1 var(--inkspace-font-sans); user-select: none; -webkit-user-select: none; cursor: default; }
+.inkspace-doc-bar.is-away { visibility: hidden; }
+.inkspace-doc-group { display: flex; gap: 1px; }
+.inkspace-doc-group:not(:last-child) { padding-right: 4px; margin-right: 4px; border-right: 1px solid var(--inkspace-panel-border); }
+.inkspace-doc-bar button { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 4px; border: 0; border-radius: 7px; background: none; color: var(--inkspace-text); cursor: pointer; font: inherit; font-size: 13px; }
+.inkspace-doc-bar button:hover { background: var(--inkspace-hover); }
+.inkspace-doc-bar button:focus-visible { outline: 2px solid var(--inkspace-accent); outline-offset: -2px; }
+.inkspace-doc-bar button.is-on { color: var(--inkspace-accent-text); background: var(--inkspace-accent); }
+.inkspace-doc-bar button:disabled { background: none; color: var(--inkspace-text); opacity: .35; cursor: default; }
+.inkspace-doc-bar button b { font-weight: 750; }
+.inkspace-doc-bar button i { font-family: var(--inkspace-font-serif); font-size: 15px; }
+.inkspace-doc-bar button mark { padding: 2px 4px; border-radius: 3px; color: inherit; background: color-mix(in srgb, var(--inkspace-yellow) 45%, transparent); }
+.inkspace-doc-bar button.is-on mark { background: none; }
+.inkspace-doc-mode button { padding: 0 9px; font-size: 12px; }
+.inkspace-doc-mode button:not(.is-on, :hover) { color: var(--inkspace-muted); }
 .inkspace-live .md-link { color: var(--inkspace-accent); text-decoration: underline; text-underline-offset: 2px; }
 .inkspace-live .md-line.is-active .md-url { color: var(--inkspace-muted); text-decoration: none; }
 
