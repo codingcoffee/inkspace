@@ -72,6 +72,20 @@ export class EraserTool implements Tool {
 }
 
 const LASER_LIFETIME = 900
+const LASER_SHARE_STEP = 16
+
+/**
+ * The laser trail as peers get it: the whole trail, thinned to about one point per
+ * frame. Mice can report 1000 points a second, so capping the count instead would cut
+ * the tail short. Steps are fixed in time, so kept points don't shift between shares.
+ */
+export function sharedLaserTrail(trail: { p: Vec; t: number }[]): Vec[] {
+  const round = (n: number) => Math.round(n * 100) / 100
+  const step = (i: number) => Math.floor(trail[i]!.t / LASER_SHARE_STEP)
+  return trail
+    .filter((_, i) => i === 0 || i === trail.length - 1 || step(i) !== step(i - 1))
+    .map(({ p }) => ({ x: round(p.x), y: round(p.y) }))
+}
 
 export class LaserTool implements Tool {
   id = 'laser'
@@ -113,7 +127,7 @@ export class LaserTool implements Tool {
     this.editor.laser.set(pts)
     if (now - this.lastShare > 50 || !pts.length) {
       this.lastShare = now
-      this.editor.setPresence({ laser: pts.slice(-40) })
+      this.editor.setPresence({ laser: sharedLaserTrail(this.trail) })
     }
     cancelAnimationFrame(this.raf)
     if (this.trail.length) this.raf = requestAnimationFrame(this.tick)
