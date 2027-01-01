@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { highlightMarkdown } from '../src/markdown/highlight'
 import { transformIndex } from '../src/markdown/editor'
-import { markdownToPlain, renderInline, renderMarkdown, safeUrl, toggleTask } from '../src/markdown/render'
+import { joinSoftBreaks, markdownToPlain, renderInline, renderMarkdown, safeUrl, toggleTask } from '../src/markdown/render'
 
 const textOf = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
 
@@ -133,6 +133,21 @@ describe('plain', () => {
   test('strips markers', () => {
     expect(markdownToPlain('# Hi **there**\n- [x] done\n- item\n[link](https://a.b)')).toBe('Hi there\n☑ done\n• item\nlink')
     expect(markdownToPlain('a <mark>key</mark> point')).toBe('a key point')
+  })
+})
+
+describe('joinSoftBreaks', () => {
+  test('joins paragraph lines and keeps hard breaks, as a .md file does', () => {
+    expect(joinSoftBreaks('a\nb')).toBe('a b')
+    expect(joinSoftBreaks('a\n\nb')).toBe('a\n\nb')
+    for (const s of ['a  \nb', 'a\\\nb', 'a<br>\nb', 'a<br>b']) expect(joinSoftBreaks(s)).toBe('a\nb')
+    expect(joinSoftBreaks('- x\n  y\n- z')).toBe('- x y\n- z')
+  })
+
+  test('leaves other blocks on their own lines', () => {
+    for (const s of ['# T\nb', '- x\n- y', '1. x\n2. y', '- [ ] t\n- [x] u', '|a|b|\n|-|-|\n|1|2|', '```\na\nb\n```\nc', 'a\n---\nb']) {
+      expect(joinSoftBreaks(s)).toBe(s)
+    }
   })
 })
 

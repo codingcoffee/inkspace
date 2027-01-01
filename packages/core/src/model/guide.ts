@@ -89,7 +89,7 @@ export function guideBlocks(options: Pick<GuideOptions, 'liveEditor'> = {}): Gui
       ops: ['create', 'update', 'setText', 'appendText'],
       text:
         'Text is GitHub Flavored Markdown: headings, lists, task lists, tables, code and <mark>marked text</mark>. ' +
-        'In doc cards a single newline does not break the line (as in a .md file), so separate paragraphs with a blank line. ' +
+        'In doc cards and stickies a single newline does not break the line (as in a .md file), so separate paragraphs with a blank line. ' +
         'Keep labels short; put long writing in a doc card.',
     },
     {

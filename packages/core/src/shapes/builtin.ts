@@ -5,7 +5,7 @@
 import { boxFromPoints, expandBox, type Box } from '../geometry/box'
 import { routeArrow } from '../geometry/shape-geometry'
 import type { Vec } from '../geometry/vec'
-import { escapeHtml, markdownToPlain, renderMarkdown, safeUrl } from '../markdown/render'
+import { escapeHtml, joinSoftBreaks, markdownToPlain, renderMarkdown, safeUrl } from '../markdown/render'
 import type { AnyShape, Color, GeoType, Size } from '../model/schema'
 import type { ShapePatch } from '../model/store'
 import { nodeIconSvg } from './icons'
@@ -38,18 +38,17 @@ const setAttrs = (el: Element, attrs: Record<string, string | number | null>) =>
 const q = <T extends Element = HTMLElement>(el: Element, sel: string) => el.querySelector(sel) as T
 
 const renderedText = new WeakMap<Element, string>()
-/** Render markdown into an element, skipping work when unchanged. */
 /**
- * Render a shape's markdown into its element. Doc cards follow GitHub's .md
- * file rules (single line breaks join); short text (stickies, labels) keeps
- * every line break, like a GitHub comment.
+ * Render a shape's markdown into its element, skipping work when unchanged.
+ * `file`: follow GitHub's .md file rules, where a single line break joins the
+ * lines (doc cards and stickies). Labels and text shapes keep every line break.
  */
-export function setMarkdown(el: HTMLElement, text: string, doc = false) {
+export function setMarkdown(el: HTMLElement, text: string, file = false) {
   // The markdown editor owns the element while editing.
   if (el.classList.contains('is-editing')) return
   if (renderedText.get(el) === text) return
   renderedText.set(el, text)
-  el.innerHTML = text ? renderMarkdown(text, { interactiveTasks: true, breaks: !doc }) : ''
+  el.innerHTML = text ? renderMarkdown(text, { interactiveTasks: true, breaks: !file }) : ''
 }
 
 /** Forget cached markdown so the next setMarkdown re-renders (after editing ends). */
@@ -253,7 +252,7 @@ const stickyUtil: ShapeUtil = {
     t.style.fontSize = `${STICKY_FONT_SIZE[p.size as Size]}px`
     t.style.fontFamily = FONT_FAMILY[p.font as keyof typeof FONT_FAMILY]
     t.style.textAlign = textAlign[p.align as keyof typeof textAlign]
-    setMarkdown(t, shape.text)
+    setMarkdown(t, shape.text, true)
   },
   getTextHost: (el) => q(el, '.inkspace-sticky-text'),
   canEditText: () => true,
@@ -266,7 +265,7 @@ const stickyUtil: ShapeUtil = {
     return `<path d="M0 0H${w}V${h - f}L${w - f} ${h}H0Z" fill="${bg}"/>` +
       `<path d="M${w} ${h - f}L${w - f} ${h - f}L${w - f} ${h}Z" fill="${bg}"/><path d="M${w} ${h - f}L${w - f} ${h - f}L${w - f} ${h}Z" fill="#000" fill-opacity=".12"/>` +
       `<circle cx="${w / 2}" cy="7" r="6.5" fill="${pin}"/><circle cx="${w / 2 - 2}" cy="5" r="2" fill="#fff" fill-opacity=".55"/>` +
-      svgTextBlock(shape.text, { x: 0, y: 0, w: shape.w, h: shape.h }, {
+      svgTextBlock(joinSoftBreaks(shape.text), { x: 0, y: 0, w: shape.w, h: shape.h }, {
         size: STICKY_FONT_SIZE[p.size as Size], family: exportFont(ctx, p.font), color: ctx.theme.ui.text, align: p.align, valign: 'start', pad: 18,
       })
   },

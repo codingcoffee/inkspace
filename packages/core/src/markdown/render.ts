@@ -28,7 +28,7 @@ export function safeUrl(url: string, kind: 'link' | 'image' = 'link'): string {
 export interface RenderOptions {
   /** Render checkboxes as interactive (no `disabled`). */
   interactiveTasks?: boolean
-  /** Keep single line breaks, as GitHub does in comments (docs join them, as in .md files). */
+  /** Keep single line breaks, as GitHub does in comments (docs and stickies join them, as in .md files). */
   breaks?: boolean
 }
 
@@ -69,6 +69,38 @@ export function toggleTask(src: string, line: number): string {
   // Tasks may sit inside blockquotes (`> - [ ] …`, nested `> > …`).
   lines[line] = l.replace(/^((?:\s{0,3}>\s?)*\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]/, (_m, pre: string, mark: string) => `${pre}[${mark === ' ' ? 'x' : ' '}]`)
   return lines.join('\n')
+}
+
+/** A line that starts a block of its own (or is blank), so it never continues a paragraph. */
+const BLOCK_LINE = /^\s*(?:$|#{1,6}(?:\s|$)|[-*+]\s|\d+[.)]\s|>|\||(?:[-*_][ \t]*){3,}$|=+\s*$)/
+
+/**
+ * Markdown source with its line breaks as a .md file shows them, for text laid out
+ * without HTML (SVG export): single breaks inside a paragraph become spaces, and hard
+ * breaks (two trailing spaces, a backslash or `<br>`) become plain line breaks.
+ */
+export function joinSoftBreaks(src: string): string {
+  let out = ''
+  let fence = ''
+  let open = false // the previous line is text that the next one continues
+  src.split('\n').forEach((line, i) => {
+    const mark = /^\s*(```+|~~~+)/.exec(line)?.[1]
+    const code = !!fence || !!mark
+    if (mark && !fence) fence = mark
+    else if (mark && mark.startsWith(fence)) fence = ''
+    const starts = code || BLOCK_LINE.test(line)
+    if (i) out += open && !starts ? ' ' : '\n'
+    if (code) {
+      out += line
+      open = false
+      return
+    }
+    const hard = /(?: {2,}|\\|<br\s*\/?>\s*)$/i.test(line)
+    const text = (open && !starts ? line.trimStart() : line).replace(/(?: {2,}|\\)$/, '').replace(/<br\s*\/?>\s*$/i, '')
+    out += text.replace(/<br\s*\/?>[ \t]*/gi, '\n')
+    open = !hard && !!line.trim() && !/^\s*(?:#{1,6}(?:\s|$)|\||(?:[-*_][ \t]*){3,}$)/.test(line)
+  })
+  return out
 }
 
 /** Plain text (markers stripped), for SVG export and search. */
