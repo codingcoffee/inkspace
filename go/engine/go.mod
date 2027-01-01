@@ -3,7 +3,7 @@ module github.com/codingcoffee/inkspace/go/engine
 go 1.26.0
 
 require (
-	github.com/codingcoffee/inkspace/go v0.1.8
+	github.com/codingcoffee/inkspace/go v0.2.0
 	github.com/dop251/goja v0.0.0-20261226145717-2ead0cb25135
 )
 
