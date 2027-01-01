@@ -8,14 +8,14 @@
  */
 import { NODE_ICONS, SHAPE_TYPE_DESCRIPTIONS } from './schema'
 import { MAX_TEXT, OP_SCHEMAS, type Op } from './ops'
-import { MAX_HIGHLIGHTS } from './highlight'
+import { MAX_MARKS } from './mark'
 import type { JSONSchema } from './validate'
 
 export type OpName = Op['op']
 
 export interface GuideOptions {
   /**
-   * A live editor (a browser) applies the ops, so `mark` can land on quoted words.
+   * A live editor (a browser) applies the ops, so `highlight` can land on quoted words.
    * Servers (REST, MCP, the Go engine) can't: they don't know where text wraps. Default false.
    */
   liveEditor?: boolean
@@ -43,10 +43,10 @@ const OP_GUIDE: Record<OpName, (live: boolean) => string> = {
   connect: () => '- `connect` {from, to, label?, props?}: draw an arrow bound to two shapes. It follows them when they move.',
   setText: () => '- `setText` {id, text}: replace all of a shape\'s text.',
   appendText: () => '- `appendText` {id, text}: add text to the end of a shape\'s text.',
-  highlight: () => '- `highlight` {id, quotes, all?, remove?}: highlight passages of a shape\'s text, like a highlighter pen on paper.',
-  mark: (live) => live
-    ? '- `mark` {ids | shape + quote | box, style?, color?}: draw a highlighter-pen stroke over shapes, words in a shape, or an area.'
-    : '- `mark` {ids | box, style?, color?}: draw a highlighter-pen stroke over whole shapes or an empty area.',
+  mark: () => '- `mark` {id, quotes, all?, remove?}: mark passages of a shape\'s text, by wrapping them in <mark>…</mark> in its markdown.',
+  highlight: (live) => live
+    ? '- `highlight` {ids | shape + quote | box, style?, color?}: draw a highlighter-pen stroke over shapes, words in a shape, or an area.'
+    : '- `highlight` {ids | box, style?, color?}: draw a highlighter-pen stroke over whole shapes or an empty area.',
   move: () => '- `move` {ids, dx?, dy?, x?, y?}: move shapes by an offset, or so their top-left corner lands on x/y.',
   group: () => '- `group` {ids, id?}: group shapes.',
   ungroup: () => '- `ungroup` {id}: ungroup a group.',
@@ -88,7 +88,7 @@ export function guideBlocks(options: Pick<GuideOptions, 'liveEditor'> = {}): Gui
     {
       ops: ['create', 'update', 'setText', 'appendText'],
       text:
-        'Text is GitHub Flavored Markdown: headings, lists, task lists, tables, code and <mark>highlights</mark>. ' +
+        'Text is GitHub Flavored Markdown: headings, lists, task lists, tables, code and <mark>marked text</mark>. ' +
         'In doc cards a single newline does not break the line (as in a .md file), so separate paragraphs with a blank line. ' +
         'Keep labels short; put long writing in a doc card.',
     },
@@ -100,26 +100,26 @@ export function guideBlocks(options: Pick<GuideOptions, 'liveEditor'> = {}): Gui
         `A shape holds at most ${thousands(MAX_TEXT)} characters.`,
     },
     {
-      ops: ['highlight'],
+      ops: ['mark'],
       text: [
-        'Highlighting:',
-        '- To emphasize passages in a doc, sticky or label (key points, things to review), use highlight with exact quotes from its text. ' +
+        'Marking text:',
+        '- To emphasize passages in a doc, sticky or label (key points, things to review), use mark with exact quotes from its text. ' +
           'It wraps them in <mark>…</mark> and stays on the words when the text reflows. Don\'t rewrite the text to add emphasis.',
         '- Quote the markdown exactly as it is. If the text you read was cut short, read that shape by id first to get all of it.',
         '- A quote that appears more than once must say which: {"quote": "…", "occurrence": 2} counts from the start of the text, ' +
-          'or {"quote": "…", "context": "a longer passage around it"} picks the one inside that passage. all: true highlights every occurrence.',
-        `- At most ${thousands(MAX_HIGHLIGHTS)} passages at once. remove: true clears the highlights the quotes touch (with no quotes, all of them).`,
+          'or {"quote": "…", "context": "a longer passage around it"} picks the one inside that passage. all: true marks every occurrence.',
+        `- At most ${thousands(MAX_MARKS)} passages at once. remove: true clears the marks the quotes touch (with no quotes, all of them).`,
       ].join('\n'),
     },
     {
-      ops: ['mark'],
+      ops: ['highlight'],
       text: live
-        ? 'The highlighter pen (when someone asks for the pen or highlighter, or to point at things): mark, with style highlight, underline, strike or circle. ' +
+        ? 'The highlighter pen (when someone asks for the pen or highlighter, or to point at things): highlight, with style highlight, underline, strike or circle. ' +
           'Target whole shapes with ids, or words in a doc, sticky or label with shape + quote: the stroke lands exactly on them. ' +
           'Never give a box over text: you can\'t know where its lines wrap.'
-        : 'The highlighter pen: mark draws a stroke (style highlight, underline, strike or circle) over whole shapes (ids) or an empty area of the board (box). ' +
+        : 'The highlighter pen: highlight draws a stroke (style highlight, underline, strike or circle) over whole shapes (ids) or an empty area of the board (box). ' +
           'It can\'t land on words inside text here, because only a browser knows where the lines wrap: never give a box over a doc, sticky or text ' +
-          '(it is refused), and use highlight to mark words.',
+          '(it is refused), and use mark for words.',
     },
     {
       ops: ['comment', 'reply', 'resolve'],
@@ -148,14 +148,14 @@ export function opsGuide(options: GuideOptions = {}): string {
 /** The schema of one op, as a model should see it (without what only a live editor supports). */
 export function agentOpSchema(op: OpName, options: Pick<GuideOptions, 'liveEditor'> = {}): JSONSchema {
   const schema = OP_SCHEMAS[op]
-  if (op !== 'mark' || options.liveEditor) return schema
+  if (op !== 'highlight' || options.liveEditor) return schema
   const { shape: _shape, quote: _quote, ...properties } = schema.properties!
   return {
     ...schema,
     description:
       'Draw with the highlighter pen over whole shapes or an empty area, like a person marking up the board: ' +
       'style "highlight" swipes across it (default), "underline" under it, "strike" through it, "circle" loops around it. ' +
-      'Targets: ids (one stroke per shape) or a page-space box. A box over a doc, sticky or text is refused: mark words with the highlight op. ' +
+      'Targets: ids (one stroke per shape) or a page-space box. A box over a doc, sticky or text is refused: for words, use the mark op. ' +
       'Creates highlighter draw shapes (color default yellow, size picked from the target).',
     properties,
   }

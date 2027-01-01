@@ -70,7 +70,7 @@ export const INKSPACE_MCP_TOOLS: ToolDef[] = [
     name: 'apply_ops',
     title: 'Edit canvas',
     description:
-      'Apply a batch of edit operations atomically (all or nothing): create, update, delete, connect, setText, highlight, mark, move, group, ungroup, reorder, layout, comment, reply, resolve, createPage. ' +
+      'Apply a batch of edit operations atomically (all or nothing): create, update, delete, connect, setText, appendText, mark, highlight, move, group, ungroup, reorder, layout, comment, reply, resolve, createPage. ' +
       'New shapes can use temporary ids like "$api" that later ops in the same batch reference; the result maps them to real ids. ' +
       'Omit x/y on new shapes and finish with a layout op rather than computing coordinates. Text is markdown. ' +
       'Read the canvas first when editing existing content. Validation errors are returned with paths so you can fix and retry.',

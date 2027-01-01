@@ -37,7 +37,7 @@ interface ShapeRecord {
 
 `text` is always **markdown**, specifically GitHub Flavored Markdown: CommonMark plus
 tables, task lists, strikethrough and extended autolinks, with GitHub's footnotes and
-alerts (`> [!NOTE]`). Highlights are `<mark>…</mark>`, which GitHub renders too. Doc cards follow
+alerts (`> [!NOTE]`). Marked text is `<mark>…</mark>`, which GitHub renders too. Doc cards follow
 GitHub's `.md` file rules, so a single newline joins lines. Stickies, labels and comments
 keep every line break, as GitHub comments do. Raw HTML is filtered through an allowlist
 like GitHub's (`<details>`, `<kbd>`, `<sub>`, … stay; scripts, styles, event handlers and

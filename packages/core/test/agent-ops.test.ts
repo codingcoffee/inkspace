@@ -47,7 +47,7 @@ describe('deny', () => {
   })
 })
 
-describe('mark boxes over text', () => {
+describe('highlight boxes over text', () => {
   const board = () => {
     const store = new InkspaceStore()
     const r = applyOps(store, [
@@ -59,21 +59,21 @@ describe('mark boxes over text', () => {
 
   test('a box that cuts into a doc is refused, saying what to use instead', () => {
     const { store, doc } = board()
-    const r = applyOps(store, [{ op: 'mark', box: { x: 20, y: 40, w: 200, h: 20 } }])
+    const r = applyOps(store, [{ op: 'highlight', box: { x: 20, y: 40, w: 200, h: 20 } }])
     expect(r.ok).toBe(false)
     expect(r.errors[0]!.path).toBe('/box')
     expect(r.errors[0]!.message).toContain(doc)
-    expect(r.errors[0]!.message).toContain('use the highlight op with quotes')
-    // With a live editor, the fix is mark with shape + quote.
-    const live = applyOps(store, [{ op: 'mark', box: { x: 20, y: 40, w: 200, h: 20 } }], { locateText: () => null })
+    expect(r.errors[0]!.message).toContain('use the mark op with quotes')
+    // With a live editor, the fix is highlight with shape + quote.
+    const live = applyOps(store, [{ op: 'highlight', box: { x: 20, y: 40, w: 200, h: 20 } }], { locateText: () => null })
     expect(live.errors[0]!.message).toContain('shape + quote')
   })
 
   test('boxes around a whole card, over other shapes, or in empty space are fine', () => {
     const { store } = board()
-    expect(applyOps(store, [{ op: 'mark', style: 'circle', box: { x: -10, y: -10, w: 420, h: 320 } }]).errors).toEqual([])
-    expect(applyOps(store, [{ op: 'mark', box: { x: 610, y: 40, w: 50, h: 20 } }]).errors).toEqual([])
-    expect(applyOps(store, [{ op: 'mark', box: { x: 0, y: 900, w: 50, h: 20 } }]).errors).toEqual([])
+    expect(applyOps(store, [{ op: 'highlight', style: 'circle', box: { x: -10, y: -10, w: 420, h: 320 } }]).errors).toEqual([])
+    expect(applyOps(store, [{ op: 'highlight', box: { x: 610, y: 40, w: 50, h: 20 } }]).errors).toEqual([])
+    expect(applyOps(store, [{ op: 'highlight', box: { x: 0, y: 900, w: 50, h: 20 } }]).errors).toEqual([])
   })
 })
 
@@ -85,22 +85,22 @@ describe('the operations guide and schema', () => {
     const limited = opsGuide({ deny: ['comment', 'reply', 'resolve', 'createPage'] })
     for (const op of ['comment', 'reply', 'resolve', 'createPage']) expect(limited).not.toContain(`- \`${op}\``)
     expect(limited).not.toContain('Comments:')
-    expect(limited).toContain('Highlighting:')
-    expect(opsGuide({ deny: ['highlight'] })).not.toContain('Highlighting:')
+    expect(limited).toContain('Marking text:')
+    expect(opsGuide({ deny: ['mark'] })).not.toContain('Marking text:')
   })
 
-  test('without a live editor, mark has no quote targets', () => {
+  test('without a live editor, highlight has no quote targets', () => {
     const live = opsGuide({ liveEditor: true })
     const server = opsGuide()
     expect(live).toContain('shape + quote')
-    expect(server).toContain('use highlight to mark words')
+    expect(server).toContain('use mark for words')
     const schema = agentOpsSchema({ deny: ['createPage'] })
     const items = (schema.items as { anyOf: { properties: Record<string, { const?: string }> }[] }).anyOf
-    const mark = items.find((s) => s.properties.op!.const === 'mark')!
-    expect(mark.properties.quote).toBeUndefined()
+    const highlight = items.find((s) => s.properties.op!.const === 'highlight')!
+    expect(highlight.properties.quote).toBeUndefined()
     expect(items.some((s) => s.properties.op!.const === 'createPage')).toBe(false)
     expect(validate([{ op: 'appendText', id: 'a', text: 'b' }], schema)).toEqual([])
-    expect(validate([{ op: 'highlight', id: 'a', quotes: [{ quote: 'b', occurrence: 2 }] }], schema)).toEqual([])
-    expect(validate([{ op: 'highlight', id: 'a', quotes: [{ quote: 'b', occurrence: 0 }] }], schema)).not.toEqual([])
+    expect(validate([{ op: 'mark', id: 'a', quotes: [{ quote: 'b', occurrence: 2 }] }], schema)).toEqual([])
+    expect(validate([{ op: 'mark', id: 'a', quotes: [{ quote: 'b', occurrence: 0 }] }], schema)).not.toEqual([])
   })
 })

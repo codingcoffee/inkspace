@@ -1,5 +1,5 @@
 /**
- * Pen marks an agent can put over the canvas without computing coordinates:
+ * Highlighter-pen strokes an agent can put over the canvas without computing coordinates:
  * a highlighter swipe across a shape or area, an underline, a strike-through
  * or a loop around it. Output is the `draw` shape a person would make with
  * the highlighter tool (points relative to the shape origin as [x, y, pressure]),
@@ -9,13 +9,13 @@ import type { Box } from '../geometry/box'
 import { STROKE_WIDTH } from '../shapes/styles'
 import type { Size } from './schema'
 
-export const MARK_STYLES = ['highlight', 'underline', 'strike', 'circle'] as const
-export type MarkStyle = (typeof MARK_STYLES)[number]
+export const HIGHLIGHT_STYLES = ['highlight', 'underline', 'strike', 'circle'] as const
+export type HighlightStyle = (typeof HIGHLIGHT_STYLES)[number]
 
 /** Most rows a highlight swipe makes; taller areas get a wider pen instead. */
 const MAX_ROWS = 60
 
-/** Small seeded PRNG so the same mark looks the same in tests and replays. */
+/** Small seeded PRNG so the same stroke looks the same in tests and replays. */
 function rng(seed: number) {
   let s = seed >>> 0 || 1
   return () => {
@@ -31,8 +31,8 @@ const seedOf = (b: Box) => Math.round(b.x * 31 + b.y * 17 + b.w * 7 + b.h * 3)
 /** Width of the highlighter stroke for a pen size (matches the draw shape's renderer). */
 export const highlighterWidth = (size: Size) => STROKE_WIDTH[size] * 4.5
 
-/** Absolute page points [x, y, pressure, ...] for a mark over `box`. */
-export function markPoints(box: Box, style: MarkStyle, size: Size, oneLine = false): number[] {
+/** Absolute page points [x, y, pressure, ...] for a stroke over `box`. */
+export function highlightPoints(box: Box, style: HighlightStyle, size: Size, oneLine = false): number[] {
   const sw = highlighterWidth(size)
   const jitter = rng(seedOf(box))
   const pts: number[] = []
@@ -85,8 +85,8 @@ export function markPoints(box: Box, style: MarkStyle, size: Size, oneLine = fal
   return pts
 }
 
-/** The pen size that makes a highlight look right over `box` when none is given. */
-export function autoMarkSize(box: Box, style: MarkStyle, line = false): Size {
+/** The pen size that makes a stroke look right over `box` when none is given. */
+export function autoHighlightSize(box: Box, style: HighlightStyle, line = false): Size {
   // A line of text: the broadest pen that stays within the line, one swipe.
   if (line && (style === 'underline' || style === 'strike')) return 's'
   if (line && style !== 'circle') return (['xl', 'l', 'm', 's'] as const).find((s) => highlighterWidth(s) <= box.h * 1.05) ?? 's'
@@ -97,10 +97,10 @@ export function autoMarkSize(box: Box, style: MarkStyle, line = false): Size {
   return box.h / highlighterWidth('l') > MAX_ROWS ? 'xl' : 'l'
 }
 
-/** A `draw` shape record (position, size, props) for a mark. `line`: the box is one line of text. */
-export function markShape(box: Box, style: MarkStyle, size?: Size, line = false) {
-  const s = size ?? autoMarkSize(box, style, line)
-  const abs = markPoints(box, style, s, line)
+/** A `draw` shape record (position, size, props) for a highlighter stroke. `line`: the box is one line of text. */
+export function highlightShape(box: Box, style: HighlightStyle, size?: Size, line = false) {
+  const s = size ?? autoHighlightSize(box, style, line)
+  const abs = highlightPoints(box, style, s, line)
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
   for (let i = 0; i < abs.length; i += 3) {
     minX = Math.min(minX, abs[i]!)

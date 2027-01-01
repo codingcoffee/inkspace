@@ -1,5 +1,5 @@
 /**
- * Highlight passages of a shape's markdown by quoting them: each quote is
+ * Mark passages of a shape's markdown by quoting them: each quote is
  * found in the text and wrapped in `<mark>…</mark>`, which GitHub renders too.
  * Produces small insert/delete edits instead of a rewrite, so concurrent edits
  * by other people merge cleanly and nobody has to resend the whole document.
@@ -11,11 +11,11 @@ export interface TextEdit {
   insert: string
 }
 
-/** Most passages one call highlights; past this it changes nothing and reports `tooMany`. */
-export const MAX_HIGHLIGHTS = 1000
+/** Most passages one call marks; past this it changes nothing and reports `tooMany`. */
+export const MAX_MARKS = 1000
 
-export interface HighlightOptions {
-  /** Remove highlights overlapping the quotes instead (no quotes = every highlight). */
+export interface MarkOptions {
+  /** Remove marks overlapping the quotes instead (no quotes = every mark). */
   remove?: boolean
   /** Every occurrence of each quote. Without it, a quote that appears more than once must say which. */
   all?: boolean
@@ -29,7 +29,7 @@ const OPEN_RE = /<mark>/gi
 const CLOSE_RE = /<\/mark>/gi
 
 /**
- * A passage to highlight: its exact text, or the text plus which occurrence to use
+ * A passage to mark: its exact text, or the text plus which occurrence to use
  * when it appears more than once: the nth (counting from 1), or the one inside a
  * longer, unique passage of the text (`context`).
  */
@@ -41,8 +41,8 @@ export interface QuoteProblem {
   message: string
 }
 
-/** Occurrences collected per quote: enough to report "more than MAX_HIGHLIGHTS". */
-const MAX_FOUND = MAX_HIGHLIGHTS + 1
+/** Occurrences collected per quote: enough to report "more than MAX_MARKS". */
+const MAX_FOUND = MAX_MARKS + 1
 
 /** Where `quote` occurs, at most MAX_FOUND times: exact matches, else ignoring differences in whitespace. */
 function occurrences(text: string, quote: string): [number, number][] {
@@ -62,13 +62,13 @@ function occurrences(text: string, quote: string): [number, number][] {
 }
 
 const short = (q: string) => JSON.stringify(q.length > 60 ? q.slice(0, 60) + '…' : q)
-const times = (n: number) => (n >= MAX_FOUND ? `more than ${MAX_HIGHLIGHTS} times` : `${n} times`)
+const times = (n: number) => (n >= MAX_FOUND ? `more than ${MAX_MARKS} times` : `${n} times`)
 
 /** The ranges one quote stands for, or why it can't be used. */
 function resolveQuote(
   text: string,
   spec: Quote,
-  options: HighlightOptions,
+  options: MarkOptions,
   existing: [number, number][],
 ): { ranges: [number, number][]; missing?: boolean; problem?: string } {
   const q = typeof spec === 'string' ? spec : spec.quote
@@ -89,11 +89,11 @@ function resolveQuote(
     if (occurrence > found.length) return { ranges: [], problem: `occurrence ${occurrence} asked for, but it appears ${found.length === 1 ? 'once' : times(found.length)}${context !== undefined ? ' in its context' : ''}` }
     return { ranges: [found[occurrence - 1]!] }
   }
-  // Removing: only the occurrences that are highlighted matter.
+  // Removing: only the occurrences that are marked matter.
   const candidates = options.remove ? found.filter(([x, y]) => existing.some(([a, b]) => x < b && y > a)) : found
   if (candidates.length > 1) {
     const n = candidates.length
-    const which = options.remove ? `is highlighted in ${n} places` : `appears ${times(n)}`
+    const which = options.remove ? `is marked in ${n} places` : `appears ${times(n)}`
     return {
       ranges: [],
       problem: `${which}; say which one with {"quote": ${short(q)}, "occurrence": 1 to ${Math.min(n, MAX_FOUND - 1)}} ` +
@@ -182,7 +182,7 @@ function lineRanges(text: string, ls: Lines, [from, to]: [number, number]): [num
   return out
 }
 
-/** Highlight spans already in the text: [markStart, markEnd) including the tags. */
+/** Mark spans already in the text: [markStart, markEnd) including the tags. */
 function marks(text: string): [number, number][] {
   // Each <mark> pairs with the next </mark> on its line. Scanned with plain searches:
   // the lazy regex this replaces took quadratic time on a line of unclosed <mark>s.
@@ -210,10 +210,10 @@ function marks(text: string): [number, number][] {
   return out
 }
 
-export function highlightEdits(
+export function markEdits(
   text: string,
   quotes: Quote[],
-  options: HighlightOptions = {},
+  options: MarkOptions = {},
 ): { edits: TextEdit[]; missing: string[]; problems: QuoteProblem[]; tooMany?: number } {
   const missing: string[] = []
   const problems: QuoteProblem[] = []
@@ -228,14 +228,14 @@ export function highlightEdits(
   }
   if (problems.length) return { edits: [], missing, problems }
   // Thousands of marks are never what someone meant, and each is a separate text edit.
-  if (!options.remove && ranges.length > MAX_HIGHLIGHTS) return { edits: [], missing, problems, tooMany: ranges.length }
+  if (!options.remove && ranges.length > MAX_MARKS) return { edits: [], missing, problems, tooMany: ranges.length }
   const edits: TextEdit[] = []
 
   if (options.remove) {
     const hit = quotes.length ? existing.filter(([a, b]) => ranges.some(([x, y]) => x < b && y > a)) : existing
     for (const [a, b] of hit) edits.push({ index: b - CLOSE.length, remove: CLOSE.length, insert: '' }, { index: a, remove: OPEN.length, insert: '' })
   } else {
-    // Per line; a range touching an existing highlight grows to cover it (one mark, no nesting).
+    // Per line; a range touching an existing mark grows to cover it (one mark, no nesting).
     const ls = lines(text)
     const pieces = ranges.flatMap((r) => lineRanges(text, ls, r)).filter(([a, b]) => !existing.some(([x, y]) => x + OPEN.length <= a && b <= y - CLOSE.length))
     const grown = pieces.map(([a, b]): [number, number] => {

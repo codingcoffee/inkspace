@@ -27,7 +27,7 @@ describe('describeToolInput', () => {
         { op: 'create', shape: { type: 'ellipse' } },
         { op: 'connect', from: '$api', to: 'shape:doc', label: 'reads' },
         { op: 'setText', id: 'shape:doc', text: 'hello world' },
-        { op: 'highlight', id: 'shape:doc', quotes: ['the key point'] },
+        { op: 'mark', id: 'shape:doc', quotes: ['the key point'] },
         { op: 'layout', ids: ['$a', '$b', '$c'], algorithm: 'layered' },
       ],
     }, name)
@@ -36,7 +36,7 @@ describe('describeToolInput', () => {
       'Creating an ellipse',
       'Connecting “API gateway” → the doc “Plan” (“reads”)',
       'Rewriting the doc “Plan” · 11 chars',
-      'Highlighting “the key point” in the doc “Plan”',
+      'Marking “the key point” in the doc “Plan”',
       'Laying out 3 shapes (layered)',
     ])
   })

@@ -93,7 +93,7 @@ func OpsSchema(opts ApplyOptions) json.RawMessage {
 
 // OpsGuide explains how to edit a board with ops, for an AI model's system prompt:
 // the operations, placing shapes, text, writing long documents in parts, and the
-// highlighting rules. Like OpsSchema it leaves out what Apply would refuse with
+// rules for marking text. Like OpsSchema it leaves out what Apply would refuse with
 // these options. It is written for the engine, which can't place the highlighter
 // pen on quoted words (only a browser knows where text wraps).
 func OpsGuide(opts ApplyOptions) string {

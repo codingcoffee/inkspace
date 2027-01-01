@@ -192,13 +192,13 @@
    }
   },
   {
-   "name": "highlight",
+   "name": "mark",
    "schema": {
     "type": "object",
-    "description": "Highlight passages of a shape's text (a doc, sticky or label) like a highlighter pen, without rewriting it. Quote each passage exactly as it appears in the text (markdown source); it gets wrapped in <mark>…</mark>. Several lines or list items are highlighted line by line. A quote that appears more than once must say which: {\"quote\": \"…\", \"occurrence\": 2} (counting from the start of the text) or {\"quote\": \"…\", \"context\": \"a longer passage around it\"}; all: true highlights every occurrence. remove: true clears highlights overlapping the quotes (no quotes = all).",
+    "description": "Mark passages of a shape's text (a doc, sticky or label) by editing its markdown, without rewriting it. Quote each passage exactly as it appears in the text (markdown source); it gets wrapped in <mark>…</mark>. Several lines or list items are marked line by line. A quote that appears more than once must say which: {\"quote\": \"…\", \"occurrence\": 2} (counting from the start of the text) or {\"quote\": \"…\", \"context\": \"a longer passage around it\"}; all: true marks every occurrence. remove: true clears marks overlapping the quotes (no quotes = all).",
     "properties": {
      "op": {
-      "const": "highlight"
+      "const": "mark"
      },
      "id": {
       "type": "string"
@@ -257,13 +257,13 @@
    }
   },
   {
-   "name": "mark",
+   "name": "highlight",
    "schema": {
     "type": "object",
-    "description": "Draw with the highlighter pen over whole shapes or an empty area, like a person marking up the board: style \"highlight\" swipes across it (default), \"underline\" under it, \"strike\" through it, \"circle\" loops around it. Targets: ids (one stroke per shape) or a page-space box. A box over a doc, sticky or text is refused: mark words with the highlight op. Creates highlighter draw shapes (color default yellow, size picked from the target).",
+    "description": "Draw with the highlighter pen over whole shapes or an empty area, like a person marking up the board: style \"highlight\" swipes across it (default), \"underline\" under it, \"strike\" through it, \"circle\" loops around it. Targets: ids (one stroke per shape) or a page-space box. A box over a doc, sticky or text is refused: for words, use the mark op. Creates highlighter draw shapes (color default yellow, size picked from the target).",
     "properties": {
      "op": {
-      "const": "mark"
+      "const": "highlight"
      },
      "ids": {
       "type": "array",
@@ -741,16 +741,16 @@
   },
   {
    "ops": [
-    "highlight"
+    "mark"
    ],
-   "text": "- `highlight` {id, quotes, all?, remove?}: highlight passages of a shape's text, like a highlighter pen on paper.",
+   "text": "- `mark` {id, quotes, all?, remove?}: mark passages of a shape's text, by wrapping them in <mark>…</mark> in its markdown.",
    "line": true
   },
   {
    "ops": [
-    "mark"
+    "highlight"
    ],
-   "text": "- `mark` {ids | box, style?, color?}: draw a highlighter-pen stroke over whole shapes or an empty area.",
+   "text": "- `highlight` {ids | box, style?, color?}: draw a highlighter-pen stroke over whole shapes or an empty area.",
    "line": true
   },
   {
@@ -836,7 +836,7 @@
     "setText",
     "appendText"
    ],
-   "text": "Text is GitHub Flavored Markdown: headings, lists, task lists, tables, code and <mark>highlights</mark>. In doc cards a single newline does not break the line (as in a .md file), so separate paragraphs with a blank line. Keep labels short; put long writing in a doc card."
+   "text": "Text is GitHub Flavored Markdown: headings, lists, task lists, tables, code and <mark>marked text</mark>. In doc cards a single newline does not break the line (as in a .md file), so separate paragraphs with a blank line. Keep labels short; put long writing in a doc card."
   },
   {
    "ops": [
@@ -846,15 +846,15 @@
   },
   {
    "ops": [
-    "highlight"
+    "mark"
    ],
-   "text": "Highlighting:\n- To emphasize passages in a doc, sticky or label (key points, things to review), use highlight with exact quotes from its text. It wraps them in <mark>…</mark> and stays on the words when the text reflows. Don't rewrite the text to add emphasis.\n- Quote the markdown exactly as it is. If the text you read was cut short, read that shape by id first to get all of it.\n- A quote that appears more than once must say which: {\"quote\": \"…\", \"occurrence\": 2} counts from the start of the text, or {\"quote\": \"…\", \"context\": \"a longer passage around it\"} picks the one inside that passage. all: true highlights every occurrence.\n- At most 1,000 passages at once. remove: true clears the highlights the quotes touch (with no quotes, all of them)."
+   "text": "Marking text:\n- To emphasize passages in a doc, sticky or label (key points, things to review), use mark with exact quotes from its text. It wraps them in <mark>…</mark> and stays on the words when the text reflows. Don't rewrite the text to add emphasis.\n- Quote the markdown exactly as it is. If the text you read was cut short, read that shape by id first to get all of it.\n- A quote that appears more than once must say which: {\"quote\": \"…\", \"occurrence\": 2} counts from the start of the text, or {\"quote\": \"…\", \"context\": \"a longer passage around it\"} picks the one inside that passage. all: true marks every occurrence.\n- At most 1,000 passages at once. remove: true clears the marks the quotes touch (with no quotes, all of them)."
   },
   {
    "ops": [
-    "mark"
+    "highlight"
    ],
-   "text": "The highlighter pen: mark draws a stroke (style highlight, underline, strike or circle) over whole shapes (ids) or an empty area of the board (box). It can't land on words inside text here, because only a browser knows where the lines wrap: never give a box over a doc, sticky or text (it is refused), and use highlight to mark words."
+   "text": "The highlighter pen: highlight draws a stroke (style highlight, underline, strike or circle) over whole shapes (ids) or an empty area of the board (box). It can't land on words inside text here, because only a browser knows where the lines wrap: never give a box over a doc, sticky or text (it is refused), and use mark for words."
   },
   {
    "ops": [

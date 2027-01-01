@@ -237,24 +237,24 @@ func TestHostileInputIsFast(t *testing.T) {
 			}
 			return err
 		}},
-		{"unclosed highlights", func(e *Engine) error {
+		{"unclosed marks", func(e *Engine) error {
 			created, err := e.Apply(context.Background(), nil, []byte(`[{"op":"create","shape":{"id":"$t","type":"text","text":`+
 				text(strings.Repeat("<mark>", t0/6))+`}}]`), ApplyOptions{})
 			if err = applied(created, err); err != nil {
 				return err
 			}
 			// 30,000 matches: refused, after finding them all.
-			ops := fmt.Sprintf(`[{"op":"highlight","id":%q,"quotes":["mark"],"all":true}]`, created.Result.IDs["$t"])
+			ops := fmt.Sprintf(`[{"op":"mark","id":%q,"quotes":["mark"],"all":true}]`, created.Result.IDs["$t"])
 			edit, err := e.Apply(context.Background(), [][]byte{created.Update}, []byte(ops), ApplyOptions{})
 			if err == nil && (edit.Result.OK || !strings.Contains(fmt.Sprint(edit.Result.Errors), "at most 1000")) {
-				return fmt.Errorf("expected the highlight limit, got %+v", edit.Result)
+				return fmt.Errorf("expected the mark limit, got %+v", edit.Result)
 			}
 			return err
 		}},
 		{"quote across whitespace", func(e *Engine) error {
 			quote := strings.Repeat("a ", 2000) + "b"
 			return applied(e.Apply(context.Background(), nil, []byte(`[{"op":"create","shape":{"id":"$t","type":"text","text":`+
-				text(strings.Repeat("a  ", t0/3)+"b")+`}},{"op":"highlight","id":"$t","quotes":[`+text(quote)+`],"all":true}]`), ApplyOptions{}))
+				text(strings.Repeat("a  ", t0/3)+"b")+`}},{"op":"mark","id":"$t","quotes":[`+text(quote)+`],"all":true}]`), ApplyOptions{}))
 		}},
 	}
 	for _, c := range cases {

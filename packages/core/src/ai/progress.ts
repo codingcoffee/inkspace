@@ -145,15 +145,15 @@ function describeOp(op: Obj, ref: (id: unknown) => string): string {
       const text = str(op.text)
       return `Rewriting ${ref(op.id)}${text ? ` · ${count(text.length, 'char')}` : ''}`
     }
-    case 'highlight': {
-      const quotes = (Array.isArray(op.quotes) ? op.quotes : []).filter((q): q is string => typeof q === 'string' && !!snippet(q))
-      if (op.remove) return `Removing highlights in ${ref(op.id)}`
-      const what = quotes.length === 1 ? `“${snippet(quotes[0]!)}”` : quotes.length ? count(quotes.length, 'passage') : ''
-      return `Highlighting ${what ? `${what} in ` : ''}${ref(op.id)}`
-    }
     case 'mark': {
+      const quotes = (Array.isArray(op.quotes) ? op.quotes : []).filter((q): q is string => typeof q === 'string' && !!snippet(q))
+      if (op.remove) return `Removing marks in ${ref(op.id)}`
+      const what = quotes.length === 1 ? `“${snippet(quotes[0]!)}”` : quotes.length ? count(quotes.length, 'passage') : ''
+      return `Marking ${what ? `${what} in ` : ''}${ref(op.id)}`
+    }
+    case 'highlight': {
       const style = str(op.style) || 'highlight'
-      const verb = style === 'circle' ? 'Circling' : style === 'underline' ? 'Underlining' : style === 'strike' ? 'Striking through' : 'Marking'
+      const verb = style === 'circle' ? 'Circling' : style === 'underline' ? 'Underlining' : style === 'strike' ? 'Striking through' : 'Highlighting'
       if (op.quote) return `${verb} “${snippet(str(op.quote))}” in ${ref(op.shape)}`
       return `${verb} ${ids(op.ids)}`
     }

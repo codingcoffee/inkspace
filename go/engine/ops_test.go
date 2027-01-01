@@ -27,8 +27,8 @@ func schemaOps(t *testing.T, raw json.RawMessage) []string {
 	}
 	var names []string
 	for _, o := range s.Items.AnyOf {
-		if o.Properties.Op.Const == "mark" && o.Properties.Quote != nil {
-			t.Error("mark offers quote targets, which the engine can't place")
+		if o.Properties.Op.Const == "highlight" && o.Properties.Quote != nil {
+			t.Error("highlight offers quote targets, which the engine can't place")
 		}
 		names = append(names, o.Properties.Op.Const)
 	}
@@ -37,7 +37,7 @@ func schemaOps(t *testing.T, raw json.RawMessage) []string {
 
 func TestOpsSchemaAndGuide(t *testing.T) {
 	all := OpNames()
-	for _, op := range []string{"create", "appendText", "highlight", "mark", "comment", "createPage"} {
+	for _, op := range []string{"create", "appendText", "mark", "highlight", "comment", "createPage"} {
 		if !strings.Contains(strings.Join(all, " "), op) {
 			t.Errorf("OpNames is missing %s", op)
 		}
@@ -52,7 +52,7 @@ func TestOpsSchemaAndGuide(t *testing.T) {
 	}
 
 	guide := OpsGuide(ApplyOptions{DenyOps: []string{"createPage"}})
-	for _, want := range []string{"- `appendText`", "Highlighting:", `"occurrence"`, "use highlight to mark words"} {
+	for _, want := range []string{"- `appendText`", "Marking text:", `"occurrence"`, "use mark for words"} {
 		if !strings.Contains(guide, want) {
 			t.Errorf("guide lacks %q", want)
 		}
@@ -100,7 +100,7 @@ func apply(t *testing.T, e *Engine, board [][]byte, ops string) ([][]byte, Resul
 	return board, edit.Result
 }
 
-func TestAppendTextHighlightAndMark(t *testing.T) {
+func TestAppendTextMarkAndHighlight(t *testing.T) {
 	e := newEngine(t, Options{})
 	board, res := apply(t, e, nil, `[{"op":"create","shape":{"id":"$d","type":"doc","x":0,"y":0,"w":400,"h":300,"text":"# Plan\n\nShip it."}}]`)
 	doc := res.IDs["$d"]
@@ -110,11 +110,11 @@ func TestAppendTextHighlightAndMark(t *testing.T) {
 	}
 
 	// "Ship it" now appears twice: the engine asks which one.
-	_, res = apply(t, e, board, fmt.Sprintf(`[{"op":"highlight","id":%q,"quotes":["Ship it"]}]`, doc))
+	_, res = apply(t, e, board, fmt.Sprintf(`[{"op":"mark","id":%q,"quotes":["Ship it"]}]`, doc))
 	if res.OK || !strings.Contains(res.Errors[0].Message, "appears 2 times") {
 		t.Errorf("ambiguous quote: %+v", res)
 	}
-	board, res = apply(t, e, board, fmt.Sprintf(`[{"op":"highlight","id":%q,"quotes":[{"quote":"Ship it","context":"Ship it again"}]}]`, doc))
+	board, res = apply(t, e, board, fmt.Sprintf(`[{"op":"mark","id":%q,"quotes":[{"quote":"Ship it","context":"Ship it again"}]}]`, doc))
 	if !res.OK {
 		t.Fatalf("quote with context: %+v", res.Errors)
 	}
@@ -126,11 +126,11 @@ func TestAppendTextHighlightAndMark(t *testing.T) {
 		t.Errorf("board text:\n%s", text)
 	}
 
-	_, res = apply(t, e, board, `[{"op":"mark","box":{"x":10,"y":40,"w":200,"h":20}}]`)
-	if res.OK || res.Errors[0].Path != "/box" || !strings.Contains(res.Errors[0].Message, "use the highlight op with quotes") {
+	_, res = apply(t, e, board, `[{"op":"highlight","box":{"x":10,"y":40,"w":200,"h":20}}]`)
+	if res.OK || res.Errors[0].Path != "/box" || !strings.Contains(res.Errors[0].Message, "use the mark op with quotes") {
 		t.Errorf("box over the doc: %+v", res)
 	}
-	_, res = apply(t, e, board, `[{"op":"mark","box":{"x":10,"y":500,"w":200,"h":20}}]`)
+	_, res = apply(t, e, board, `[{"op":"highlight","box":{"x":10,"y":500,"w":200,"h":20}}]`)
 	if !res.OK {
 		t.Errorf("box in empty space: %+v", res.Errors)
 	}

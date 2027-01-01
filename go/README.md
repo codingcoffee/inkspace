@@ -259,10 +259,10 @@ system := "…your prompt…\n\n" + engine.OpsGuide(opts)
 
 Both leave out the ops that `Apply` refuses with the same options, so the model only
 sees what it can use. `OpsGuide` explains the operations, placing shapes, writing long
-documents in parts (`appendText`), and the highlighting rules. It is written for the
-engine: the highlighter pen (`mark`) can't land on quoted words on a server, because
-only a browser knows where text wraps, so the guide sends the model to `highlight` for
-words, and `Apply` refuses a `mark` box that cuts into a doc, sticky or text card with
+documents in parts (`appendText`), and the rules for marking text. It is written for the
+engine: the highlighter pen (`highlight`) can't land on quoted words on a server, because
+only a browser knows where text wraps, so the guide sends the model to `mark` for
+words, and `Apply` refuses a `highlight` box that cuts into a doc, sticky or text card with
 an error that says so. [docs/agents.md](../docs/agents.md) has the full list.
 
 - **Read options.** `Page` picks a page by id or name. `IDs` limits the result to some
