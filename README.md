@@ -371,6 +371,11 @@ The docs on the site are not a second copy: `website/site-plugin.ts` renders `do
 markdown in `docs/` and the site follows. To add a page, add it to `DOCS` in that file and
 give it a shell `website/docs/<name>/index.html`.
 
+The framework pages (`/react/`, `/vue/`, `/svelte/`, `/web-component/`, `/javascript/`) and the
+comparison with Excalidraw and tldraw are markdown in `website/pages/`, listed in `PAGES` in the
+same file, each with a shell `website/<slug>/index.html`. The sitemap is built from both lists.
+Claims about other products go out of date: recheck the sources linked on that page when you edit it.
+
 Every release also releases the site. After the packages are published, the **Release**
 workflow builds and checks that image from the release commit and pushes it to
 `ghcr.io/codingcoffee/inkspace-website`, tagged with the version, `:latest` and `:sha-<commit>`.

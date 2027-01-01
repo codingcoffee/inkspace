@@ -4,7 +4,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import vue from '@vitejs/plugin-vue'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { sitePlugin, DOCS } from './site-plugin.ts'
+import { sitePlugin, DOCS, PAGES } from './site-plugin.ts'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const pkg = (p: string) => resolve(root, '../packages', p)
@@ -13,7 +13,8 @@ const server = process.env.INKSPACE_SERVER_URL ?? 'http://127.0.0.1:8787'
 const playground = ['html', 'react', 'vue', 'svelte', 'element']
 
 /**
- * One site: the landing page at /, the docs at /docs/ and the framework playground
+ * One site: the landing page at /, the framework and comparison pages at /react/ and
+ * friends, the docs at /docs/ and the framework playground
  * at /playground/. `bun run dev` serves all of it with live reload on :8000.
  */
 export default defineConfig({
@@ -59,6 +60,7 @@ export default defineConfig({
         main: resolve(root, 'index.html'),
         notFound: resolve(root, '404.html'),
         ...Object.fromEntries(DOCS.map((d) => [`docs-${d.file}`, resolve(root, `.${d.path}index.html`)])),
+        ...Object.fromEntries(PAGES.map((p) => [`page-${p.slug}`, resolve(root, p.slug, 'index.html')])),
         playground: resolve(root, 'playground/index.html'),
         ...Object.fromEntries(playground.map((p) => [`playground-${p}`, resolve(root, `playground/${p}/index.html`)])),
       },

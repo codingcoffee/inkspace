@@ -5,6 +5,8 @@
  *   so the site's docs are always the ones in the repository.
  * - /docs/sdk.md, /docs/data-model.md, /docs/agents.md: the same files as plain markdown.
  * - /llms.txt (an index for AI tools, see llmstxt.org) and /llms-full.txt (every doc in one file).
+ * - /react/, /vue/, … and the comparison page: website/pages/*.md, listed in PAGES.
+ * - /sitemap.xml, from the same lists.
  * - The shared footer, put wherever a page has <!--colophon-->.
  *
  * Doc pages are thin shells (docs/index.html and friends) whose <!--doc--> marker is
@@ -80,6 +82,65 @@ export const DOCS: Doc[] = [
   },
 ]
 
+interface Page {
+  /** website/pages/<slug>.md, served at /<slug>/. */
+  slug: string
+  /** Short name for navigation. */
+  name: string
+  title: string
+  description: string
+  /** The framework pages: what to install, and the playground demo to link to. */
+  demo?: { install: string; playground: string }
+}
+
+/** Landing pages for people searching for a canvas for their framework, or comparing SDKs. */
+export const PAGES: Page[] = [
+  {
+    slug: 'react',
+    name: 'React',
+    title: 'React infinite canvas and whiteboard SDK · inkspace',
+    description: 'Add an infinite canvas to your React or Next.js app: one component, hooks for canvas state, React components as shapes, and live multiplayer. MIT licensed.',
+    demo: { install: 'npm install @inkspace/react', playground: '/playground/react/' },
+  },
+  {
+    slug: 'vue',
+    name: 'Vue',
+    title: 'Vue infinite canvas and whiteboard component · inkspace',
+    description: 'A native Vue 3 whiteboard component for Vue and Nuxt apps: composables for canvas state, Vue components as shapes, and live multiplayer. MIT licensed.',
+    demo: { install: 'npm install @inkspace/vue', playground: '/playground/vue/' },
+  },
+  {
+    slug: 'svelte',
+    name: 'Svelte',
+    title: 'Svelte infinite canvas and whiteboard component · inkspace',
+    description: 'An infinite canvas for Svelte 5 and SvelteKit: canvas state that works with runes, Svelte components as shapes, and live multiplayer. MIT licensed.',
+    demo: { install: 'npm install @inkspace/svelte', playground: '/playground/svelte/' },
+  },
+  {
+    slug: 'web-component',
+    name: 'Web component',
+    title: 'Whiteboard web component for any framework · inkspace',
+    description: 'Embed an infinite canvas with one HTML tag and no build step. Works in plain HTML, Angular, Solid, Rails, Django and anything else that renders HTML.',
+    demo: { install: 'npm install @inkspace/element', playground: '/playground/element/' },
+  },
+  {
+    slug: 'javascript',
+    name: 'JavaScript',
+    title: 'JavaScript whiteboard and infinite canvas library · inkspace',
+    description: 'A framework-free JavaScript and TypeScript whiteboard library: mount a board in one call, draw from code, export SVG or PNG, and sync it live. MIT licensed.',
+    demo: { install: 'npm install @inkspace/core', playground: '/playground/html/' },
+  },
+  {
+    slug: 'excalidraw-tldraw-alternative',
+    name: 'vs Excalidraw and tldraw',
+    title: 'Open-source Excalidraw and tldraw alternative · inkspace',
+    description: 'Compare inkspace, Excalidraw and the tldraw SDK for embedding a whiteboard: licensing, frameworks, multiplayer, comments, storage and AI agents.',
+  },
+]
+
+const pagesDir = (root: string) => resolve(root, 'pages')
+const readPage = (root: string, p: Page) => readFileSync(resolve(pagesDir(root), `${p.slug}.md`), 'utf8')
+
 const docsDir = (root: string) => resolve(root, '../docs')
 /** The doc's markdown file, relative to the repository root. */
 const sourceOf = (d: Doc) => d.source ?? `docs/${d.file}.md`
@@ -98,10 +159,11 @@ function docUrl(md: Markdown, u: string, kind: 'link' | 'image', from: Doc): str
   return md.safeUrl(u, kind)
 }
 
-async function renderDoc(md: string, doc: Doc): Promise<{ html: string; lead: string }> {
+/** Markdown to HTML; `doc` is where relative links start from. */
+async function renderMarkdown(md: string, doc?: Doc): Promise<string> {
   const m = await loadMarkdown()
-  const url = (u: string, kind: 'link' | 'image') => docUrl(m, u, kind, doc)
-  const html = m.renderHtml(m.parseMarkdown(md), {
+  const url = (u: string, kind: 'link' | 'image') => (doc ? docUrl(m, u, kind, doc) : m.safeUrl(u, kind))
+  return m.renderHtml(m.parseMarkdown(md), {
     sanitize: (h) => m.sanitizeHtml(h, { url, linkAttrs: '' }),
     url,
     linkAttrs: '',
@@ -111,6 +173,10 @@ async function renderDoc(md: string, doc: Doc): Promise<{ html: string; lead: st
     // Headings get real ids, so /docs/#options works without script.
     .replace(/<(h[1-6])([^>]*) data-anchor="([^"]+)"/g, '<$1$2 id="$3"')
     .replace(/ data-anchor="([^"]+)"/g, ' id="$1"')
+}
+
+async function renderDoc(md: string, doc: Doc): Promise<{ html: string; lead: string }> {
+  const html = await renderMarkdown(md, doc)
   const lead = (md.split('\n\n').find((p) => p && !p.startsWith('#')) ?? '').replace(/\s+/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[`*_]/g, '')
   return { html, lead }
 }
@@ -132,39 +198,15 @@ async function docPage(root: string, doc: Doc): Promise<string> {
   const title = `${doc.title} · inkspace docs`
   const description = escapeHtml(lead.length > 160 ? lead.slice(0, 157).replace(/\s+\S*$/, '') + '…' : lead)
   const nav = DOCS.map((d) => `<li><a href="${d.path}"${d === doc ? ' aria-current="page"' : ''}>${escapeHtml(d.title)}</a></li>`).join('\n          ')
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>${escapeHtml(title)}</title>
-    <meta name="description" content="${description}" />
-    <link rel="canonical" href="${url}" />
-    <link rel="alternate" type="text/markdown" href="/docs/${doc.file}.md" />
-    <meta name="theme-color" content="#2340b0" />
-    <meta name="color-scheme" content="light" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta property="og:type" content="article" />
-    <meta property="og:site_name" content="inkspace" />
-    <meta property="og:url" content="${url}" />
-    <meta property="og:title" content="${escapeHtml(title)}" />
-    <meta property="og:description" content="${description}" />
-    <meta property="og:image" content="${SITE}/og-image.png" />
-    <meta name="twitter:card" content="summary_large_image" />
-  </head>
-  <body>
-    <a class="skip" href="#main">Skip to content</a>
-    <header class="top">
-      ${LOGO}
-      <nav aria-label="Site">
-        <a href="/">Home</a>
-        <a href="/docs/" aria-current="${doc.file === 'sdk' ? 'page' : 'false'}">Docs</a>
-        <a href="/playground/">Playground</a>
-        <a href="${REPO}">GitHub</a>
-      </nav>
-    </header>
-    <div class="docs">
+  return shell({
+    title,
+    description,
+    url,
+    type: 'article',
+    current: doc.file === 'sdk' ? '/docs/' : undefined,
+    head: `<link rel="alternate" type="text/markdown" href="/docs/${doc.file}.md" />`,
+    script: '/src/docs.ts',
+    body: `<div class="docs">
       <nav class="docs-nav" aria-label="Docs">
         <ul>
           ${nav}
@@ -174,11 +216,129 @@ async function docPage(root: string, doc: Doc): Promise<string> {
       <main id="main" class="doc">
 ${html}
       </main>
-    </div>
+    </div>`,
+  })
+}
+
+interface Shell {
+  title: string
+  /** Already escaped. */
+  description: string
+  url: string
+  type: 'article' | 'website'
+  /** The header link this page belongs to. */
+  current?: string
+  /** Extra tags for <head>. */
+  head: string
+  body: string
+  script: string
+}
+
+/** The document around every generated page: metadata, header and footer. */
+function shell(p: Shell): string {
+  const links = [['/', 'Home'], ['/docs/', 'Docs'], ['/playground/', 'Playground'], [REPO, 'GitHub']]
+    .map(([href, name]) => `<a href="${href}"${href === p.current ? ' aria-current="page"' : ''}>${name}</a>`).join('\n        ')
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${escapeHtml(p.title)}</title>
+    <meta name="description" content="${p.description}" />
+    <link rel="canonical" href="${p.url}" />
+    ${p.head}
+    <meta name="theme-color" content="#2340b0" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="${p.type}" />
+    <meta property="og:site_name" content="inkspace" />
+    <meta property="og:url" content="${p.url}" />
+    <meta property="og:title" content="${escapeHtml(p.title)}" />
+    <meta property="og:description" content="${p.description}" />
+    <meta property="og:image" content="${SITE}/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      ${LOGO}
+      <nav aria-label="Site">
+        ${links}
+      </nav>
+    </header>
+    ${p.body}
     ${COLOPHON}
-    <script type="module" src="/src/docs.ts"></script>
+    <script type="module" src="${p.script}"></script>
   </body>
 </html>
+`
+}
+
+/** A page from website/pages: its h1 and first paragraph become the hero, the rest the body. */
+async function landingPage(root: string, page: Page): Promise<string> {
+  const match = /^# (.+)\n\n(.+)\n\n([\s\S]+)$/.exec(readPage(root, page))
+  if (!match) throw new Error(`pages/${page.slug}.md must start with a # heading and a one-line paragraph`)
+  const [, heading, lede, rest] = match as unknown as [string, string, string, string]
+  const url = `${SITE}/${page.slug}/`
+  const breadcrumbs = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'inkspace', item: `${SITE}/` },
+      { '@type': 'ListItem', position: 2, name: page.name, item: url },
+    ],
+  }
+  const nav = PAGES.map((p) => `<li><a href="/${p.slug}/"${p === page ? ' aria-current="page"' : ''}>${escapeHtml(p.name)}</a></li>`).join('\n          ')
+  const { demo } = page
+  return shell({
+    title: page.title,
+    description: escapeHtml(page.description),
+    url,
+    type: 'website',
+    head: `<script type="application/ld+json">${JSON.stringify(breadcrumbs)}</script>`,
+    script: '/src/page.ts',
+    body: `<main id="main">
+      <section class="hero${demo ? '' : ' hero-plain'}">
+        <div class="hero-text">
+          <h1>${escapeHtml(heading)}</h1>
+          <div class="hero-side">
+            <p class="lede">${escapeHtml(lede)}</p>
+            <div class="actions">
+              ${demo
+                ? `<button class="install" type="button" data-copy="${demo.install}">
+                <code>${demo.install}</code><span class="copy-state" aria-live="polite">Copy</span>
+              </button>
+              <a class="ghost" href="${demo.playground}">Open the ${escapeHtml(page.name)} demo</a>`
+                : '<a class="ghost" href="/playground/">Open the playground</a>'}
+            </div>
+          </div>
+        </div>${demo ? `
+        <figure class="inkspace inkspace-hero">
+          <div class="board" id="hero-board" aria-label="A live inkspace canvas you can edit"></div>
+          <figcaption class="wake">Click to draw, drag and zoom. Nothing you do here leaves your browser.</figcaption>
+        </figure>` : ''}
+      </section>
+      <div class="docs">
+        <nav class="docs-nav" aria-label="Guides">
+          <ul>
+          ${nav}
+          </ul>
+        </nav>
+        <article class="doc">
+${await renderMarkdown(rest)}
+        </article>
+      </div>
+    </main>`,
+  })
+}
+
+function sitemap(): string {
+  const paths = ['/', ...PAGES.map((p) => `/${p.slug}/`), ...DOCS.map((d) => d.path), '/playground/']
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${paths.map((p) => `  <url>\n    <loc>${SITE}${p}</loc>\n  </url>`).join('\n')}
+</urlset>
 `
 }
 
@@ -193,6 +353,10 @@ Install the core package with \`bun add @inkspace/core yjs y-protocols\` (or npm
 ## Docs
 
 ${links}
+
+## Guides
+
+${PAGES.map((p) => `- [${p.name}](${SITE}/${p.slug}/): ${p.description}`).join('\n')}
 
 ## Optional
 
@@ -209,6 +373,7 @@ function extraFiles(root: string): Record<string, () => string> {
   const files: Record<string, () => string> = {
     '/llms.txt': () => llmsTxt(root),
     '/llms-full.txt': () => llmsFull(root),
+    '/sitemap.xml': sitemap,
   }
   for (const d of DOCS) files[`/docs/${d.file}.md`] = () => readDoc(root, d)
   return files
@@ -216,27 +381,30 @@ function extraFiles(root: string): Record<string, () => string> {
 
 export function sitePlugin(root: string): Plugin {
   const docFor = (file: string) => DOCS.find((d) => resolve(root, `.${d.path}index.html`) === file)
+  const pageFor = (file: string) => PAGES.find((p) => resolve(root, p.slug, 'index.html') === file)
   return {
     name: 'inkspace-site',
     transformIndexHtml: {
       order: 'pre',
       async handler(html, ctx) {
         const doc = docFor(ctx.filename)
+        const page = pageFor(ctx.filename)
         if (doc) html = await docPage(root, doc)
+        else if (page) html = await landingPage(root, page)
         return html.replace('<!--colophon-->', COLOPHON)
       },
     },
     configureServer(server) {
       const sources = DOCS.map((d) => resolve(root, '..', sourceOf(d)))
-      server.watcher.add([docsDir(root), ...sources])
+      server.watcher.add([docsDir(root), pagesDir(root), ...sources])
       server.watcher.on('change', (f) => {
-        if (f.startsWith(docsDir(root)) || sources.includes(f)) server.ws.send({ type: 'full-reload' })
+        if (f.startsWith(docsDir(root)) || f.startsWith(pagesDir(root)) || sources.includes(f)) server.ws.send({ type: 'full-reload' })
       })
       const files = extraFiles(root)
       server.middlewares.use((req, res, next) => {
         const make = files[(req.url ?? '').split('?')[0]!]
         if (!make) return next()
-        res.setHeader('Content-Type', `${req.url!.endsWith('.md') ? 'text/markdown' : 'text/plain'}; charset=utf-8`)
+        res.setHeader('Content-Type', `${req.url!.includes('.md') ? 'text/markdown' : req.url!.includes('.xml') ? 'application/xml' : 'text/plain'}; charset=utf-8`)
         res.end(make())
       })
     },
