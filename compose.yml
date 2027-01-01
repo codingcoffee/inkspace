@@ -13,11 +13,14 @@ services:
       context: .
       dockerfile: Containerfile
       target: dev
-    # Localhost only; change to "8000:8000" to share on your network.
+    # Localhost only; set INKSPACE_BIND=0.0.0.0 in .env to share on your network.
     ports:
-      - "127.0.0.1:8000:8000"
+      - "${INKSPACE_BIND:-127.0.0.1}:8000:8000"
     environment:
       DEV_HOST: 0.0.0.0
+      # Host names to answer to besides localhost, for both Vite and the inkspace server.
+      DEV_ALLOWED_HOSTS: ${INKSPACE_ALLOWED_HOSTS:-}
+      INKSPACE_ALLOWED_HOSTS: ${INKSPACE_ALLOWED_HOSTS:-}
       INKSPACE_DB_URL: ${INKSPACE_DB_URL:-/data/inkspace.db}
       INKSPACE_AI_PROVIDER: ${INKSPACE_AI_PROVIDER:-}
       INKSPACE_AI_MODEL: ${INKSPACE_AI_MODEL:-}
