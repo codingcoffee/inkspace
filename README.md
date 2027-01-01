@@ -50,6 +50,7 @@
 - **Any framework:** a plain-DOM core with thin wrappers for React, Vue and Svelte, plus a `<inkspace-canvas>` web component and a `<script>` bundle.
 - **Live multiplayer:** a Yjs CRDT with shared cursors, selections and text carets. It works offline and catches up later, and each person's undo covers only their own edits.
 - **Markdown-first docs:** doc cards, stickies and labels are stored as GitHub Flavored Markdown: tables, task lists, footnotes, alerts and safe inline HTML render the way GitHub renders them. Docs are edited as rich text: markers like `**` and `#` show only on the line you're typing in, and tables edit as a grid (Tab between cells, add or delete rows and columns, or the whole table). A floating bar has buttons for headings, bold, italic, highlight, links, lists, quotes, code blocks and tables. A Rich / Markdown switch on the bar, or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>/</kbd>, swaps to raw markdown.
+- **Syntax highlighting:** fenced code blocks are coloured for about 50 languages. The highlighter and each language load only when a board first shows code in that language.
 - **Comments:** pinned to a point, a shape or a region, with replies and resolve.
 - **Import and export:** PNG, SVG, Markdown, Mermaid and inkspace JSON, from the canvas button or `⇧⌘E`. Import (`⌘O`) or drop images, Markdown, Mermaid, CSV and JSON files.
 - **AI panel:** pick a model and thinking level, attach images, PDFs and text files, watch the model think and type docs straight onto the board, and undo a whole run in one step.

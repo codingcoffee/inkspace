@@ -273,7 +273,7 @@ export const INKSPACE_UI_CSS = /* css */ `
 .inkspace-md p, .inkspace-md ul, .inkspace-md ol, .inkspace-md blockquote, .inkspace-md pre { margin: 0 0 .5em; }
 .inkspace-md ul, .inkspace-md ol { padding-left: 1.3em; }
 .inkspace-md code { font-family: var(--inkspace-font-mono); font-size: .9em; padding: .05em .3em; border-radius: 4px; background: var(--inkspace-code-bg); }
-.inkspace-md pre { padding: 8px 10px; border-radius: 6px; background: var(--inkspace-code-bg); overflow-x: auto; }
+.inkspace-md pre { padding: 8px 10px; border-radius: 6px; color: var(--inkspace-hl-text); background: var(--inkspace-hl-bg); overflow-x: auto; }
 .inkspace-md pre code { padding: 0; background: none; }
 .inkspace-md blockquote { padding-left: 10px; border-left: 3px solid var(--inkspace-panel-border); color: var(--inkspace-muted); }
 .inkspace-md a { color: var(--inkspace-accent); }
@@ -329,7 +329,7 @@ export const INKSPACE_UI_CSS = /* css */ `
 .inkspace-ai-msg { font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
 .inkspace-ai-msg.is-user { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: 14px 14px 4px 14px; background: var(--inkspace-accent); color: var(--inkspace-accent-text); }
 .inkspace-ai-msg.is-user a { color: inherit; }
-.inkspace-ai-msg.is-user code, .inkspace-ai-msg.is-user pre { background: color-mix(in srgb, var(--inkspace-accent-text) 16%, transparent); }
+.inkspace-ai-msg.is-user code, .inkspace-ai-msg.is-user pre { color: inherit; background: color-mix(in srgb, var(--inkspace-accent-text) 16%, transparent); }
 .inkspace-ai-msg.is-user blockquote { color: inherit; opacity: .85; border-left-color: color-mix(in srgb, var(--inkspace-accent-text) 45%, transparent); }
 .inkspace-ai-msg.is-user table { border-color: color-mix(in srgb, var(--inkspace-accent-text) 35%, transparent); }
 .inkspace-ai-msg.is-ai { display: flex; flex-direction: column; gap: 6px; }

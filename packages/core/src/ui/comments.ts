@@ -5,6 +5,7 @@
  */
 import type { Editor } from '../editor/Editor'
 import type { Vec } from '../geometry/vec'
+import { highlightBlocks } from '../markdown/code'
 import { markdownToPlain, renderMarkdown } from '../markdown/render'
 import type { CommentAnchor, CommentMessage, CommentThread } from '../model/schema'
 import { closePopover, h, initials, popover, Scope, timeAgo } from './dom'
@@ -351,6 +352,7 @@ export class CommentsUI {
     // comments adapter can narrow that to what its backend allows.
     const canDelete = (mine || (canComment && !ed.readOnly.peek())) && ed.comments.canDelete(t, m)
     const body = h('div', { class: 'inkspace-message-body inkspace-md', html: renderBody(m.body) })
+    highlightBlocks(body)
     const el = h('article', { class: 'inkspace-message' },
       h('div', { class: 'inkspace-message-meta' },
         h('span', { class: 'inkspace-message-avatar', style: `--avatar: ${this.colorFor(m.authorId)}` }, initials(m.authorName)),

@@ -9,6 +9,7 @@ import { AIAgent, type AgentEvent } from '../ai/agent'
 import { ATTACHMENT_LIMITS, AttachmentError, attachmentBlocks, attachmentsSize, readAttachment, type AIAttachment } from '../ai/attachments'
 import { conversationTitle, defaultConversationStore, type Conversation, type ConversationStore, type TranscriptEntry } from '../ai/history'
 import type { Editor } from '../editor/Editor'
+import { highlightBlocks } from '../markdown/code'
 import { renderMarkdown } from '../markdown/render'
 import { openCommand, type CommandItem } from './command'
 import { h } from './dom'
@@ -586,6 +587,7 @@ export class AIPanel {
         case 'text':
           entry.text += e.text
           reply.text.innerHTML = renderMarkdown(entry.text, { breaks: true })
+          highlightBlocks(reply.text)
           break
         case 'tool-start': {
           // Text before a tool call is narration; start a fresh paragraph afterwards.
@@ -754,6 +756,7 @@ function aiReply(e: AIEntry, onCopy: (text: string) => void) {
   const steps = h('div', { class: 'inkspace-ai-steps' }, e.steps.map((s) => stepEl(s)))
   foldWork(steps, e)
   const text = h('div', { class: 'inkspace-ai-text inkspace-md', html: e.text ? renderMarkdown(e.text, { breaks: true }) : '' })
+  highlightBlocks(text)
   const el = h('div', { class: 'inkspace-ai-msg is-ai' }, steps, text)
   if (e.error) for (const line of e.error.split('\n')) el.append(h('div', { class: 'inkspace-ai-error' }, line))
   if (e.changed) el.append(doneEl(e.changed))

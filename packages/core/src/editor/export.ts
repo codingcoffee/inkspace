@@ -1,8 +1,9 @@
 /** Export shapes as a standalone SVG string or a PNG blob. */
 import { expandBox, unionBoxes } from '../geometry/box'
+import { codeCss, codeReady } from '../markdown/code'
 import { BUILTIN_FONTS } from '../shapes/fonts'
 import type { Color } from '../model/schema'
-import { THEMES, type Theme } from '../shapes/styles'
+import { codePalette, THEMES, type CodePalette, type Theme } from '../shapes/styles'
 import type { ExportContext } from '../shapes/types'
 import type { Editor } from './Editor'
 
@@ -15,7 +16,7 @@ export interface ExportOptions {
   theme?: Theme | string
 }
 
-const exportCss = (mono: string) => `.inkspace-export-doc h1{font-size:1.6em;margin:.2em 0 .4em}.inkspace-export-doc h2{font-size:1.3em;margin:.6em 0 .3em}.inkspace-export-doc h3{font-size:1.1em;margin:.6em 0 .2em}.inkspace-export-doc p{margin:.4em 0}.inkspace-export-doc ul,.inkspace-export-doc ol{margin:.4em 0;padding-left:1.4em}.inkspace-export-doc code{font-family:${mono};font-size:.9em}.inkspace-export-doc pre{padding:8px 10px;border-radius:6px;background:rgba(127,127,127,.12);overflow:hidden}.inkspace-export-doc table{border-collapse:collapse}.inkspace-export-doc td,.inkspace-export-doc th{border:1px solid rgba(127,127,127,.3);padding:2px 6px}`
+const exportCss = (mono: string, code: CodePalette) => `.inkspace-export-doc h1{font-size:1.6em;margin:.2em 0 .4em}.inkspace-export-doc h2{font-size:1.3em;margin:.6em 0 .3em}.inkspace-export-doc h3{font-size:1.1em;margin:.6em 0 .2em}.inkspace-export-doc p{margin:.4em 0}.inkspace-export-doc ul,.inkspace-export-doc ol{margin:.4em 0;padding-left:1.4em}.inkspace-export-doc code{font-family:${mono};font-size:.9em}.inkspace-export-doc pre{padding:8px 10px;border-radius:6px;color:${code.text};background:${code.bg};overflow:hidden}.inkspace-export-doc table{border-collapse:collapse}.inkspace-export-doc td,.inkspace-export-doc th{border:1px solid rgba(127,127,127,.3);padding:2px 6px}`
 
 export function exportSvg(editor: Editor, opts: ExportOptions = {}): string {
   const theme = typeof opts.theme === 'string' ? (THEMES[opts.theme] ?? editor.theme.peek()) : (opts.theme ?? editor.theme.peek())
@@ -66,11 +67,20 @@ export function exportSvg(editor: Editor, opts: ExportOptions = {}): string {
   const content = body.join('')
   const used = content.includes('<code') ? content + theme.fonts.mono : content
   const font = Object.values(BUILTIN_FONTS).filter((f) => used.includes(f.family)).map((f) => f.css).join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.x} ${box.y} ${box.w} ${box.h}" width="${Math.ceil(box.w)}" height="${Math.ceil(box.h)}"><style>${font}${exportCss(theme.fonts.mono)}</style>${bg}${content}</svg>`
+  const code = codePalette(theme)
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.x} ${box.y} ${box.w} ${box.h}" width="${Math.ceil(box.w)}" height="${Math.ceil(box.h)}"><style>${font}${exportCss(theme.fonts.mono, code)}${content.includes('hljs-') ? codeCss('.inkspace-export-doc', (c) => code[c]) : ''}</style>${bg}${content}</svg>`
+}
+
+/** exportSvg, once the grammars its code blocks need have loaded (off-screen docs may not have asked yet). */
+export async function exportSvgHighlighted(editor: Editor, opts: ExportOptions = {}): Promise<string> {
+  const svg = exportSvg(editor, opts)
+  if (!svg.includes('class="language-')) return svg
+  await codeReady()
+  return exportSvg(editor, opts)
 }
 
 export async function exportPng(editor: Editor, opts: ExportOptions & { scale?: number } = {}): Promise<Blob> {
-  const svg = exportSvg(editor, opts)
+  const svg = await exportSvgHighlighted(editor, opts)
   const scale = opts.scale ?? 2
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
   try {

@@ -44,6 +44,15 @@ function keepExternal(deps: string[]): Bun.BunPlugin {
   }
 }
 
+/** One file can't fetch languages on demand, so the <script> bundle shows code plain
+ *  instead of carrying the highlighter and every grammar. */
+const plainCode: Bun.BunPlugin = {
+  name: 'plain-code',
+  setup(build) {
+    build.onLoad({ filter: /markdown\/code-languages\.ts$/ }, () => ({ contents: 'export const loadHighlighter = null\nexport const LANGUAGES = {}', loader: 'js' }))
+  },
+}
+
 async function bundle(name: string, entrypoints: string[], extra: Partial<Parameters<typeof Bun.build>[0]> = {}) {
   const deps = await externals(name)
   const result = await Bun.build({
@@ -108,7 +117,7 @@ await step('@inkspace/element', async () => {
     format: 'iife',
     packages: 'bundle',
     external: [],
-    plugins: [],
+    plugins: [plainCode],
     minify: true,
     naming: 'inkspace.iife.js',
   })

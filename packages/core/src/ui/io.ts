@@ -4,6 +4,7 @@
  * context menu reuse. Exports cover the selection when there is one, else the
  * page; imports go through the same rules as drag and drop.
  */
+import { exportSvgHighlighted } from '../editor/export'
 import type { Editor } from '../editor/Editor'
 import { exportMermaid } from '../model/mermaid'
 import { closePopover, download, pickFiles, popover } from './dom'
@@ -39,12 +40,12 @@ export function exportItems(ed: Editor, notify: Notify): MenuEntry[] {
   }
   return [
     { label: `PNG image${scope}`, icon: ICONS.image, kbd: '⇧⌘E', disabled: !hasShapes, run: guard(async () => download(`${base}.png`, await ed.exportPng({ ...opts, scale: 2 }))) },
-    { label: `SVG image${scope}`, icon: ICONS.image, disabled: !hasShapes, run: guard(() => download(`${base}.svg`, ed.exportSvg(opts), 'image/svg+xml')) },
+    { label: `SVG image${scope}`, icon: ICONS.image, disabled: !hasShapes, run: guard(async () => download(`${base}.svg`, await exportSvgHighlighted(ed, opts), 'image/svg+xml')) },
     {
       label: `Copy as PNG${scope}`, icon: ICONS.copy, disabled: !hasShapes || typeof ClipboardItem === 'undefined',
       run: guard(async () => navigator.clipboard.write([new ClipboardItem({ 'image/png': ed.exportPng({ ...opts, scale: 2 }) })]), 'Copied as PNG'),
     },
-    { label: `Copy as SVG${scope}`, icon: ICONS.copy, disabled: !hasShapes, run: guard(() => navigator.clipboard.writeText(ed.exportSvg(opts)), 'Copied as SVG') },
+    { label: `Copy as SVG${scope}`, icon: ICONS.copy, disabled: !hasShapes, run: guard(async () => navigator.clipboard.writeText(await exportSvgHighlighted(ed, opts)), 'Copied as SVG') },
     'separator',
     { label: 'Markdown (page)', icon: ICONS.markdown, run: guard(() => download(`${fileBase(ed)}.md`, ed.agent.markdown(), 'text/markdown')) },
     { label: 'Mermaid (page)', icon: ICONS.mermaid, run: guard(() => download(`${fileBase(ed)}.mmd`, exportMermaid(ed.store, ed.pageId.peek()), 'text/plain')) },

@@ -5,6 +5,7 @@
 import { boxFromPoints, expandBox, type Box } from '../geometry/box'
 import { routeArrow } from '../geometry/shape-geometry'
 import type { Vec } from '../geometry/vec'
+import { highlightBlocks, highlightHtml } from '../markdown/code'
 import { escapeHtml, joinSoftBreaks, markdownToPlain, renderMarkdown, safeUrl } from '../markdown/render'
 import type { AnyShape, Color, GeoType, Size } from '../model/schema'
 import type { ShapePatch } from '../model/store'
@@ -49,6 +50,7 @@ export function setMarkdown(el: HTMLElement, text: string, file = false) {
   if (renderedText.get(el) === text) return
   renderedText.set(el, text)
   el.innerHTML = text ? renderMarkdown(text, { interactiveTasks: true, breaks: !file }) : ''
+  highlightBlocks(el)
 }
 
 /** Forget cached markdown so the next setMarkdown re-renders (after editing ends). */
@@ -296,7 +298,7 @@ const docUtil: ShapeUtil = {
   getTextHost: (el) => q(el, '.inkspace-doc-body'),
   canEditText: () => true,
   toSvg(shape, ctx) {
-    const html = renderMarkdown(shape.text)
+    const html = highlightHtml(renderMarkdown(shape.text))
     return `<rect width="${shape.w}" height="${shape.h}" rx="12" fill="${ctx.theme.ui.docFill}" stroke="${ctx.theme.ui.panelBorder}"/>` +
       `<foreignObject x="0" y="0" width="${shape.w}" height="${shape.h}"><div xmlns="http://www.w3.org/1999/xhtml" class="inkspace-export-doc" style="padding:20px 24px;font:15px/1.6 ${xml(ctx.theme.fonts[(shape.props.font as keyof typeof FONT_FAMILY) ?? 'sans'] ?? ctx.theme.fonts.sans)};color:${ctx.theme.ui.text};overflow:hidden;height:100%;box-sizing:border-box">${html}</div></foreignObject>`
   },

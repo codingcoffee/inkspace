@@ -65,6 +65,7 @@
     "access": "public"
   },
   "dependencies": {
+    "highlight.js": "^11.13.0",
     "lib0": "^0.2.121"
   },
   "peerDependencies": {

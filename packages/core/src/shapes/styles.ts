@@ -147,6 +147,31 @@ export const midnightTheme: Theme = {
 
 export const THEMES: Record<string, Theme> = { light: lightTheme, dark: darkTheme, paper: paperTheme, midnight: midnightTheme }
 
+/** Colours of code blocks. */
+export interface CodePalette {
+  bg: string
+  text: string
+  comment: string
+  keyword: string
+  string: string
+  number: string
+  title: string
+  type: string
+  param: string
+}
+
+/** Monokai, with comments lighter than its #75715e, which is hard to read. */
+const MONOKAI: CodePalette = {
+  bg: '#272822', text: '#f8f8f2', comment: '#908c78', keyword: '#f92672', string: '#e6db74', number: '#ae81ff', title: '#a6e22e', type: '#66d9ef', param: '#fd971f',
+}
+/** Monokai's hues, darkened to read on a light background. */
+const MONOKAI_LIGHT: Omit<CodePalette, 'bg' | 'text'> = {
+  comment: '#6b6858', keyword: '#c4114f', string: '#766500', number: '#7338c9', title: '#467000', type: '#046a80', param: '#a34a00',
+}
+
+/** Code block colours for a theme: Monokai on dark ones, its light counterpart on the theme's own code background otherwise. */
+export const codePalette = (t: Theme): CodePalette => (t.dark ? MONOKAI : { bg: t.ui.codeBg, text: t.ui.text, ...MONOKAI_LIGHT })
+
 /** CSS custom properties for a theme. */
 export function themeToCss(t: Theme): Record<string, string> {
   const vars: Record<string, string> = {}
@@ -157,6 +182,7 @@ export function themeToCss(t: Theme): Record<string, string> {
   }
   const kebab = (s: string) => s.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)
   for (const [k, v] of Object.entries(t.ui)) vars[`--inkspace-${kebab(k)}`] = v
+  for (const [k, v] of Object.entries(codePalette(t))) vars[`--inkspace-hl-${k}`] = v
   for (const [k, v] of Object.entries(t.fonts)) vars[`--inkspace-font-${k}`] = v
   return vars
 }

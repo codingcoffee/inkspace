@@ -3,6 +3,8 @@
  * document or a shadow root without any bundler configuration.
  * Everything is scoped under `.inkspace` and themed via `--inkspace-*` variables.
  */
+import { codeCss } from '../markdown/code'
+
 export const INKSPACE_CSS = /* css */ `
 .inkspace {
   --inkspace-cursor-rotate: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M19 12a7 7 0 1 1-2.05-4.95' fill='none' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M19 12a7 7 0 1 1-2.05-4.95' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M17.5 3.5v4h-4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, grab;
@@ -213,7 +215,7 @@ export const INKSPACE_CSS = /* css */ `
 .inkspace-prose .footnotes { margin-top: 1.2em; padding-top: .4em; border-top: 1px solid var(--inkspace-panel-border); font-size: .88em; color: var(--inkspace-muted); }
 .inkspace-prose .footnote-backref { text-decoration: none; }
 .inkspace-prose code { font-family: var(--inkspace-font-mono); font-size: .88em; padding: .08em .32em; border-radius: 4px; background: var(--inkspace-code-bg); }
-.inkspace-prose pre { margin: .6em 0; padding: .7em .85em; border-radius: 8px; background: var(--inkspace-code-bg); overflow: hidden; font-size: .9em; line-height: 1.45; }
+.inkspace-prose pre { margin: .6em 0; padding: .7em .85em; border-radius: 8px; color: var(--inkspace-hl-text); background: var(--inkspace-hl-bg); overflow: hidden; font-size: .9em; line-height: 1.45; }
 .inkspace-prose pre code { padding: 0; background: none; font-size: 1em; }
 .inkspace-prose blockquote { margin: .5em 0; padding: .1em 0 .1em .9em; border-left: 3px solid var(--inkspace-panel-border); color: var(--inkspace-muted); }
 .inkspace-prose hr { border: 0; border-top: 1px solid var(--inkspace-panel-border); margin: 1em 0; }
@@ -302,16 +304,20 @@ export const INKSPACE_CSS = /* css */ `
 .inkspace-live .ml-quote { border-left: 3px solid var(--inkspace-panel-border); padding-left: .9em; color: var(--inkspace-muted); }
 .inkspace-live .ml-hr:not(.is-active) { color: transparent; }
 .inkspace-live .ml-hr:not(.is-active)::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--inkspace-panel-border); }
-.inkspace-live :is(.ml-code, .ml-fence) { font-family: var(--inkspace-font-mono); font-size: .9em; line-height: 1.5; background: var(--inkspace-code-bg); padding: 0 .85em; }
+.inkspace-live :is(.ml-code, .ml-fence) { font-family: var(--inkspace-font-mono); font-size: .9em; line-height: 1.5; color: var(--inkspace-hl-text); caret-color: var(--inkspace-hl-text); background: var(--inkspace-hl-bg); padding: 0 .85em; }
 .inkspace-live .ml-code-first, .inkspace-live .ml-fence + .ml-code { padding-top: .55em; border-radius: 8px 8px 0 0; }
 .inkspace-live .ml-code-last { padding-bottom: .55em; border-radius: 0 0 8px 8px; }
 .inkspace-live .ml-code-first.ml-code-last { border-radius: 8px; }
 .inkspace-live .ml-fence:not(.is-active) { display: none; }
-.inkspace-live .ml-fence { color: var(--inkspace-muted); }
+.inkspace-live .ml-fence { color: var(--inkspace-hl-comment); }
+/* With the fences showing, they are the block's rounded ends. */
+.inkspace-live .ml-code.is-active { border-radius: 0; }
+.inkspace-live .ml-fence.is-active { border-radius: 8px 8px 0 0; }
+.inkspace-live :is(.ml-code, .ml-fence).is-active + .ml-fence.is-active, .inkspace-live .ml-code.is-active:last-child { border-radius: 0 0 8px 8px; }
 .inkspace-live .ml-table { display: none; }
 .inkspace-live .ml-setext:not(.is-active) { display: none; }
 .inkspace-live .ml-setext { color: var(--inkspace-muted); font-family: var(--inkspace-font-mono); font-size: .85em; }
-.inkspace-live .ml-icode { font-family: var(--inkspace-font-mono); font-size: .9em; line-height: 1.5; background: var(--inkspace-code-bg); padding: 0 .85em; }
+.inkspace-live .ml-icode { font-family: var(--inkspace-font-mono); font-size: .9em; line-height: 1.5; color: var(--inkspace-hl-text); caret-color: var(--inkspace-hl-text); background: var(--inkspace-hl-bg); padding: 0 .85em; }
 .inkspace-live .ml-icode.ml-code-first { padding-top: .55em; border-radius: 8px 8px 0 0; }
 .inkspace-live .ml-icode.ml-code-last { padding-bottom: .55em; border-radius: 0 0 8px 8px; }
 .inkspace-live .ml-icode.ml-code-first.ml-code-last { border-radius: 8px; }
@@ -388,6 +394,9 @@ export const INKSPACE_CSS = /* css */ `
   padding: 4px 6px; border-radius: 4px 9px 9px 9px;
 }
 .inkspace-cursor.is-agent span { background: linear-gradient(120deg, var(--peer), color-mix(in srgb, var(--peer) 55%, #7b4fe0)); }
+
+/* Syntax highlighting in code blocks */
+${codeCss('.inkspace')}
 
 @media (prefers-reduced-motion: reduce) { .inkspace-cursor { transition: none; } }
 `

@@ -15,6 +15,7 @@
  * and the result is read back when it ends.
  */
 import * as Y from 'yjs'
+import { highlightCode, splitHighlighted } from './code'
 import { simpleDiff } from '../utils/misc'
 import { activeFormats, applyFormat, type Format, type SourceDoc, type TextEdit } from './format'
 import { transformIndex, type MarkdownEditorOptions, type RemoteCaret } from './editor'
@@ -623,9 +624,10 @@ export class LiveMarkdownEditor {
   private render() {
     const lines = this.text.split('\n')
     const infos = analyzeLines(lines)
+    const code = this.highlight(lines, infos)
     const sigs = lines.map((l, i) => {
       const f = infos[i]!
-      return `${lineClass(f, i)}|${f.indent ?? ''}|${l}`
+      return `${lineClass(f, i)}|${f.indent ?? ''}|${l}|${code[i] ?? ''}`
     })
     // Patch only the lines that changed (common prefix and suffix stay).
     const old = this.sigs
@@ -640,7 +642,7 @@ export class LiveMarkdownEditor {
       const el = document.createElement('div')
       el.className = lineClass(infos[i]!, i)
       if (infos[i]!.indent !== undefined) el.style.setProperty('--indent', String(infos[i]!.indent))
-      el.innerHTML = renderLine(lines[i]!, infos[i]!)
+      el.innerHTML = code[i] || renderLine(lines[i]!, infos[i]!)
       if (/^(code|icode|fence|table|html|ref)$/.test(infos[i]!.kind)) el.spellcheck = false
       fresh.push(el)
     }
@@ -662,6 +664,29 @@ export class LiveMarkdownEditor {
     this.active = [-1, -1]
     this.updateActive()
     this.opts.onResize?.(this.content.offsetHeight)
+  }
+
+  /** Highlighted HTML for the lines of fenced code whose language is known and loaded. */
+  private highlight(lines: string[], infos: LineInfo[]): (string | undefined)[] {
+    const out: (string | undefined)[] = []
+    for (let i = 0; i < infos.length; i++) {
+      const f = infos[i]!
+      if (f.kind !== 'fence' || f.block !== i) continue
+      let end = i + 1
+      while (end <= f.blockEnd && infos[end]!.kind === 'code') end++
+      const html = highlightCode(lines.slice(i + 1, end).join('\n'), RE_FENCE.exec(lines[i]!)?.[3] ?? '', this.onHighlighter)
+      if (html !== null) splitHighlighted(html).forEach((l, k) => (out[i + 1 + k] = l))
+      i = f.blockEnd
+    }
+    return out
+  }
+
+  /** A grammar arrived: redraw the code, keeping the caret. An IME composition redraws when it ends. */
+  private onHighlighter = () => {
+    if (this.disposed || this.composing) return
+    const sel = document.activeElement === this.content ? this.readSelection() : null
+    this.render()
+    if (sel) this.setSelection(sel[0], sel[1])
   }
 
   /** Tables edit as grids; their source lines stay in the DOM, hidden. */
