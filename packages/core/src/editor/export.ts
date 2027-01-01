@@ -1,6 +1,6 @@
 /** Export shapes as a standalone SVG string or a PNG blob. */
 import { expandBox, unionBoxes } from '../geometry/box'
-import { HAND_FONT_FAMILY, INKSPACE_FONT_CSS } from '../shapes/hand-font'
+import { BUILTIN_FONTS } from '../shapes/fonts'
 import type { Color } from '../model/schema'
 import { THEMES, type Theme } from '../shapes/styles'
 import type { ExportContext } from '../shapes/types'
@@ -15,7 +15,7 @@ export interface ExportOptions {
   theme?: Theme | string
 }
 
-const EXPORT_CSS = `.inkspace-export-doc h1{font-size:1.6em;margin:.2em 0 .4em}.inkspace-export-doc h2{font-size:1.3em;margin:.6em 0 .3em}.inkspace-export-doc h3{font-size:1.1em;margin:.6em 0 .2em}.inkspace-export-doc p{margin:.4em 0}.inkspace-export-doc ul,.inkspace-export-doc ol{margin:.4em 0;padding-left:1.4em}.inkspace-export-doc code{font-family:ui-monospace,monospace;font-size:.9em}.inkspace-export-doc pre{padding:8px 10px;border-radius:6px;background:rgba(127,127,127,.12);overflow:hidden}.inkspace-export-doc table{border-collapse:collapse}.inkspace-export-doc td,.inkspace-export-doc th{border:1px solid rgba(127,127,127,.3);padding:2px 6px}`
+const exportCss = (mono: string) => `.inkspace-export-doc h1{font-size:1.6em;margin:.2em 0 .4em}.inkspace-export-doc h2{font-size:1.3em;margin:.6em 0 .3em}.inkspace-export-doc h3{font-size:1.1em;margin:.6em 0 .2em}.inkspace-export-doc p{margin:.4em 0}.inkspace-export-doc ul,.inkspace-export-doc ol{margin:.4em 0;padding-left:1.4em}.inkspace-export-doc code{font-family:${mono};font-size:.9em}.inkspace-export-doc pre{padding:8px 10px;border-radius:6px;background:rgba(127,127,127,.12);overflow:hidden}.inkspace-export-doc table{border-collapse:collapse}.inkspace-export-doc td,.inkspace-export-doc th{border:1px solid rgba(127,127,127,.3);padding:2px 6px}`
 
 export function exportSvg(editor: Editor, opts: ExportOptions = {}): string {
   const theme = typeof opts.theme === 'string' ? (THEMES[opts.theme] ?? editor.theme.peek()) : (opts.theme ?? editor.theme.peek())
@@ -61,11 +61,12 @@ export function exportSvg(editor: Editor, opts: ExportOptions = {}): string {
     body.push(`<g transform="translate(${s.x} ${s.y})${rot}">${inner}</g>`)
   }
   const bg = opts.background === false ? '' : `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="${theme.ui.background}"/>`
-  // The hand font travels with the file: an SVG opened elsewhere, or drawn into a canvas
-  // for PNG, can't see the page's fonts. Only when a shape uses it (it's 66 KB).
+  // The built-in fonts travel with the file: an SVG opened elsewhere, or drawn into a canvas
+  // for PNG, can't see the page's fonts. Only those in use (they're 30 to 80 KB each).
   const content = body.join('')
-  const font = content.includes(HAND_FONT_FAMILY) ? INKSPACE_FONT_CSS : ''
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.x} ${box.y} ${box.w} ${box.h}" width="${Math.ceil(box.w)}" height="${Math.ceil(box.h)}"><style>${font}${EXPORT_CSS}</style>${bg}${content}</svg>`
+  const used = content.includes('<code') ? content + theme.fonts.mono : content
+  const font = Object.values(BUILTIN_FONTS).filter((f) => used.includes(f.family)).map((f) => f.css).join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.x} ${box.y} ${box.w} ${box.h}" width="${Math.ceil(box.w)}" height="${Math.ceil(box.h)}"><style>${font}${exportCss(theme.fonts.mono)}</style>${bg}${content}</svg>`
 }
 
 export async function exportPng(editor: Editor, opts: ExportOptions & { scale?: number } = {}): Promise<Blob> {

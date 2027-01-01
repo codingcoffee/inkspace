@@ -32,7 +32,7 @@ import { Renderer } from './renderer'
 import { locateText } from './text-locate'
 import { platformKeys, type Shortcut } from './shortcuts'
 import { INKSPACE_CSS } from './styles.css'
-import { HAND_FONT_FAMILY, INKSPACE_FONT_CSS } from '../shapes/hand-font'
+import { BUILTIN_FONTS, INKSPACE_FONT_CSS } from '../shapes/fonts'
 import { createTools, type Tool, type ToolId } from '../tools'
 
 export interface Camera {
@@ -1451,7 +1451,7 @@ export function injectStyles(el: HTMLElement) {
 }
 
 let fontInjected = false
-/** The hand font's @font-face goes on the document: browsers ignore it inside a shadow root. */
+/** The fonts' @font-face rules go on the document: browsers ignore them inside a shadow root. */
 function injectFont() {
   if (fontInjected || typeof document === 'undefined') return
   fontInjected = true
@@ -1460,6 +1460,8 @@ function injectFont() {
   style.dataset.inkspaceFont = ''
   style.textContent = INKSPACE_FONT_CSS
   document.head.prepend(style)
-  // It's the default font: start loading it now, so the first text people type is measured with it.
-  void document.fonts?.load(`500 16px '${HAND_FONT_FAMILY}'`).catch(() => {})
+  // Start loading them now, so the first text people type is measured with the right font.
+  for (const { family } of Object.values(BUILTIN_FONTS)) {
+    for (const weight of [400, 700]) void document.fonts?.load(`${weight} 16px '${family}'`).catch(() => {})
+  }
 }

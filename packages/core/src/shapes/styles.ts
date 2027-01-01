@@ -49,12 +49,14 @@ export interface Theme {
   fonts: { sans: string; serif: string; mono: string; hand: string }
 }
 
+// Sans, mono and hand are built in (see fonts.ts), so they don't depend on what the machine
+// has installed. What follows them covers characters outside Latin. Named here rather than
+// imported: the Go engine bundles this file, and must not carry the font data.
 const FONTS = {
-  sans: "'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+  sans: "'Inkspace Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
   serif: "'Iowan Old Style', 'Charter', Georgia, 'Times New Roman', serif",
-  mono: "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
-  // Built in (Caveat), so it doesn't depend on what the machine has installed.
-  hand: "'Inkspace Hand', 'Virgil', 'Patrick Hand', 'Comic Neue', 'Chalkboard SE', 'Comic Sans MS', cursive",
+  mono: "'Inkspace Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
+  hand: "'Inkspace Hand', 'Chalkboard SE', 'Comic Sans MS', cursive",
 }
 
 export const lightTheme: Theme = {

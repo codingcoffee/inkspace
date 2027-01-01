@@ -348,12 +348,20 @@ describe('single-page boards', () => {
   })
 })
 
-test('the hand font is built in and comes first', async () => {
-  const { HAND_FONT_FAMILY, INKSPACE_FONT_CSS } = await import('../src/shapes/hand-font')
+test('the sans, mono and hand fonts are built in and come first', async () => {
+  const { BUILTIN_FONTS, INKSPACE_FONT_CSS } = await import('../src/shapes/fonts')
   const { THEMES } = await import('../src/shapes/styles')
-  expect(INKSPACE_FONT_CSS).toContain(`font-family:'${HAND_FONT_FAMILY}'`)
-  expect(INKSPACE_FONT_CSS).toContain('data:font/woff2;base64,')
-  for (const theme of Object.values(THEMES)) expect(theme.fonts.hand.startsWith(`'${HAND_FONT_FAMILY}'`)).toBe(true)
+  for (const [key, { family, css }] of Object.entries(BUILTIN_FONTS) as [keyof typeof BUILTIN_FONTS, { family: string; css: string }][]) {
+    expect(INKSPACE_FONT_CSS).toContain(css)
+    expect(css).toContain(`font-family:'${family}'`)
+    expect(css).toContain('data:font/woff2;base64,')
+    // The fonts ship inside the bundle: a full, un-subset Iosevka would add megabytes.
+    expect(css.length).toBeLessThan(100_000)
+    for (const theme of Object.values(THEMES)) {
+      if (theme.name === 'paper' && key === 'sans') continue // paper sets its sans text in serif
+      expect(theme.fonts[key].startsWith(`'${family}'`)).toBe(true)
+    }
+  }
 })
 
 test('shapes with text default to the hand font, and doc cards take a font', () => {
