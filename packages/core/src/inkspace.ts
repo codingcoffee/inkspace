@@ -6,6 +6,7 @@ import { sessionCanComment } from './sync/protocol'
 import { InkspaceUI, type UIOptions } from './ui'
 import { THEMES } from './shapes/styles'
 import { effect } from './signals'
+import { rememberView as startRememberingView } from './remember-view'
 
 export interface SyncOptions {
   /** WebSocket base URL of an inkspace server, e.g. wss://example.com/sync. */
@@ -27,6 +28,13 @@ export interface InkspaceOptions extends Omit<EditorOptions, 'container'> {
    * `false` turns this off. Default 'inkspace:theme'.
    */
   rememberTheme?: string | false
+  /**
+   * Reopen the board where this person left it (page, position and zoom), saved in localStorage
+   * under this key. Use a different key for each board. The first visit fits the content.
+   * An explicit `camera` wins over the saved view. `false` turns this off.
+   * Default `inkspace:view:<docId>` with `sync`, off without it.
+   */
+  rememberView?: string | false
 }
 
 export interface InkspaceInstance {
@@ -42,7 +50,7 @@ export interface InkspaceInstance {
 export function createInkspace(container: HTMLElement, options: InkspaceOptions = {}): InkspaceInstance {
   // An app that hides the Theme menu runs its own theme switch: don't restore ours over it.
   const themeMenuOff = typeof options.ui === 'object' && options.ui.themeMenu === false
-  const { ui: uiOption = true, sync, rememberTheme = themeMenuOff ? false : 'inkspace:theme', ...editorOptions } = options
+  const { ui: uiOption = true, sync, rememberTheme = themeMenuOff ? false : 'inkspace:theme', rememberView = sync ? `inkspace:view:${sync.docId}` : false, ...editorOptions } = options
   const stored = rememberTheme ? readStoredTheme(rememberTheme) : null
   if (stored) editorOptions.theme = stored
   let provider: InkspaceProvider | null = null
@@ -89,6 +97,17 @@ export function createInkspace(container: HTMLElement, options: InkspaceOptions 
       }),
     )
     if (ui) ui.setConnection(p)
+  }
+  if (rememberView) {
+    const view = startRememberingView(editor, {
+      key: rememberView,
+      restore: !editorOptions.camera,
+      paused: () => !!ui?.presenter.active,
+    })
+    // After the listener above, so a new board already has its first page.
+    if (provider) offs.push(provider.on('synced', (synced) => synced && view.ready()))
+    else view.ready()
+    offs.push(view.destroy)
   }
   return {
     editor,

@@ -70,9 +70,10 @@ The container needs a size; inkspace fills it.
 | `comments` | in the board | A `CommentsAdapter` to keep comments in your own backend ([Comments](#comments-as-your-users)). |
 | `theme` | `'light'` | `'light'`, `'dark'`, `'paper'`, `'midnight'`, `'system'` (follows the OS) or your own theme object. |
 | `rememberTheme` | `'inkspace:theme'` | localStorage key for the theme people pick in the menu; `false` turns it off. |
+| `rememberView` | `'inkspace:view:<docId>'` with `sync`, else off | localStorage key for where this person left the board (page, position, zoom), which reopens there. The first visit fits the content. Without `sync`, pass a key per board and mount once the document has loaded. `false` turns it off. |
 | `shapes` | none | Extra or replacement shape types ([Custom shapes](#custom-shapes)). |
 | `uploadFile` | embed as data URLs | `(file) => Promise<url>`: upload pasted and dropped files to your storage. |
-| `camera` | origin, 100% | Initial `{ x, y, z }`. |
+| `camera` | the remembered view, else origin at 100% | Initial `{ x, y, z }`. Wins over `rememberView`. |
 | `wheel` | `'pan'` | What the mouse wheel does without modifiers: `'pan'` or `'zoom'`. |
 | `showGrid`, `gridSize` | `true`, `24` | The dotted grid. |
 | `injectStyles` | `true` | Add inkspace's CSS to the page (or shadow root). Turn off if you ship the CSS yourself: `INKSPACE_CSS`, `INKSPACE_UI_CSS` and `INKSPACE_FONT_CSS` (the hand font, which must go in the document, not a shadow root). |

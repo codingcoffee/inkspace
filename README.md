@@ -200,6 +200,7 @@ Options you will likely want:
 
 - `theme`: `'light' | 'dark' | 'paper' | 'midnight' | 'system'`, or your own theme object.
 - `rememberTheme`: the theme a user picks in the menu is saved in localStorage (key `'inkspace:theme'`) and wins over `theme` on the next visit. Pass another key, or `false` to turn it off.
+- `rememberView`: a synced board reopens where each person left it (page, position and zoom, saved in localStorage). Pass your own key to use it without `sync`, or `false` to turn it off.
 - `readOnly`
 - `ui`: `false` for a bare canvas, or an object that turns off parts such as `toolbar`,
   `menu`, `minimap`, `comments`, `importExport` or `ai`.
