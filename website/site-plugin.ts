@@ -7,7 +7,8 @@
  * - /llms.txt (an index for AI tools, see llmstxt.org) and /llms-full.txt (every doc in one file).
  * - /react/, /vue/, … and the comparison page: website/pages/*.md, listed in PAGES.
  * - /sitemap.xml, from the same lists.
- * - The shared footer, put wherever a page has <!--colophon-->.
+ * - The header and the footer's site map, put wherever a page has <!--header--> and
+ *   <!--footer-->. Both are built from DOCS and PAGES, so new pages show up in them.
  *
  * Doc pages are thin shells (docs/index.html and friends) whose <!--doc--> marker is
  * replaced here; the dev server serves everything the same way and reloads on edits.
@@ -64,7 +65,7 @@ export const DOCS: Doc[] = [
   {
     file: 'agents',
     path: '/docs/agents/',
-    title: 'Agents',
+    title: 'AI agents',
     summary: 'How AI agents read and edit boards: the operations, MCP, REST, the AI panel and applyOps in the browser.',
   },
   {
@@ -89,8 +90,8 @@ interface Page {
   name: string
   title: string
   description: string
-  /** The framework pages: what to install, and the playground demo to link to. */
-  demo?: { install: string; playground: string }
+  /** The framework pages: what to install, the playground demo, and a few words for the menu. */
+  demo?: { install: string; playground: string; hint: string }
 }
 
 /** Landing pages for people searching for a canvas for their framework, or comparing SDKs. */
@@ -100,39 +101,39 @@ export const PAGES: Page[] = [
     name: 'React',
     title: 'React infinite canvas and whiteboard SDK · inkspace',
     description: 'Add an infinite canvas to your React or Next.js app: one component, hooks for canvas state, React components as shapes, and live multiplayer. MIT licensed.',
-    demo: { install: 'npm install @inkspace/react', playground: '/playground/react/' },
+    demo: { install: 'npm install @inkspace/react', playground: '/playground/react/', hint: 'and Next.js' },
   },
   {
     slug: 'vue',
     name: 'Vue',
     title: 'Vue infinite canvas and whiteboard component · inkspace',
     description: 'A native Vue 3 whiteboard component for Vue and Nuxt apps: composables for canvas state, Vue components as shapes, and live multiplayer. MIT licensed.',
-    demo: { install: 'npm install @inkspace/vue', playground: '/playground/vue/' },
+    demo: { install: 'npm install @inkspace/vue', playground: '/playground/vue/', hint: 'and Nuxt' },
   },
   {
     slug: 'svelte',
     name: 'Svelte',
     title: 'Svelte infinite canvas and whiteboard component · inkspace',
     description: 'An infinite canvas for Svelte 5 and SvelteKit: canvas state that works with runes, Svelte components as shapes, and live multiplayer. MIT licensed.',
-    demo: { install: 'npm install @inkspace/svelte', playground: '/playground/svelte/' },
+    demo: { install: 'npm install @inkspace/svelte', playground: '/playground/svelte/', hint: 'and SvelteKit' },
   },
   {
     slug: 'web-component',
     name: 'Web component',
     title: 'Whiteboard web component for any framework · inkspace',
     description: 'Embed an infinite canvas with one HTML tag and no build step. Works in plain HTML, Angular, Solid, Rails, Django and anything else that renders HTML.',
-    demo: { install: 'npm install @inkspace/element', playground: '/playground/element/' },
+    demo: { install: 'npm install @inkspace/element', playground: '/playground/element/', hint: 'any page' },
   },
   {
     slug: 'javascript',
     name: 'JavaScript',
     title: 'JavaScript whiteboard and infinite canvas library · inkspace',
     description: 'A framework-free JavaScript and TypeScript whiteboard library: mount a board in one call, draw from code, export SVG or PNG, and sync it live. MIT licensed.',
-    demo: { install: 'npm install @inkspace/core', playground: '/playground/html/' },
+    demo: { install: 'npm install @inkspace/core', playground: '/playground/html/', hint: 'no framework' },
   },
   {
     slug: 'excalidraw-tldraw-alternative',
-    name: 'vs Excalidraw and tldraw',
+    name: 'Excalidraw and tldraw',
     title: 'Open-source Excalidraw and tldraw alternative · inkspace',
     description: 'Compare inkspace, Excalidraw and the tldraw SDK for embedding a whiteboard: licensing, frameworks, multiplayer, comments, storage and AI agents.',
   },
@@ -186,10 +187,73 @@ const LOGO = `<a class="logo" href="/" aria-label="inkspace home">
         inkspace
       </a>`
 
-export const COLOPHON = `<footer class="colophon">
-      <span>Inkspace © 2026</span>
-      <span>Crafted by <a href="https://www.codingcoffee.dev" target="_blank" rel="noopener">Ameya Shenoy</a></span>
+const GITHUB_ICON = '<svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>'
+
+const FRAMEWORKS = PAGES.filter((p) => p.demo)
+const COMPARISONS = PAGES.filter((p) => !p.demo)
+
+/** A link, marked as the current page when it is. */
+const link = (href: string, label: string, path: string) =>
+  `<a href="${href}"${href === path ? ' aria-current="page"' : ''}>${label}</a>`
+
+/** The navbar: the same few links everywhere. Everything else is in the footer's map. */
+function header(path: string): string {
+  const frameworks = FRAMEWORKS.map((p) => `<li>${link(`/${p.slug}/`, `${escapeHtml(p.name)} <small>${escapeHtml(p.demo!.hint)}</small>`, path)}</li>`).join('')
+  const inFrameworks = FRAMEWORKS.some((p) => path === `/${p.slug}/`)
+  // Every docs page belongs to Docs.
+  const section = path.startsWith('/docs/') ? '/docs/' : path
+  const main = [
+    link('/docs/', 'Docs', section),
+    link('/playground/', 'Playground', section),
+    link(`/${COMPARISONS[0]!.slug}/`, 'Compare', section),
+  ]
+  return `<header class="top">
+      ${LOGO}
+      <nav class="nav-wide" aria-label="Main">
+        <details class="nav-drop">
+          <summary${inFrameworks ? ' class="is-current"' : ''}>Frameworks</summary>
+          <ul class="nav-panel">${frameworks}</ul>
+        </details>
+        ${main.join('\n        ')}
+        <a class="nav-icon" href="${REPO}" aria-label="inkspace on GitHub" title="GitHub">${GITHUB_ICON}</a>
+      </nav>
+      <nav class="nav-small" aria-label="Main">
+        <a class="nav-icon" href="${REPO}" aria-label="inkspace on GitHub">${GITHUB_ICON}</a>
+        <details class="nav-drop">
+          <summary>Menu</summary>
+          <div class="nav-panel">
+            <ul>${main.map((l) => `<li>${l}</li>`).join('')}</ul>
+            <p>Frameworks</p>
+            <ul>${frameworks}</ul>
+          </div>
+        </details>
+      </nav>
+    </header>`
+}
+
+/** The footer: a map of the whole site. */
+function footer(path: string): string {
+  const groups: [string, [string, string][]][] = [
+    ['Start here', [['/', 'Home'], ['/playground/', 'Playground']]],
+    ['Frameworks', FRAMEWORKS.map((p) => [`/${p.slug}/`, p.name])],
+    ['Docs', DOCS.map((d) => [d.path, d.title])],
+    ['Compare with', COMPARISONS.map((p) => [`/${p.slug}/`, p.name])],
+    ['Project', [[REPO, 'GitHub'], ['https://www.npmjs.com/org/inkspace', 'npm packages'], [`${REPO}/releases`, 'Releases'], [`${REPO}/issues`, 'Report an issue']]],
+  ]
+  const map = groups.map(([name, links]) => `<div>
+          <h2>${name}</h2>
+          <ul>${links.map(([href, label]) => `<li>${link(href, escapeHtml(label), path)}</li>`).join('')}</ul>
+        </div>`).join('\n        ')
+  return `<footer class="site-foot">
+      <nav class="site-map" aria-label="Site map">
+        ${map}
+      </nav>
+      <div class="colophon">
+        <span>Inkspace © 2026</span>
+        <span>Crafted by <a href="https://www.codingcoffee.dev" target="_blank" rel="noopener">Ameya Shenoy</a></span>
+      </div>
     </footer>`
+}
 
 async function docPage(root: string, doc: Doc): Promise<string> {
   const md = readDoc(root, doc)
@@ -203,11 +267,11 @@ async function docPage(root: string, doc: Doc): Promise<string> {
     description,
     url,
     type: 'article',
-    current: doc.file === 'sdk' ? '/docs/' : undefined,
     head: `<link rel="alternate" type="text/markdown" href="/docs/${doc.file}.md" />`,
     script: '/src/docs.ts',
     body: `<div class="docs">
       <nav class="docs-nav" aria-label="Docs">
+        <h2>Docs</h2>
         <ul>
           ${nav}
         </ul>
@@ -226,8 +290,6 @@ interface Shell {
   description: string
   url: string
   type: 'article' | 'website'
-  /** The header link this page belongs to. */
-  current?: string
   /** Extra tags for <head>. */
   head: string
   body: string
@@ -236,8 +298,6 @@ interface Shell {
 
 /** The document around every generated page: metadata, header and footer. */
 function shell(p: Shell): string {
-  const links = [['/', 'Home'], ['/docs/', 'Docs'], ['/playground/', 'Playground'], [REPO, 'GitHub']]
-    .map(([href, name]) => `<a href="${href}"${href === p.current ? ' aria-current="page"' : ''}>${name}</a>`).join('\n        ')
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -261,14 +321,9 @@ function shell(p: Shell): string {
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
-    <header class="top">
-      ${LOGO}
-      <nav aria-label="Site">
-        ${links}
-      </nav>
-    </header>
+    <!--header-->
     ${p.body}
-    ${COLOPHON}
+    <!--footer-->
     <script type="module" src="${p.script}"></script>
   </body>
 </html>
@@ -289,7 +344,9 @@ async function landingPage(root: string, page: Page): Promise<string> {
       { '@type': 'ListItem', position: 2, name: page.name, item: url },
     ],
   }
-  const nav = PAGES.map((p) => `<li><a href="/${p.slug}/"${p === page ? ' aria-current="page"' : ''}>${escapeHtml(p.name)}</a></li>`).join('\n          ')
+  const list = (pages: Page[]) => `<ul>
+          ${pages.map((p) => `<li>${link(`/${p.slug}/`, escapeHtml(p.name), `/${page.slug}/`)}</li>`).join('\n          ')}
+          </ul>`
   const { demo } = page
   return shell({
     title: page.title,
@@ -321,9 +378,10 @@ async function landingPage(root: string, page: Page): Promise<string> {
       </section>
       <div class="docs">
         <nav class="docs-nav" aria-label="Guides">
-          <ul>
-          ${nav}
-          </ul>
+          <h2>Frameworks</h2>
+          ${list(FRAMEWORKS)}
+          <h2>Compare with</h2>
+          ${list(COMPARISONS)}
         </nav>
         <article class="doc">
 ${await renderMarkdown(rest)}
@@ -391,7 +449,8 @@ export function sitePlugin(root: string): Plugin {
         const page = pageFor(ctx.filename)
         if (doc) html = await docPage(root, doc)
         else if (page) html = await landingPage(root, page)
-        return html.replace('<!--colophon-->', COLOPHON)
+        const path = ctx.path.replace(/index\.html$/, '')
+        return html.replace('<!--header-->', () => header(path)).replace('<!--footer-->', () => footer(path))
       },
     },
     configureServer(server) {

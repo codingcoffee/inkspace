@@ -1,3 +1,9 @@
+import '@fontsource-variable/bricolage-grotesque'
+import '@fontsource-variable/jetbrains-mono'
+import '../../src/style.css'
+import './hub.css'
+import '../../src/nav'
+
 const input = document.getElementById('doc') as HTMLInputElement
 const saved = localStorage.getItem('inkspace-demo-doc')
 input.value = new URLSearchParams(location.search).get('doc') ?? saved ?? 'welcome'

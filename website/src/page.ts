@@ -4,6 +4,7 @@ import '@fontsource/caveat/500.css'
 import '@fontsource/caveat/700.css'
 import './style.css'
 import './docs.css'
+import './nav'
 import { mountCopy } from './copy'
 
 mountCopy()

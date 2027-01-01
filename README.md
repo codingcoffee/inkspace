@@ -373,7 +373,8 @@ give it a shell `website/docs/<name>/index.html`.
 
 The framework pages (`/react/`, `/vue/`, `/svelte/`, `/web-component/`, `/javascript/`) and the
 comparison with Excalidraw and tldraw are markdown in `website/pages/`, listed in `PAGES` in the
-same file, each with a shell `website/<slug>/index.html`. The sitemap is built from both lists.
+same file, each with a shell `website/<slug>/index.html`. The sitemap, the
+Frameworks menu and the site map in the footer are built from both lists.
 Claims about other products go out of date: recheck the sources linked on that page when you edit it.
 
 Every release also releases the site. After the packages are published, the **Release**

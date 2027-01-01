@@ -1,8 +1,8 @@
 /* Docs pages: a narrow sidebar and one readable column. */
-.top nav a[aria-current='page'] { color: var(--ink); }
 .docs { width: var(--page); margin: 0 auto; padding: 24px 0 96px; display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 64px; align-items: start; }
 .docs-nav { position: sticky; top: 24px; font-size: 16px; }
 .docs-nav ul { margin: 0 0 24px; padding: 0; list-style: none; display: grid; gap: 4px; }
+.docs-nav h2 { margin: 0 0 6px; font-size: 16px; line-height: 1.4; font-weight: 650; font-variation-settings: 'opsz' 14; letter-spacing: 0; }
 .docs-nav a { display: block; padding: 6px 0; color: var(--pencil); text-decoration: none; }
 .docs-nav a:hover { color: var(--ink); }
 .docs-nav a[aria-current='page'] { color: var(--ink); font-weight: 650; }
@@ -36,6 +36,6 @@
 @media (max-width: 860px) {
   .docs { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .docs-nav { position: static; }
-  .docs-nav ul { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 0; }
+  .docs-nav ul { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 12px; }
   .docs-nav p { display: none; }
 }
