@@ -3,6 +3,7 @@ import type { Editor } from '../editor/Editor'
 import { THEMES } from '../shapes/styles'
 import { platformKeys } from '../editor/shortcuts'
 import { closePopover, h, popover, Scope } from './dom'
+import { confirmDialog, promptDialog } from './dialog'
 import { exportItems, importItems } from './io'
 import { ICONS } from './icons'
 
@@ -140,14 +141,13 @@ export class MainMenu {
     popover(this.root, anchor, menuList(items, closePopover), 'bottom')
   }
 
-  private embedUrl() {
+  private async embedUrl() {
     const ed = this.editor
-    const url = prompt('Embed URL (https://…)')?.trim()
+    const url = await promptDialog(ed.root, {
+      title: 'Embed URL', label: 'URL', placeholder: 'https://…', action: 'Embed',
+      validate: (v) => (/^https:\/\//i.test(v) ? null : 'Only https:// URLs can be embedded.'),
+    })
     if (!url) return
-    if (!/^https:\/\//i.test(url)) {
-      alert('Only https:// URLs can be embedded.')
-      return
-    }
     const at = ed.clipboard.pastePoint()
     ed.mark()
     const s = ed.createShape({ type: 'embed', x: at.x - 240, y: at.y - 160, props: { url } })
@@ -171,11 +171,12 @@ export class MainMenu {
           ed.zoomToFit(false)
         }
         if (!ro) {
-          const rename = (e: Event) => {
+          const rename = async (e: Event) => {
             e.stopPropagation()
-            const next = prompt('Rename page', p.name)?.trim()
-            if (next) ed.store.updatePage(p.id, { name: next }, ed.origin)
+            const next = await promptDialog(ed.root, { title: 'Rename page', label: 'Page name', value: p.name, action: 'Rename' })
+            if (next && ed.store.getPage(p.id)) ed.store.updatePage(p.id, { name: next }, ed.origin)
             closePopover()
+            ed.root.focus()
           }
           row.ondblclick = rename
           row.append(h('button', { class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': `Rename ${p.name}`, 'data-tip': 'Rename', html: ICONS.draw, on: { click: rename } }))
@@ -183,13 +184,18 @@ export class MainMenu {
             row.append(h('button', {
                   class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': `Delete ${p.name}`, 'data-tip': 'Delete page', html: ICONS.trash,
                   on: {
-                    click: (e) => {
+                    click: async (e) => {
                       e.stopPropagation()
-                      if (!confirm(`Delete “${p.name}” and everything on it?`)) return
-                      const next = pages.find((q) => q.id !== p.id)!
-                      if (current === p.id) ed.setPage(next.id)
-                      ed.store.deletePage(p.id, ed.origin)
+                      const ok = await confirmDialog(ed.root, { title: 'Delete page?', message: `“${p.name}” and everything on it will be deleted for everyone.`, action: 'Delete', danger: true })
+                      if (!ok) return
+                      // Peers may have changed the pages while the dialog was open.
+                      const next = ed.store.getPages().find((q) => q.id !== p.id)
+                      if (next) {
+                        if (ed.pageId.peek() === p.id) ed.setPage(next.id)
+                        ed.store.deletePage(p.id, ed.origin)
+                      }
                       closePopover()
+                      ed.root.focus()
                     },
                   },
             }))

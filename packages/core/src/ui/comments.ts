@@ -8,6 +8,7 @@ import type { Vec } from '../geometry/vec'
 import { markdownToPlain, renderMarkdown } from '../markdown/render'
 import type { CommentAnchor, CommentMessage, CommentThread } from '../model/schema'
 import { closePopover, h, initials, popover, Scope, timeAgo } from './dom'
+import { confirmDialog } from './dialog'
 import { ICONS } from './icons'
 import type { InkspaceUI, SidePanel } from './index'
 
@@ -321,10 +322,14 @@ export class CommentsUI {
       }),
       !canDelete ? null : h('button', {
         class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': 'Delete thread', 'data-tip': 'Delete thread', html: ICONS.trash,
-        on: { click: () => {
-          if (!confirm('Delete this comment thread?')) return
-          closePopover()
+        on: { click: async () => {
+          const ok = await confirmDialog(ed.root, {
+            title: 'Delete comment thread?', message: 'The comment and all its replies will be deleted for everyone.', action: 'Delete', danger: true,
+          })
+          if (!ok) return
+          if (this.openId === t.id) closePopover()
           ed.comments.deleteThread(t.id)
+          ed.root.focus()
         } },
       }),
       h('button', { class: 'inkspace-btn inkspace-btn-sm', type: 'button', 'aria-label': 'Close', html: ICONS.close, on: { click: () => closePopover() } }),

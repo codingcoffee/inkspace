@@ -192,6 +192,25 @@ export const INKSPACE_UI_CSS = /* css */ `
 @keyframes inkspace-fade { from { opacity: 0; } }
 .inkspace-dialog { width: min(760px, calc(100% - 32px)); max-height: calc(100% - 64px); display: flex; flex-direction: column; overflow: hidden; outline: none; animation: inkspace-pop .18s cubic-bezier(.2,.8,.3,1); user-select: text; -webkit-user-select: text; }
 .inkspace-dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 10px 20px; border-bottom: 1px solid var(--inkspace-panel-border); }
+.inkspace-ask-dialog { width: min(400px, calc(100% - 32px)); }
+.inkspace-ask-dialog h2 { margin: 0; font-size: 15px; font-weight: 650; }
+.inkspace-ask { padding: 16px 20px; overflow-y: auto; }
+.inkspace-ask p { margin: 0; overflow-wrap: anywhere; }
+.inkspace-ask-message { font-size: 13.5px; line-height: 1.5; }
+.inkspace-ask-input {
+  all: unset; box-sizing: border-box; width: 100%; height: 38px; padding: 0 12px; border-radius: 8px;
+  font-size: 13.5px; color: var(--inkspace-text); background: var(--inkspace-hover); border: 1px solid var(--inkspace-panel-border);
+}
+.inkspace-ask-input:focus { border-color: var(--inkspace-accent); }
+.inkspace-ask-input[aria-invalid] { border-color: var(--inkspace-red); }
+.inkspace-ask-input::placeholder { color: var(--inkspace-muted); }
+.inkspace-ask-error { font-size: 12.5px; color: var(--inkspace-red); }
+.inkspace-ask-error:not(:empty) { padding-top: 6px; }
+.inkspace-ask-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.inkspace-ask-btn { padding: 0 14px; font-weight: 600; border: 1px solid var(--inkspace-panel-border); }
+.inkspace-ask-btn:focus-visible { outline-offset: 2px; }
+.inkspace-ask-btn.is-primary, .inkspace-ask-btn.is-primary:hover:not(:disabled) { background: var(--inkspace-accent); color: var(--inkspace-accent-text); border-color: transparent; }
+.inkspace-ask-btn.is-danger, .inkspace-ask-btn.is-danger:hover:not(:disabled) { background: var(--inkspace-red); color: #fff; border-color: transparent; }
 .inkspace-help { overflow-y: auto; padding: 8px 20px 20px; columns: 2 280px; column-gap: 32px; }
 .inkspace-help section { break-inside: avoid; padding-top: 12px; }
 .inkspace-help h3 { margin: 0 0 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--inkspace-muted); }

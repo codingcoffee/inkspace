@@ -79,11 +79,14 @@ export function popover(root: HTMLElement, anchor: HTMLElement, content: HTMLEle
     el.style.transform = `translate(${x}px, ${y}px)`
   }
   place()
+  // A dialog opened from the popover handles its own clicks and keys.
+  const inDialog = (e: Event) => !!(e.target as Element | null)?.closest?.('.inkspace-backdrop')
   const onDown = (e: Event) => {
+    if (inDialog(e)) return
     if (!el.contains(e.target as Node) && !anchor.contains(e.target as Node)) close()
   }
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && !inDialog(e)) {
       e.stopPropagation()
       close()
     }
