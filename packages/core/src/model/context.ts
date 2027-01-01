@@ -139,6 +139,7 @@ export function toAgentJSON(store: InkspaceStore, opts: ContextOptions = {}) {
       if (s.type === 'arrow') {
         o.start = s.props.start
         o.end = s.props.end
+        if (s.props.points?.length) o.points = s.props.points
       } else {
         Object.assign(o, { x: r(s.x), y: r(s.y), w: r(s.w), h: r(s.h) })
       }

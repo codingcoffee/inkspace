@@ -88,7 +88,7 @@ export class Overlay {
       if (!gesture || gesture === 'idle') {
         for (const h of getHandles(ed)) {
           if (h.id === 'rotate') parts.push(`<circle cx="${f(h.x)}" cy="${f(h.y)}" r="5" class="inkspace-handle inkspace-handle-rotate"/>`)
-          else if (h.id.startsWith('arrow')) parts.push(`<circle cx="${f(h.x)}" cy="${f(h.y)}" r="${h.id === 'arrow-mid' ? 4.5 : 5.5}" class="inkspace-handle inkspace-handle-${h.id}"/>`)
+          else if (h.id.startsWith('arrow')) parts.push(`<circle cx="${f(h.x)}" cy="${f(h.y)}" r="${/mid|add/.test(h.id) ? 4.5 : 5.5}" class="inkspace-handle${/mid|add/.test(h.id) ? ' inkspace-handle-arrow-mid' : h.id.includes('point') ? '' : ` inkspace-handle-${h.id}`}"/>`)
           else if (h.id.includes('_')) parts.push(`<rect x="${f(h.x - 4.5)}" y="${f(h.y - 4.5)}" width="9" height="9" rx="2" class="inkspace-handle"/>`)
         }
       }

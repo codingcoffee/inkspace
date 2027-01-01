@@ -84,7 +84,7 @@ export class Clipboard {
     const inputs: ShapeInput[] = data.shapes.map((s) => {
       const parentId = s.parentId && idMap.has(s.parentId) ? idMap.get(s.parentId)! : null
       const mapT = (t: Terminal): Terminal => ('shapeId' in t ? { ...t, shapeId: idMap.get(t.shapeId) ?? t.shapeId } : { x: t.x + dx, y: t.y + dy })
-      const props = s.type === 'arrow' ? { ...s.props, start: mapT(s.props.start), end: mapT(s.props.end) } : s.props
+      const props = s.type === 'arrow' ? { ...s.props, start: mapT(s.props.start), end: mapT(s.props.end), points: (s.props.points ?? []).map((p: Vec) => ({ x: p.x + dx, y: p.y + dy })) } : s.props
       let index = s.index
       if (!parentId) index = top = indexBetween(top, null)
       return { ...s, id: idMap.get(s.id)!, pageId, parentId, index, x: s.x + dx, y: s.y + dy, props }

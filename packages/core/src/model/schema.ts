@@ -49,6 +49,8 @@ export type Terminal =
       shapeId: string
       /** Normalized point (0..1) inside the target. Omit to aim at the center and clip to its outline. */
       anchor?: { x: number; y: number }
+      /** End at the anchor itself, inside the shape, instead of at its outline. */
+      exact?: boolean
     }
 
 export interface GeoProps {
@@ -67,8 +69,10 @@ export interface DocProps { color: Color; font: Font }
 export interface ArrowProps {
   start: Terminal
   end: Terminal
+  /** Waypoints between the ends, in page space and in order. */
+  points: { x: number; y: number }[]
   route: Route
-  /** Curve bend in page units, perpendicular to the straight line (curve route). */
+  /** Curve bend in page units, perpendicular to the straight line (curve route). Unused with waypoints. */
   bend: number
   startHead: Arrowhead
   endHead: Arrowhead
@@ -197,7 +201,7 @@ export const DEFAULT_PROPS: { [K in BuiltinShapeType]: () => ShapePropsMap[K] } 
   sticky: () => ({ color: 'yellow', size: 'm', font: 'hand', align: 'start' }),
   doc: () => ({ color: 'white', font: 'hand' }),
   arrow: () => ({
-    start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, route: 'straight', bend: 0,
+    start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, points: [], route: 'straight', bend: 0,
     startHead: 'none', endHead: 'arrow', color: 'black', dash: 'solid', size: 'm', font: 'hand', style: 'clean',
   }),
   draw: () => ({ points: [], color: 'black', size: 'm', dash: 'solid', fill: 'none', closed: false, highlighter: false }),
@@ -240,12 +244,12 @@ const num = (description?: string): JSONSchema => ({ type: 'number', ...(descrip
 
 const pointSchema: JSONSchema = { type: 'object', properties: { x: num(), y: num() }, required: ['x', 'y'], additionalProperties: false }
 export const terminalSchema: JSONSchema = {
-  description: 'Arrow end: a free page point {x,y}, or {shapeId, anchor?} bound to a shape.',
+  description: 'Arrow end: a free page point {x,y}, or {shapeId, anchor?, exact?} bound to a shape. exact ends it at the anchor, inside the shape.',
   anyOf: [
     pointSchema,
     {
       type: 'object',
-      properties: { shapeId: { type: 'string' }, anchor: pointSchema },
+      properties: { shapeId: { type: 'string' }, anchor: pointSchema, exact: { type: 'boolean' } },
       required: ['shapeId'],
       additionalProperties: false,
     },
@@ -280,7 +284,9 @@ export const PROPS_SCHEMAS: Record<BuiltinShapeType, JSONSchema> = {
   arrow: {
     type: 'object', additionalProperties: false,
     properties: {
-      start: terminalSchema, end: terminalSchema, route: e(ROUTES), bend: num(),
+      start: terminalSchema, end: terminalSchema,
+      points: { type: 'array', items: pointSchema, maxItems: 500, description: 'Waypoints between the ends, in page units. The curve route passes smoothly through them.' },
+      route: e(ROUTES), bend: num(),
       startHead: e(ARROWHEADS), endHead: e(ARROWHEADS), color: e(COLORS), dash: e(DASHES), size: e(SIZES), font: e(FONTS), style: e(RENDER_STYLES),
     },
   },

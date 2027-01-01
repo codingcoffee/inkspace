@@ -116,16 +116,32 @@ export class BoxCreateTool implements Tool {
   }
 }
 
-/** Draw arrows (or lines) that bind to shapes under their ends. */
+/**
+ * Draw arrows (or lines) that bind to shapes under their ends. Drag for a single leg, or
+ * click to start, click again for each waypoint, and double-click to finish. Enter and
+ * Escape also finish, at the last waypoint.
+ */
 export class ArrowTool implements Tool {
   private start: PointerInfo | null = null
   private startTarget: string | null = null
   private arrowId: string | null = null
+  /** Whether the arrow is being placed click by click, rather than dragged. */
+  private clicking = false
+  private points: PointerInfo[] = []
+  private pressed = false
+  private undoTimeout: number | null = null
 
   constructor(private editor: Editor, readonly id: string, private line = false) {}
 
   onPointerDown(info: PointerInfo) {
     const ed = this.editor
+    this.pressed = true
+    if (this.clicking && this.alive()) {
+      this.aim(info)
+      return
+    }
+    this.reset()
+    this.pressed = true
     this.start = info
     const target = info.mod ? null : ed.getBindingTarget(info.point)
     this.startTarget = target?.id ?? null
@@ -134,66 +150,143 @@ export class ArrowTool implements Tool {
 
   onPointerMove(info: PointerInfo) {
     const ed = this.editor
-    if (!this.start) {
+    if (!this.start || !this.alive()) {
       const t = info.mod ? null : ed.getBindingTarget(info.point)
       ed.bindingTargetId.set(t?.id ?? null)
       return
     }
-    if (!this.arrowId) {
-      if (dist(info.screen, this.start.screen) < dragThreshold(info)) return
-      ed.gesture.set('creating')
-      const startTarget = this.startTarget ? ed.getShape(this.startTarget)! : null
-      const s = ed.createShape({
-        type: 'arrow',
-        props: {
-          ...ed.stylesFor('arrow'),
-          ...(this.line ? { endHead: 'none', startHead: 'none' } : {}),
-          start: ed.terminalFor(this.start.point, startTarget, this.start.alt),
-          end: { x: info.point.x, y: info.point.y },
-        },
-      })
-      this.arrowId = s.id
-    }
-    const exclude = new Set([this.arrowId, ...(this.startTarget ? [this.startTarget] : [])])
-    const target = info.mod ? null : ed.getBindingTarget(info.point, exclude)
-    ed.bindingTargetId.set(target?.id ?? null)
-    let p = info.point
-    if (!target && info.shift) p = snapAngle(this.start.point, p)
-    ed.updateShape(this.arrowId, { props: { end: ed.terminalFor(p, target, info.alt) } })
+    if (!this.arrowId && dist(info.screen, this.start.screen) < dragThreshold(info)) return
+    this.aim(info)
   }
 
   onPointerUp(info: PointerInfo) {
+    const pressed = this.pressed
+    this.pressed = false
+    if (!this.start || !pressed || !this.alive()) return
+    if (!this.clicking) {
+      // A drag is a whole arrow; a click only starts one.
+      if (this.arrowId) this.finish()
+      else this.clicking = true
+      return
+    }
+    const last = this.points.at(-1) ?? this.start
+    if (dist(info.screen, this.editor.pageToScreen(last.point)) < 8) {
+      // Clicking the last point again finishes, like a slow double-click.
+      if (this.points.length) this.finishAtLast()
+      return
+    }
+    this.aim(info)
+    this.points.push({ ...info, point: this.endPoint(info) })
+    this.aim(info)
+  }
+
+  onDoubleClick() {
+    this.pressed = false
+    if (!this.start) return
+    if (this.points.length) this.finishAtLast()
+    else this.onCancel()
+  }
+
+  onKeyDown(e: KeyboardEvent) {
+    if (!this.clicking || (e.key !== 'Escape' && e.key !== 'Enter')) return
+    if (this.points.length) this.finishAtLast()
+    else this.onCancel(true)
+    return true
+  }
+
+  onExit() {
+    // Switching tools keeps what has been placed.
+    if (this.points.length && this.alive()) this.endAtLast()
+    else if (this.arrowId) this.editor.deleteShapes([this.arrowId])
+    this.reset()
+  }
+
+  /** A second finger (to pinch or pan) keeps an arrow that is being clicked together. */
+  onCancel(force = false) {
+    this.pressed = false
+    if (this.clicking && !force && this.points.length) return
+    if (this.arrowId) this.editor.deleteShapes([this.arrowId])
+    this.reset()
+  }
+
+  /** False, after starting over, if the arrow is gone: undone, deleted by someone else, or on another page. */
+  private alive(): boolean {
+    if (!this.arrowId || this.editor.getShape(this.arrowId)?.pageId === this.editor.pageId.peek()) return true
+    this.reset()
+    return false
+  }
+
+  /** The pointer, snapped to 15° steps from the previous point while Shift is held. */
+  private endPoint(info: PointerInfo): Vec {
+    return info.shift ? snapAngle((this.points.at(-1) ?? this.start!).point, info.point) : info.point
+  }
+
+  /** Point the loose end at the pointer, creating the arrow on first use. */
+  private aim(info: PointerInfo) {
     const ed = this.editor
-    ed.bindingTargetId.set(null)
-    ed.gesture.set(null)
-    const start = this.start
-    this.start = null
-    if (!start) return
-    let id = this.arrowId
-    this.arrowId = null
-    if (!id) {
-      // Plain click: a default-length arrow to the right.
-      const s = ed.createShape({
+    const start = this.start!
+    if (!this.arrowId) {
+      ed.gesture.set('creating')
+      // However long it takes, drawing the arrow is one undo step.
+      this.undoTimeout = ed.undoManager.captureTimeout
+      ed.undoManager.captureTimeout = Infinity
+      const startTarget = (this.startTarget && ed.getShape(this.startTarget)) || null
+      this.arrowId = ed.createShape({
         type: 'arrow',
         props: {
           ...ed.stylesFor('arrow'),
           ...(this.line ? { endHead: 'none', startHead: 'none' } : {}),
-          start: { x: info.point.x, y: info.point.y },
-          end: { x: info.point.x + 160, y: info.point.y },
+          start: ed.terminalFor(start.point, startTarget, start.alt),
+          end: { x: info.point.x, y: info.point.y },
         },
-      })
-      id = s.id
+      }).id
     }
-    ed.mark()
-    ed.completeCreation([id])
+    const exclude = new Set([this.arrowId])
+    // One leg can't connect a shape to itself, but a path around it can.
+    if (this.startTarget && !this.points.length) exclude.add(this.startTarget)
+    const target = info.mod ? null : ed.getBindingTarget(info.point, exclude)
+    ed.bindingTargetId.set(target?.id ?? null)
+    const points = this.points.map((p) => ({ x: p.point.x, y: p.point.y }))
+    ed.updateShape(this.arrowId, {
+      props: {
+        end: ed.terminalFor(target ? info.point : this.endPoint(info), target, info.alt),
+        points,
+        // Waypoints make a smooth curve, unless a route was picked in the style panel.
+        ...(points.length && !('route' in ed.nextStyles.peek()) ? { route: 'curve' } : {}),
+      },
+    })
   }
 
-  onCancel() {
-    if (this.arrowId) this.editor.deleteShapes([this.arrowId])
-    this.arrowId = null
-    this.start = null
-    this.editor.bindingTargetId.set(null)
-    this.editor.gesture.set(null)
+  /** Turn the last waypoint into the arrow's end. */
+  private endAtLast() {
+    const last = this.points.pop()!
+    this.aim({ ...last, shift: false })
+  }
+
+  private finishAtLast() {
+    if (!this.alive()) return
+    this.endAtLast()
+    this.finish()
+  }
+
+  private finish() {
+    const id = this.arrowId!
+    this.reset()
+    this.editor.completeCreation([id])
+  }
+
+  private reset() {
+    const ed = this.editor
+    if (this.undoTimeout !== null) {
+      ed.undoManager.captureTimeout = this.undoTimeout
+      this.undoTimeout = null
+      ed.mark()
+    }
+    this.start = this.startTarget = this.arrowId = null
+    this.points = []
+    this.clicking = this.pressed = false
+    ed.bindingTargetId.set(null)
+    ed.gesture.set(null)
   }
 }
 

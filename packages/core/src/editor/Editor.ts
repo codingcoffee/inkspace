@@ -5,7 +5,7 @@
 import * as Y from 'yjs'
 import { Awareness } from 'y-protocols/awareness'
 import { boxCenter, boxContainsBox, boxesOverlap, boxFromPoints, rotatedBounds, unionBoxes, type Box } from '../geometry/box'
-import { hitTestShape, pageOutline, shapeBounds } from '../geometry/shape-geometry'
+import { bindTerminal, hitTestShape, pageOutline, shapeBounds } from '../geometry/shape-geometry'
 import type { Vec } from '../geometry/vec'
 import { MarkdownEditor, type MarkdownEditorOptions, type RemoteCaret } from '../markdown/editor'
 import { LiveMarkdownEditor } from '../markdown/live-editor'
@@ -1334,10 +1334,15 @@ export class Editor extends Emitter<EditorEvents> {
     return null
   }
 
-  terminalFor(p: Vec, target: AnyShape | null, precise: boolean): Terminal {
+  /**
+   * An arrow end dropped at `p`. Near the outline it is pinned there. Inside a doc, image
+   * or embed it ends right at `p`; other shapes are pointed at from outside. `exact` ends
+   * it at `p` in any shape, without snapping.
+   */
+  terminalFor(p: Vec, target: AnyShape | null, exact: boolean): Terminal {
     if (!target) return { x: p.x, y: p.y }
-    if (!precise) return { shapeId: target.id }
-    return { shapeId: target.id, anchor: { x: clamp((p.x - target.x) / (target.w || 1), 0, 1), y: clamp((p.y - target.y) / (target.h || 1), 0, 1) } }
+    const z = this.camera.peek().z
+    return bindTerminal(target, p, { snap: exact ? 0 : 12 / z, centre: 24 / z, exact: exact || ['doc', 'image', 'embed'].includes(target.type) })
   }
 
   /** Outline of a shape in screen space (for overlays). */

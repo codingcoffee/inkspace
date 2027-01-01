@@ -83,8 +83,25 @@ An arrow end is either a point or bound to a shape:
 ```jsonc
 { "x": 100, "y": 40 }                                   // a free point
 { "shapeId": "shape:api" }                              // aims at the centre, clipped to the outline
-{ "shapeId": "shape:api", "anchor": { "x": 1, "y": 0.5 } } // a fixed point inside (0..1)
+{ "shapeId": "shape:api", "anchor": { "x": 1, "y": 0.5 } } // a fixed point (0..1)
 ```
+
+With an anchor on the outline, the arrow ends exactly there. With one further inside, it
+aims at that point and is clipped to the outline. Add `"exact": true` to end at the anchor
+itself, inside the shape.
+
+`points` lists waypoints between the ends, as page points in order: `[{ "x": 40, "y": 10 }]`.
+The `curve` route passes smoothly through them, `straight` joins them with straight legs,
+and `elbow` with right-angled ones.
+
+On the canvas, drag to draw an arrow with one leg. Or click to start it, click again for each
+waypoint, and double-click to finish (Enter, Escape and clicking the last point again work
+too). Drag a waypoint of a selected arrow to move it, or the middle of a leg to add one. A
+waypoint dragged back in line with its neighbours is removed.
+
+An end attaches where it is dropped: near a shape's edge it sticks to that spot, and inside
+a doc, image or embed it stays right there. Other shapes are pointed at from outside. Hold
+Alt to end an arrow inside any shape, or Ctrl/⌘ to leave it unattached.
 
 Bound arrows follow their shapes when they move.
 

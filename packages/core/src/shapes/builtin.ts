@@ -535,9 +535,12 @@ function arrowGeometry(shape: AnyShape, lookup: Parameters<typeof routeArrow>[1]
   if (route.elbow) {
     const pts = [start, ...route.elbow.slice(1, -1), end]
     d = `M${pts.map((pt) => `${pt.x},${pt.y}`).join('L')}`
+  } else if (route.curve) {
+    const last = route.curve.length - 1
+    d = `M${start.x},${start.y}` + route.curve.map(([, a, b, to], i) => `C${a.x},${a.y} ${b.x},${b.y} ${i === last ? `${end.x},${end.y}` : `${to.x},${to.y}`}`).join('')
   } else if (route.control) d = `M${start.x},${start.y}Q${route.control.x},${route.control.y} ${end.x},${end.y}`
   else d = `M${start.x},${start.y}L${end.x},${end.y}`
-  if (p.style === 'sketch' && !route.elbow && !route.control) {
+  if (p.style === 'sketch' && !route.elbow && !route.control && !route.curve) {
     const rand = seededRandom(shape.id)
     d = sketchLine(start, end, rand, 1.5 + sw * 0.3) + sketchLine(start, end, rand, 1 + sw * 0.2)
   }

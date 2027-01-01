@@ -8,7 +8,7 @@ import { dist, rotate, type Vec } from '../geometry/vec'
 import type { ResizeHandle } from '../shapes/types'
 import type { Editor } from './Editor'
 
-export type HandleId = ResizeHandle | 'rotate' | 'arrow-start' | 'arrow-end' | 'arrow-mid'
+export type HandleId = ResizeHandle | 'rotate' | 'arrow-start' | 'arrow-end' | 'arrow-mid' | `arrow-point-${number}` | `arrow-add-${number}`
 
 export interface SelectionFrame {
   /** Unrotated box in page space. */
@@ -68,7 +68,15 @@ export function getHandles(editor: Editor): Handle[] {
         { id: 'arrow-start', ...start, cursor: 'grab' },
         { id: 'arrow-end', ...end, cursor: 'grab' },
       ]
-      if (dist(start, end) > 40) handles.push({ id: 'arrow-mid', ...mid, cursor: 'grab' })
+      // An elbow without a middle segment has nothing to slide.
+      const points = (s.props.points ?? []) as Vec[]
+      if (r.elbow && !points.length && dist(start, end) > 40 && dist(r.elbow[1]!, r.elbow[2]!) >= 1) handles.push({ id: 'arrow-mid', ...mid, cursor: 'grab' })
+      points.forEach((p, i) => handles.push({ id: `arrow-point-${i}`, ...editor.pageToScreen(p), cursor: 'grab' }))
+      // Dragging the middle of a leg adds a waypoint there.
+      const stops = [start, ...points.map((p) => editor.pageToScreen(p)), end]
+      r.legs.forEach((p, i) => {
+        if (dist(stops[i]!, stops[i + 1]!) > 40) handles.push({ id: `arrow-add-${i}`, ...editor.pageToScreen(p), cursor: 'grab' })
+      })
       return handles
     }
   }

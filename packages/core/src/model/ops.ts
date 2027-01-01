@@ -7,7 +7,8 @@
  * fresh shape id and can be referenced by later ops in the same batch.
  */
 import { boxContainsBox, unionBoxes, type Box } from '../geometry/box'
-import { shapeBounds } from '../geometry/shape-geometry'
+import { mapArrow, shapeBounds } from '../geometry/shape-geometry'
+import type { Vec } from '../geometry/vec'
 import { layout, type LayoutAlgorithm, type LayoutDirection } from '../layout'
 import { indexBetween } from '../utils/fractional'
 import { shapeId as newShapeId } from '../utils/id'
@@ -761,14 +762,24 @@ export function translateShapes(store: InkspaceStore, ids: string[], dx: number,
     all.add(id)
     for (const d of store.getDescendants(id)) all.add(d)
   }
+  const shift = (p: Vec) => ({ x: p.x + dx, y: p.y + dy })
+  const carried = new Set<string>()
   const patches: [string, ShapePatch][] = []
   for (const id of all) {
     const s = store.getShape(id)!
     if (s.type === 'arrow') {
-      const shift = (t: Terminal): Terminal => ('shapeId' in t ? t : { x: t.x + dx, y: t.y + dy })
-      patches.push([id, { props: { start: shift(s.props.start), end: shift(s.props.end) } }])
+      patches.push([id, { props: mapArrow(s.props, shift) }])
     } else {
       patches.push([id, { x: s.x + dx, y: s.y + dy }])
+      // Waypoints come along when both shapes an arrow connects move.
+      for (const arrowId of store.getBoundArrows(id)) {
+        const a = store.getShape(arrowId)
+        const ends = a ? [a.props.start, a.props.end] as Terminal[] : []
+        if (a?.props.points?.length && !all.has(arrowId) && !carried.has(arrowId) && ends.every((t) => 'shapeId' in t && all.has(t.shapeId))) {
+          carried.add(arrowId)
+          patches.push([arrowId, { props: mapArrow(a.props, shift) }])
+        }
+      }
     }
   }
   store.updateShapes(patches, origin)
@@ -791,11 +802,15 @@ export function layoutShapes(store: InkspaceStore, opts: LayoutShapesOptions, or
   if (!candidates.length) return []
   const set = new Set(candidates.map((s) => s.id))
   const edges: { from: string; to: string }[] = []
+  const bent: string[] = []
   for (const s of store.getPageShapes(candidates[0]!.pageId)) {
     if (s.type !== 'arrow') continue
     const a = s.props.start as Terminal
     const b = s.props.end as Terminal
-    if ('shapeId' in a && 'shapeId' in b && set.has(a.shapeId) && set.has(b.shapeId)) edges.push({ from: a.shapeId, to: b.shapeId })
+    if ('shapeId' in a && 'shapeId' in b && set.has(a.shapeId) && set.has(b.shapeId)) {
+      edges.push({ from: a.shapeId, to: b.shapeId })
+      if (s.props.points?.length) bent.push(s.id)
+    }
   }
   const before = unionBoxes(candidates.map((s) => shapeBounds(s, store)))!
   const positions = layout(
@@ -804,6 +819,8 @@ export function layoutShapes(store: InkspaceStore, opts: LayoutShapesOptions, or
     { algorithm: opts.algorithm, direction: opts.direction, nodeGap: opts.nodeGap, rankGap: opts.rankGap, origin: opts.origin ?? { x: before.x, y: before.y } },
   )
   store.transact(() => {
+    // Old waypoints would lead arrows back to where the shapes used to be.
+    store.updateShapes(bent.map((id) => [id, { props: { points: [] } }]))
     for (const s of candidates) {
       const p = positions.get(s.id)
       if (p) translateShapes(store, [s.id], p.x - s.x, p.y - s.y)

@@ -4,8 +4,8 @@
  * recomputes from its starting snapshot, so long drags never drift.
  */
 import { boxCenter, boxContainsPoint, unionBoxes, type Box } from '../geometry/box'
-import { routeArrow } from '../geometry/shape-geometry'
-import { angle, dist, dot, norm, per, rotate, sub, type Vec } from '../geometry/vec'
+import { mapArrow, routeArrow } from '../geometry/shape-geometry'
+import { angle, dist, distToSegment, rotate, type Vec } from '../geometry/vec'
 import type { Editor } from '../editor/Editor'
 import { getSelectionFrame, hitHandle, type HandleId, type SelectionFrame } from '../editor/handles'
 import type { PointerInfo } from '../editor/input'
@@ -170,7 +170,7 @@ export class SelectTool implements Tool {
         }
         if (p.handle.startsWith('arrow-')) {
           ed.gesture.set('arrow-handle')
-          return new ArrowHandleInteraction(ed, p.handle as 'arrow-start' | 'arrow-end' | 'arrow-mid')
+          return new ArrowHandleInteraction(ed, p.handle)
         }
         ed.gesture.set('resizing')
         return new ResizeInteraction(ed, p.handle as ResizeHandle)
@@ -432,8 +432,7 @@ class ResizeInteraction implements Interaction {
       const util = ed.getUtil(s.type)
       if (s.type === 'group') continue
       if (s.type === 'arrow') {
-        const map = (t: Terminal): Terminal => ('shapeId' in t ? t : { x: nb.x + (t.x - box.x) * sx, y: nb.y + (t.y - box.y) * sy })
-        patches.push([id, { props: { start: map(s.props.start), end: map(s.props.end) } }])
+        patches.push([id, { props: mapArrow(s.props, (p) => ({ x: nb.x + (p.x - box.x) * sx, y: nb.y + (p.y - box.y) * sy })) }])
         continue
       }
       let target: Box
@@ -502,8 +501,7 @@ class RotateInteraction implements Interaction {
     const patches: [string, ShapePatch][] = []
     for (const [id, s] of this.initial) {
       if (s.type === 'arrow') {
-        const map = (t: Terminal): Terminal => ('shapeId' in t ? t : rotate(t, delta, this.center))
-        patches.push([id, { props: { start: map(s.props.start), end: map(s.props.end) } }])
+        patches.push([id, { props: mapArrow(s.props, (p) => rotate(p, delta, this.center)) }])
         continue
       }
       const c = rotate({ x: s.x + s.w / 2, y: s.y + s.h / 2 }, delta, this.center)
@@ -533,7 +531,7 @@ const normalizeAngle = (a: number) => {
 class ArrowHandleInteraction implements Interaction {
   private arrow: AnyShape
 
-  constructor(private editor: Editor, private handle: 'arrow-start' | 'arrow-end' | 'arrow-mid') {
+  constructor(private editor: Editor, private handle: HandleId) {
     editor.mark()
     this.arrow = editor.getShape(editor.selectedIds.peek()[0]!)!
   }
@@ -543,17 +541,15 @@ class ArrowHandleInteraction implements Interaction {
     const a = this.arrow
     if (this.handle === 'arrow-mid') {
       const r = routeArrow(a, ed.store)
-      if (a.props.route === 'elbow') {
-        const horizontal = Math.abs(r.end.x - r.start.x) >= Math.abs(r.end.y - r.start.y)
-        const mid = { x: (r.start.x + r.end.x) / 2, y: (r.start.y + r.end.y) / 2 }
-        ed.updateShape(a.id, { props: { bend: Math.round(horizontal ? info.point.x - mid.x : info.point.y - mid.y) } })
-        return
-      }
-      const chordMid = { x: (r.start.x + r.end.x) / 2, y: (r.start.y + r.end.y) / 2 }
-      const n = per(norm(sub(r.end, r.start)))
-      let bend = dot(sub(info.point, chordMid), n)
-      if (Math.abs(bend) < 6 / ed.camera.peek().z) bend = 0
-      ed.updateShape(a.id, { props: { bend: Math.round(bend), route: bend ? 'curve' : 'straight' } })
+      const [, m1, m2] = r.elbow!
+      const horizontal = Math.abs(m1!.x - m2!.x) <= Math.abs(m1!.y - m2!.y)
+      const moved = horizontal ? info.point.x - r.mid.x : info.point.y - r.mid.y
+      ed.updateShape(a.id, { props: { bend: Math.round(a.props.bend + moved) } })
+      return
+    }
+    const waypoint = /^arrow-(point|add)-(\d+)$/.exec(this.handle)
+    if (waypoint) {
+      this.moveWaypoint(info.point, Number(waypoint[2]), waypoint[1] === 'add')
       return
     }
     const key = this.handle === 'arrow-start' ? 'start' : 'end'
@@ -567,15 +563,42 @@ class ArrowHandleInteraction implements Interaction {
     ed.updateShape(a.id, { props: { [key]: ed.terminalFor(p, target, info.alt) } })
   }
 
+  /** Move waypoint `i`, or add one on leg `i`. Back in line with its neighbours, it goes away. */
+  private moveWaypoint(p: Vec, i: number, add: boolean) {
+    const ed = this.editor
+    const { route, points: before = [] } = this.arrow.props as { route: string; points?: Vec[] }
+    const points = before.slice()
+    points.splice(i, add ? 0 : 1, { x: p.x, y: p.y })
+    const r = routeArrow(this.arrow, ed.store)
+    const stops = [r.start, ...points, r.end]
+    if (distToSegment(p, stops[i]!, stops[i + 2]!) < 6 / ed.camera.peek().z) points.splice(i, 1)
+    // The first waypoint of a plain arrow bends it smoothly.
+    const plain = add && !before.length
+    ed.updateShape(this.arrow.id, { props: { points, bend: plain ? 0 : this.arrow.props.bend, route: plain && points.length ? 'curve' : route } })
+  }
+
   end() {
-    this.editor.bindingTargetId.set(null)
-    this.editor.mark()
+    const ed = this.editor
+    ed.bindingTargetId.set(null)
+    raiseOverTarget(ed, this.arrow.id)
+    ed.mark()
   }
 
   cancel() {
-    this.editor.bindingTargetId.set(null)
-    this.editor.updateShape(this.arrow.id, { props: this.arrow.props })
+    const ed = this.editor
+    ed.bindingTargetId.set(null)
+    ed.updateShape(this.arrow.id, { props: { points: [], ...this.arrow.props } })
   }
+}
+
+/** An arrow that ends inside a shape must be drawn above it, or its tip would be hidden. */
+function raiseOverTarget(ed: Editor, id: string) {
+  const arrow = ed.getShape(id)
+  if (!arrow) return
+  const order = ed.getPageShapes().map((s) => s.id)
+  const at = order.indexOf(id)
+  const hidden = [arrow.props.start, arrow.props.end].some((t: Terminal) => 'shapeId' in t && t.exact && order.indexOf(t.shapeId) > at)
+  if (hidden) ed.bringToFront([id])
 }
 
 /** Snap the segment from `origin` to `p` to 15° increments. */
