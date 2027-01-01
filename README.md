@@ -101,7 +101,7 @@ and the playground at `/playground/`, where the same board opens in React, Vue, 
 plain HTML and the web component. Open two of them side by side to watch live sync.
 
 Everything reloads live as you edit anything under `packages/`, `website/` or `docs/`. Boards
-are stored in SQLite in a Docker volume. To use Postgres instead, set the `INKSPACE_DB_URL`
+are stored in SQLite in `data/sqlite/` (Postgres: `data/postgres/`). To use Postgres instead, set the `INKSPACE_DB_URL`
 line from `.env.example`, then:
 
 ```sh
