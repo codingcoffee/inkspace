@@ -134,6 +134,15 @@ export class LaserTool implements Tool {
   }
 }
 
+/** Ask the UI for a new comment at a page point, attached to the shape there if any. */
+export function requestComment(ed: Editor, point: Vec) {
+  const screen = ed.pageToScreen(point)
+  const hit = ed.hitTest(point)
+  if (hit && hit.type !== 'arrow') {
+    ed.emit('comment-request', { anchor: { kind: 'shape', shapeId: hit.id, dx: point.x - hit.x, dy: point.y - hit.y }, screen })
+  } else ed.emit('comment-request', { anchor: { kind: 'point', pageId: ed.pageId.peek(), x: point.x, y: point.y }, screen })
+}
+
 /** Comment tool: click a shape or point, or drag a region, then the UI opens a composer. */
 export class CommentTool implements Tool {
   id = 'comment'
@@ -170,10 +179,7 @@ export class CommentTool implements Tool {
       ed.emit('comment-request', { anchor: { kind: 'region', pageId, ...brush }, screen: info.screen })
       return
     }
-    const hit = ed.hitTest(info.point)
-    if (hit && hit.type !== 'arrow') {
-      ed.emit('comment-request', { anchor: { kind: 'shape', shapeId: hit.id, dx: info.point.x - hit.x, dy: info.point.y - hit.y }, screen: info.screen })
-    } else ed.emit('comment-request', { anchor: { kind: 'point', pageId, x: info.point.x, y: info.point.y }, screen: info.screen })
+    requestComment(ed, info.point)
   }
 
   onCancel() {

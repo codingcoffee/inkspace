@@ -1,6 +1,7 @@
 /** Right-click menu for shapes and the canvas. */
 import type { Editor } from '../editor/Editor'
 import { exportMermaid } from '../model/mermaid'
+import { requestComment } from '../tools/simple'
 import { closePopover, h, popover } from './dom'
 import { ICONS } from './icons'
 import { exportItems } from './io'
@@ -13,10 +14,10 @@ export class ContextMenu {
   readonly extenders: ContextMenuExtender[] = []
 
   constructor(private editor: Editor, private root: HTMLElement, private options: { importExport?: boolean } = {}) {
-    this.off = editor.on('context-menu', ({ screen, ids }) => this.open(screen, ids))
+    this.off = editor.on('context-menu', ({ point, screen, ids }) => this.open(point, screen, ids))
   }
 
-  private open(screen: { x: number; y: number }, ids: string[]) {
+  private open(point: { x: number; y: number }, screen: { x: number; y: number }, ids: string[]) {
     const ed = this.editor
     const ro = ed.readOnly.peek()
     const shapes = ids.map((id) => ed.getShape(id)).filter((s) => !!s)
@@ -28,9 +29,14 @@ export class ContextMenu {
         // Clipboard permission denied; nothing else to do.
       }
     }
+    // Commenters can use this on boards they can't edit.
+    const comment: MenuEntry[] = ed.canComment.peek() && ed.isToolEnabled('comment')
+      ? [{ label: 'Comment', icon: ICONS.comment, kbd: 'C', run: () => requestComment(ed, point) }, 'separator']
+      : []
     let items: MenuEntry[]
     if (!shapes.length) {
       items = [
+        ...comment,
         { label: 'Paste', icon: ICONS.copy, kbd: '⌘V', disabled: ro, run: () => this.paste() },
         { label: 'Select all', kbd: '⌘A', run: () => ed.selectAll() },
         'separator',
@@ -45,6 +51,7 @@ export class ContextMenu {
       }
       const single = shapes.length === 1 ? shapes[0]! : null
       items = [
+        ...comment,
         single && ed.canEditText(single.id) && !ro ? { label: 'Edit text', kbd: '↵', run: () => ed.startEditing(single.id) } : null,
         { label: 'Cut', kbd: '⌘X', disabled: ro, run: () => this.clip('cut') },
         { label: 'Copy', icon: ICONS.copy, kbd: '⌘C', run: () => this.clip('copy') },
