@@ -220,6 +220,8 @@ export const INKSPACE_CSS = /* css */ `
 .inkspace-prose blockquote { margin: .5em 0; padding: .1em 0 .1em .9em; border-left: 3px solid var(--inkspace-panel-border); color: var(--inkspace-muted); }
 .inkspace-prose hr { border: 0; border-top: 1px solid var(--inkspace-panel-border); margin: 1em 0; }
 .inkspace-prose a { color: var(--inkspace-accent); text-decoration: underline; text-underline-offset: 2px; pointer-events: auto; }
+/* Labels sit on any fill colour, so their links keep the label's own. */
+:is(.inkspace-label, .inkspace-arrow-label) a { color: inherit; text-decoration: underline; text-underline-offset: 2px; pointer-events: auto; }
 .inkspace-prose mark { background: color-mix(in srgb, var(--inkspace-yellow) 35%, transparent); color: inherit; border-radius: 2px; padding: 0 .1em; }
 .inkspace-prose img { max-width: 100%; border-radius: 6px; vertical-align: middle; }
 .inkspace-prose p > img:only-child { display: block; margin: .5em 0; }
@@ -365,6 +367,22 @@ export const INKSPACE_CSS = /* css */ `
 .inkspace-doc-mode button:not(.is-on, :hover) { color: var(--inkspace-muted); }
 .inkspace-live .md-link { color: var(--inkspace-accent); text-decoration: underline; text-underline-offset: 2px; }
 .inkspace-live .md-line.is-active .md-url { color: var(--inkspace-muted); text-decoration: none; }
+
+/* Link card: where a link goes, on hover (link-card.ts) ------------------ */
+.inkspace-link-card {
+  position: absolute; left: 0; top: 0; z-index: 12;
+  display: flex; align-items: center; gap: 8px; max-width: min(340px, calc(100% - 16px)); height: 34px; padding: 0 5px 0 12px;
+  background: var(--inkspace-panel); border: 1px solid var(--inkspace-panel-border); border-radius: 17px; box-shadow: var(--inkspace-panel-shadow);
+  font: 13px/1 var(--inkspace-font-sans); color: var(--inkspace-text);
+}
+.inkspace-link-card[hidden], .inkspace-link-card img[hidden] { display: none; }
+.inkspace-link-card img { flex: none; width: 16px; height: 16px; border-radius: 4px; object-fit: contain; }
+.inkspace-link-card a { min-width: 0; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.inkspace-link-card a:hover { color: var(--inkspace-accent); }
+.inkspace-link-card button { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--inkspace-muted); cursor: pointer; }
+.inkspace-link-card button:hover { background: var(--inkspace-hover); color: var(--inkspace-text); }
+.inkspace-link-card button svg { width: 15px; height: 15px; }
+.inkspace-link-card :is(a, button):focus-visible { outline: 2px solid var(--inkspace-accent); outline-offset: 1px; border-radius: 6px; }
 
 /* Overlay ------------------------------------------------------------- */
 .inkspace-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }

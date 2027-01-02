@@ -208,6 +208,7 @@ Options you will likely want:
 - `tools`: the tools people can use, e.g. `['draw', 'sticky', 'arrow']`.
 - `pages: false`: single-page boards, with no page switcher.
 - `shapes`: your own shape types, written as plain DOM or as React/Vue/Svelte components.
+- `linkIcons`: hovering a link shows its address with the site's icon, from [iconaut](https://www.iconaut.xyz), which is sent the link's domain. Pass the base URL of your own iconaut server, a function to get icons elsewhere, or `false` for no icon.
 - `uploadFile(file) → url`: by default pasted images are embedded as data URLs.
 
 The [SDK guide](docs/sdk.md) covers every option, plus the Editor API, events, comments as

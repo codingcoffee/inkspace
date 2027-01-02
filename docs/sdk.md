@@ -73,11 +73,38 @@ The container needs a size; inkspace fills it.
 | `rememberView` | `'inkspace:view:<docId>'` with `sync`, else off | localStorage key for where this person left the board (page, position, zoom), which reopens there. The first visit fits the content. Without `sync`, pass a key per board and mount once the document has loaded. `false` turns it off. |
 | `shapes` | none | Extra or replacement shape types ([Custom shapes](#custom-shapes)). |
 | `uploadFile` | embed as data URLs | `(file) => Promise<url>`: upload pasted and dropped files to your storage. |
+| `linkIcons` | `true` (`https://www.iconaut.xyz`) | The site's icon on the card that shows a link's address ([Link cards](#link-cards)). The base URL of your own iconaut server, a function to get icons elsewhere, or `false` for no icon. |
 | `camera` | the remembered view, else origin at 100% | Initial `{ x, y, z }`. Wins over `rememberView`. |
 | `wheel` | `'pan'` | What the mouse wheel does without modifiers: `'pan'` or `'zoom'`. |
 | `showGrid`, `gridSize` | `true`, `24` | The dotted grid. |
 | `injectStyles` | `true` | Add inkspace's CSS to the page (or shadow root). Turn off if you ship the CSS yourself: `INKSPACE_CSS`, `INKSPACE_UI_CSS` and `INKSPACE_FONT_CSS` (the built-in fonts, which must go in the document, not a shadow root). |
 | `store`, `doc`, `awareness` | new | Bring your own `InkspaceStore`, `Y.Doc` or Yjs awareness, e.g. to use another Yjs provider. |
+
+### Link cards
+
+Hovering a link on the board shows a card with the site's icon, the address (click it to open) and a
+copy button. The icon comes from [iconaut](https://www.iconaut.xyz), a free, open-source icon service:
+when a card opens, that person's browser asks it for the icon, which tells it the link's domain
+(`github.com`), never the rest of the address or the text. Domains that can't be public, such as
+`localhost`, IP addresses and `.internal` or `.local` names, are never sent.
+
+If your boards link to sites whose names are themselves private, run your own
+iconaut and point to it, or turn icons off:
+
+```ts
+createInkspace(el, { linkIcons: 'https://icons.example.com' }) // your iconaut's base URL
+createInkspace(el, { linkIcons: false }) // no icons
+
+// Another service, or a choice per domain
+createInkspace(el, {
+  linkIcons: (domain, { dark }) =>
+    domain.endsWith('.corp.example.com') ? null // no icon
+    : `https://favicons.example.com/${domain}?theme=${dark ? 'dark' : 'light'}`,
+})
+```
+
+With a Content-Security-Policy, allow `https://www.iconaut.xyz` (or your own server) in `img-src`.
+An icon appears once it has loaded. If the service is down, the card shows the address alone.
 
 ## The built-in UI
 

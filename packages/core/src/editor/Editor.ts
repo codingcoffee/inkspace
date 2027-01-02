@@ -28,6 +28,7 @@ import { clamp } from '../utils/misc'
 import { Clipboard } from './clipboard'
 import { exportPng, exportSvg, type ExportOptions } from './export'
 import { Input } from './input'
+import { iconautIcons, LinkCard, type LinkIconSource } from './link-card'
 import { Overlay } from './overlay'
 import { Renderer } from './renderer'
 import { locateText } from './text-locate'
@@ -98,6 +99,12 @@ export interface EditorOptions {
   createDefaultPage?: boolean
   /** Upload pasted/dropped files and return a URL (otherwise images are embedded as data URLs). */
   uploadFile?: (file: File) => Promise<string>
+  /**
+   * Hovering a link shows a card with its address and the site's icon. The icon comes from
+   * https://www.iconaut.xyz, which is sent the link's domain and nothing else. Pass the base URL
+   * of your own iconaut server, a function to get icons elsewhere, or `false` for no icons. Default true.
+   */
+  linkIcons?: boolean | string | LinkIconSource
   /**
    * The tools people can use, e.g. ['draw', 'sticky', 'arrow']. Select and hand are
    * always available. Turned-off tools lose their toolbar buttons and shortcuts,
@@ -200,6 +207,7 @@ export class Editor extends Emitter<EditorEvents> {
 
   private textEditor: MarkdownEditor | LiveMarkdownEditor | null = null
   private docBar: DocBar | null = null
+  private linkCard: LinkCard
   private editingCreated = false
   private disposers: (() => void)[] = []
   private frame = 0
@@ -281,6 +289,8 @@ export class Editor extends Emitter<EditorEvents> {
     this.tools = createTools(this)
     this.input = new Input(this)
     this.clipboard = new Clipboard(this)
+    const { linkIcons = true } = options
+    this.linkCard = new LinkCard(this, typeof linkIcons === 'function' ? linkIcons : linkIcons ? iconautIcons(linkIcons === true ? undefined : linkIcons) : null)
 
     this.resizeObserver = new ResizeObserver(() => this.measure())
     this.resizeObserver.observe(this.root)
@@ -355,6 +365,7 @@ export class Editor extends Emitter<EditorEvents> {
     this.resizeObserver.disconnect()
     this.input.destroy()
     this.clipboard.destroy()
+    this.linkCard.destroy()
     this.renderer.destroy()
     this.comments.destroy()
     this.undoManager.destroy()
