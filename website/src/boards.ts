@@ -25,7 +25,7 @@ export const heroOps: Op[] = [
       y: 250,
       w: 280,
       h: 230,
-      text: '## Launch notes\n\n- [x] Sketch the architecture\n- [ ] Ask Claude to fill the gaps\n- [ ] Present the frames\n\nDoc cards are **markdown**.',
+      text: '## Launch notes\n\n- [x] Sketch the architecture\n- [ ] Ask Claude to fill the gaps\n- [ ] Present the frames\n\nDoc cards are **markdown**.\n\nPeer dependency: [coffee](https://www.codingcoffee.dev).',
     },
   },
   { op: 'comment', anchor: { kind: 'shape', shapeId: '$db', dx: 150, dy: 6 }, body: 'Postgres in production, SQLite on laptops?' },
